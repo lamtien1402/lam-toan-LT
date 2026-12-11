@@ -2,6 +2,8 @@ const Exam = require("../models/Exam");
 const Question = require("../models/Question");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
+const User = require("../models/User");
+const { getEloAward } = require("../utils/elo");
 const escapeRegex = require("../utils/escapeRegex");
 const {
 	HttpError,
@@ -11,14 +13,15 @@ const {
 } = require("../utils/http");
 
 const SUBMIT_GRACE_SECONDS = 60;
+const GUEST_TRIAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const SORT_FIELDS = ["createdAt", "-createdAt", "duration", "-duration", "title"];
 
-const getOrStartAttempt = async (student, exam) => {
+const getOrStartAttempt = async (student, exam, mode = "normal") => {
 	const filter = { student, exam };
 	try {
 		return await ExamAttempt.findOneAndUpdate(
 			filter,
-			{ $setOnInsert: { startedAt: new Date() } },
+			{ $setOnInsert: { startedAt: new Date(), mode } },
 			{ upsert: true, returnDocument: "after" },
 		);
 	} catch (error) {
@@ -140,9 +143,10 @@ exports.getExamForStudent = async (req, res) => {
 	if (totalItems === 0)
 		return res.status(409).json({ message: "Đề thi chưa có câu hỏi" });
 
+	const isGuest = req.user.role === "guest";
 	const filter = { student: req.user._id, exam: exam._id };
-	if (exam.maxAttempts > 0 && !(await ExamAttempt.exists(filter))) {
-		const used = await Result.countDocuments(filter);
+	if (!isGuest && exam.maxAttempts > 0 && !(await ExamAttempt.exists(filter))) {
+		const used = await Result.countDocuments({ ...filter, isTrial: { $ne: true } });
 		if (used >= exam.maxAttempts)
 			return res
 				.status(403)
@@ -150,7 +154,55 @@ exports.getExamForStudent = async (req, res) => {
 	}
 
 	const durationSeconds = exam.duration * 60;
-	const attempt = await getOrStartAttempt(req.user._id, exam._id);
+	const attempt = await getOrStartAttempt(
+		req.user._id,
+		exam._id,
+		isGuest ? "practice" : "normal",
+	);
+	if (isGuest) {
+		const now = new Date();
+		const trialCutoff = new Date(now.getTime() - GUEST_TRIAL_WINDOW_MS);
+		const trialClaim = await User.findOneAndUpdate(
+			{
+				_id: req.user._id,
+				role: "guest",
+				$or: [
+					{ guestTrialAt: { $exists: false } },
+					{ guestTrialAt: null },
+					{ guestTrialAt: { $lte: trialCutoff } },
+				],
+			},
+			{
+				$set: {
+					guestTrialAt: now,
+					guestTrialExam: exam._id,
+					guestTrialAttemptId: attempt._id,
+				},
+			},
+			{ new: true },
+		);
+
+		if (!trialClaim) {
+			const currentUser = await User.findById(req.user._id).select(
+				"guestTrialAt guestTrialExam guestTrialAttemptId",
+			);
+			const isSameActiveTrial =
+				currentUser?.guestTrialAt > trialCutoff &&
+				String(currentUser.guestTrialExam) === String(exam._id) &&
+				String(currentUser.guestTrialAttemptId) === String(attempt._id);
+			if (!isSameActiveTrial) {
+				await ExamAttempt.findOneAndDelete({
+					_id: attempt._id,
+					student: req.user._id,
+					exam: exam._id,
+				});
+				throw new HttpError(
+					403,
+					"Khách vãng lai chỉ được thi thử một lần trong 7 ngày",
+				);
+			}
+		}
+	}
 	if (secondsSince(attempt.startedAt) >= durationSeconds) {
 		attempt.startedAt = new Date();
 		await attempt.save();
@@ -302,6 +354,20 @@ exports.submitExam = async (req, res) => {
 		score = parseFloat(((correctCount / totalQuestions) * 10).toFixed(2));
 	}
 
+	const isTrial = req.user.role === "guest" || attempt.mode === "practice";
+	const previousEligibleAttempts = isTrial
+		? 0
+		: await Result.countDocuments({
+				student: req.user._id,
+				exam: examId,
+				isTrial: { $ne: true },
+			});
+	const attemptNumber = isTrial ? 1 : previousEligibleAttempts + 1;
+	const eloAward =
+		!isTrial && req.user.role === "student" && attemptNumber <= 3
+			? getEloAward(score)
+			: 0;
+
 	let result;
 	try {
 		result = await Result.create({
@@ -312,6 +378,9 @@ exports.submitExam = async (req, res) => {
 			correctCount,
 			totalQuestions,
 			timeTaken: Math.min(elapsed, durationSeconds),
+			isTrial,
+			attemptNumber,
+			eloAward,
 		});
 	} catch (error) {
 		await ExamAttempt.create({
@@ -321,18 +390,40 @@ exports.submitExam = async (req, res) => {
 		throw error;
 	}
 
+	if (eloAward > 0) {
+		try {
+			await User.updateOne(
+				{ _id: req.user._id, role: "student", $or: [{ elo: { $exists: false } }, { elo: null }] },
+				{ $set: { elo: 1000 } },
+			);
+			await User.updateOne(
+				{ _id: req.user._id, role: "student" },
+				{ $inc: { elo: eloAward } },
+			);
+		} catch (error) {
+			await Result.deleteOne({ _id: result._id });
+			await ExamAttempt.create({
+				...attemptFilter,
+				startedAt: attempt.startedAt,
+			});
+			throw error;
+		}
+	}
+
 	res.status(201).json({
 		message: "Nộp bài thành công",
 		resultId: result._id,
 		score: result.score,
 		correctCount,
 		totalQuestions,
+		attemptNumber,
+		eloAward,
 	});
 };
 
 const getStudentProgress = async (studentId) => {
 	const rows = await Result.aggregate([
-		{ $match: { student: studentId } },
+		{ $match: { student: studentId, isTrial: { $ne: true } } },
 		{
 			$group: {
 				_id: "$exam",
@@ -347,7 +438,9 @@ const getStudentProgress = async (studentId) => {
 exports.getExams = async (req, res) => {
 	const { grade, search, sort, mine } = req.query;
 	const isStudent = req.user.role === "student";
-	const query = isStudent ? { isActive: true } : {};
+	const isLearner = isStudent || req.user.role === "guest";
+	const isGuest = req.user.role === "guest";
+	const query = isLearner ? { isActive: true } : {};
 
 	if (grade) query.grade = Number(grade);
 	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
@@ -360,17 +453,43 @@ exports.getExams = async (req, res) => {
 			.lean(),
 		isStudent ? getStudentProgress(req.user._id) : new Map(),
 	]);
+	const trialCutoff = new Date(Date.now() - GUEST_TRIAL_WINDOW_MS);
+	const canStartGuestTrial =
+		!req.user.guestTrialAt || req.user.guestTrialAt <= trialCutoff;
+	const activeGuestTrial =
+		isGuest &&
+		req.user.guestTrialAttemptId &&
+		(await ExamAttempt.exists({
+			_id: req.user.guestTrialAttemptId,
+			student: req.user._id,
+			exam: req.user.guestTrialExam,
+		}));
+	const guestTrialNextAt = req.user.guestTrialAt
+		? new Date(req.user.guestTrialAt.getTime() + GUEST_TRIAL_WINDOW_MS)
+		: null;
 
 	res.json(
-		exams.map(({ questions, answerKey, ...exam }) => ({
-			...exam,
-			questionCount:
-				exam.examType === "pdf"
-					? (answerKey?.length ?? 0)
-					: (questions?.length ?? 0),
-			attemptCount: progress.get(String(exam._id))?.attemptCount ?? 0,
-			bestScore: progress.get(String(exam._id))?.bestScore ?? null,
-		})),
+		exams.map(({ questions, answerKey, ...exam }) => {
+			delete exam.pdfUrl;
+			return {
+				...exam,
+				questionCount:
+					exam.examType === "pdf"
+						? (answerKey?.length ?? 0)
+						: (questions?.length ?? 0),
+				attemptCount: progress.get(String(exam._id))?.attemptCount ?? 0,
+				bestScore: progress.get(String(exam._id))?.bestScore ?? null,
+				...(isGuest && {
+					guestTrialStatus: canStartGuestTrial
+						? "available"
+						: activeGuestTrial &&
+							  String(req.user.guestTrialExam) === String(exam._id)
+							? "resume"
+							: "used",
+					guestTrialNextAt: canStartGuestTrial ? null : guestTrialNextAt,
+				}),
+			};
+		}),
 	);
 };
 
@@ -454,9 +573,21 @@ exports.deleteExam = async (req, res) => {
 
 // [Học sinh] Hủy lượt bắt đầu tạm nếu chọn "Đợi em xíu" hoặc bấm nút X
 exports.cancelAttempt = async (req, res) => {
-	await ExamAttempt.findOneAndDelete({
+	const attempt = await ExamAttempt.findOneAndDelete({
 		student: req.user._id,
 		exam: req.params.id,
 	});
+	if (req.user.role === "guest" && attempt) {
+		await User.updateOne(
+			{ _id: req.user._id, guestTrialAttemptId: attempt._id },
+			{
+				$set: {
+					guestTrialAt: null,
+					guestTrialExam: null,
+					guestTrialAttemptId: null,
+				},
+			},
+		);
+	}
 	res.json({ message: "Đã tạm hoãn lượt thi" });
 };

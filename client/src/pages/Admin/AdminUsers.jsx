@@ -10,7 +10,8 @@ import LoadingState from "../../components/LoadingState";
 
 const PAGE_SIZE = 20;
 const ROLE_LABELS = {
-	student: "Học viên",
+	guest: "Khách vãng lai",
+	student: "Học sinh",
 	teacher: "Giảng viên",
 	admin: "Admin",
 };
@@ -109,7 +110,8 @@ const AdminUsers = () => {
 					<select className="tm-input" value={filters.role}
 						onChange={(event) => changeFilter("role", event.target.value)}>
 						<option value="">Tất cả vai trò</option>
-						<option value="student">Học viên</option>
+						<option value="guest">Khách vãng lai</option>
+						<option value="student">Học sinh</option>
 						<option value="teacher">Giảng viên</option>
 						<option value="admin">Admin</option>
 					</select>

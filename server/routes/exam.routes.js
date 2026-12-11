@@ -33,9 +33,9 @@ router.post(
 	createExam,
 );
 router.get("/", protect, getExams);
-router.post("/submit", protect, authorize("student"), submitRules, validate, submitExam);
-router.get("/:id/take", protect, authorize("student"), idParam(), validate, getExamForStudent);
-router.delete("/:id/attempt", protect, authorize("student"), idParam(), validate, cancelAttempt);
+router.post("/submit", protect, authorize("guest", "student"), submitRules, validate, submitExam);
+router.get("/:id/take", protect, authorize("guest", "student"), idParam(), validate, getExamForStudent);
+router.delete("/:id/attempt", protect, authorize("guest", "student"), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);
 router.put("/:id/toggle-status", protect, teacher, idParam(), validate, toggleExamStatus);
 router.put("/:id", protect, teacher, idParam(), examUpdateRules, validate, updateExam);

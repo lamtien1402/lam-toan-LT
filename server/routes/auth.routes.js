@@ -17,7 +17,7 @@ const {
 
 const router = express.Router();
 
-// [POST] /api/auth/register - Đăng ký tài khoản mới (Học sinh/Giáo viên)
+// [POST] /api/auth/register - Đăng ký tài khoản khách vãng lai
 router.post("/register", authRules, validate, register);
 
 // [POST] /api/auth/login - Đăng nhập hệ thống (Trả về JWT Token)

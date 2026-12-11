@@ -2,13 +2,14 @@ const User = require("../models/User");
 const { HttpError, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
 
-const ROLES = ["student", "teacher", "admin"];
+const ROLES = ["guest", "student", "teacher", "admin"];
 
 const toSafeUser = (user) => ({
 	_id: user._id,
 	name: user.name,
 	email: user.email,
 	role: user.role,
+	elo: user.elo ?? 1000,
 	isActive: user.isActive !== false,
 	createdAt: user.createdAt,
 });
@@ -44,7 +45,7 @@ exports.listUsers = async (req, res) => {
 
 	const [users, total] = await Promise.all([
 		User.find(filter)
-			.select("name email role isActive createdAt")
+			.select("name email role elo isActive createdAt")
 			.sort({ createdAt: -1, _id: -1 })
 			.skip(skip)
 			.limit(limit),
@@ -72,6 +73,7 @@ exports.updateRole = async (req, res) => {
 			throw new HttpError(409, "Hệ thống phải có ít nhất một admin đang hoạt động");
 	}
 	user.role = role;
+	if (role === "student" && user.elo == null) user.elo = 1000;
 	await user.save();
 	res.json({ user: toSafeUser(user) });
 };

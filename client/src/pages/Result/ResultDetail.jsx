@@ -168,7 +168,9 @@ const ResultDetail = () => {
 	const navigate = useNavigate();
 	const { user } = useAuth();
 	const [result, setResult] = useState(null);
-	const [hideAnswers, setHideAnswers] = useState(user?.role === "student");
+	const [hideAnswers, setHideAnswers] = useState(
+		["student", "guest"].includes(user?.role),
+	);
 	const [reportModal, setReportModal] = useState({ open: false, questionNumber: null });
 
 	useEffect(() => {
@@ -184,14 +186,18 @@ const ResultDetail = () => {
 	if (!result) return <LoadingState message="Đang tải bài làm..." />;
 
 	const isStudent = user.role === "student";
+	const isGuest = user.role === "guest";
+	const isLearner = isStudent || isGuest;
 	const score = Number(result.score ?? 0);
-	const canRevealAnswers = !isStudent || score >= MIN_SCORE_FOR_ANSWERS;
+	const canRevealAnswers = !isLearner || score >= MIN_SCORE_FOR_ANSWERS;
 	// effectiveHideAnswers === true nghĩa là đang ẩn đáp án và KHÔNG tô đỏ/xanh đúng sai
 	const effectiveHideAnswers = !canRevealAnswers ? true : hideAnswers;
 
 	const backLink = isStudent
 		? { to: "/my-results", label: "Về lịch sử làm bài" }
-		: { to: `/exams/${result.exam._id}/results`, label: "Về bảng điểm" };
+		: isGuest
+			? { to: "/exams", label: "Về danh sách thi thử" }
+			: { to: `/exams/${result.exam._id}/results`, label: "Về bảng điểm" };
 
 	const handleToggleAnswers = () => {
 		if (!canRevealAnswers) {
@@ -363,7 +369,7 @@ const ResultDetail = () => {
 					<div>
 						<h1 className="tm-title">{result.exam.title}</h1>
 						<p className="tm-meta">
-							{!isStudent && <span>{result.student?.name}</span>}
+							{!isLearner && <span>{result.student?.name}</span>}
 							<span>Nộp ngày {formatDate(result.createdAt)}</span>
 							<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
 						</p>
@@ -919,7 +925,7 @@ const ResultDetail = () => {
 				<div>
 					<h1 className="tm-title">{result.exam.title}</h1>
 					<p className="tm-meta">
-						{!isStudent && <span>{result.student?.name}</span>}
+						{!isLearner && <span>{result.student?.name}</span>}
 						<span>Nộp ngày {formatDate(result.createdAt)}</span>
 						<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
 					</p>

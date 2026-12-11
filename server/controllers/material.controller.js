@@ -76,7 +76,7 @@ exports.getMaterials = async (req, res) => {
 
 	const [materials, count] = await Promise.all([
 		Material.find(query)
-			.select("-content")
+			.select("-content -fileUrl -cloudinaryId")
 			.populate("uploadedBy", "name")
 			.sort(safeSort(sort, SORT_FIELDS)) // VD: sort='createdAt' (cũ nhất), sort='-createdAt' (mới nhất)
 			.skip(skip)

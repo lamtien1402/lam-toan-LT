@@ -91,7 +91,7 @@ const MaterialList = () => {
 		<div className="tm-page">
 			<header className="tm-pagehead">
 				<h1 className="tm-title">Kho tài liệu Toán học ({total})</h1>
-				{user?.role !== "student" && (
+				{["teacher", "admin"].includes(user?.role) && (
 					<div className="tm-actions">
 						{/* <Link
 							to="/materials/new"

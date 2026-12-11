@@ -15,6 +15,8 @@ const ExamList = () => {
 	const { user } = useAuth();
 	const navigate = useNavigate();
 	const isStudent = user?.role === "student";
+	const isGuest = user?.role === "guest";
+	const isLearner = isStudent || isGuest;
 
 	const [filters, setFilters] = useState({
 		search: "",
@@ -90,6 +92,36 @@ const ExamList = () => {
 		);
 	};
 
+	const renderGuestAction = (exam) => {
+		if (exam.guestTrialStatus === "available")
+			return (
+				<button
+					type="button"
+					onClick={() => navigate(`/exams/${exam._id}/take`)}
+					className="tm-btn tm-btn--primary">
+					Thi thử
+				</button>
+			);
+		if (exam.guestTrialStatus === "resume")
+			return (
+				<button
+					type="button"
+					onClick={() => navigate(`/exams/${exam._id}/take`)}
+					className="tm-btn tm-btn--primary">
+					Tiếp tục thi
+				</button>
+			);
+
+		return (
+			<span className="tm-status">
+				Đã dùng lượt tuần này
+				{exam.guestTrialNextAt && (
+					<> · mở lại {new Date(exam.guestTrialNextAt).toLocaleDateString("vi-VN")}</>
+				)}
+			</span>
+		);
+	};
+
 	const renderTeacherActions = (exam) => {
 		if (!canManage(user, exam.createdBy?._id)) return null;
 		return (
@@ -124,7 +156,7 @@ const ExamList = () => {
 		<div className="tm-page">
 			<header className="tm-pagehead">
 				<h1 className="tm-title">Hệ thống đề kiểm tra</h1>
-				{!isStudent && (
+				{!isLearner && (
 					<Link
 						to="/exams/create"
 						className="tm-btn tm-btn--primary">
@@ -135,7 +167,7 @@ const ExamList = () => {
 
 			<div
 				className={
-					isStudent
+					isLearner
 						? "tm-filters tm-filters--exam"
 						: "tm-filters tm-filters--four"
 				}>
@@ -174,7 +206,7 @@ const ExamList = () => {
 						Thời gian làm bài (ngắn xuống dài)
 					</option>
 				</select>
-				{!isStudent && (
+				{!isLearner && (
 					<select
 						aria-label="Lọc theo người tạo"
 						className="tm-input"
@@ -200,7 +232,7 @@ const ExamList = () => {
 							className="tm-row">
 							<div className="tm-row__main">
 								<h2 className="tm-row__title">
-									{isStudent ? (
+										{isLearner ? (
 										exam.title
 									) : (
 										<Link
@@ -217,13 +249,13 @@ const ExamList = () => {
 									{exam.maxAttempts > 0 && (
 										<span>Tối đa {exam.maxAttempts} lượt</span>
 									)}
-									{isStudent && exam.attemptCount > 0 && (
+										{isStudent && exam.attemptCount > 0 && (
 										<span>
 											Đã làm {exam.attemptCount} lần, cao nhất{" "}
 											<strong>{exam.bestScore}</strong> điểm
 										</span>
 									)}
-									{!isStudent && exam.createdBy?.name && (
+										{!isLearner && exam.createdBy?.name && (
 										<span>{exam.createdBy.name}</span>
 									)}
 									<span
@@ -236,9 +268,11 @@ const ExamList = () => {
 									</span>
 								</div>
 							</div>
-							{isStudent
-								? exam.isActive && renderStudentAction(exam)
-								: renderTeacherActions(exam)}
+							{isGuest
+								? renderGuestAction(exam)
+								: isStudent
+									? exam.isActive && renderStudentAction(exam)
+									: renderTeacherActions(exam)}
 						</li>
 					))}
 				</ul>

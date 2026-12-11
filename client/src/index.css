@@ -1209,8 +1209,32 @@ textarea.tm-input {
 	align-items: start;
 }
 
+.tm-exam--answer-hidden {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.tm-exam__heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+}
+
+.tm-exam__heading .tm-title {
+	min-width: 0;
+}
+
+.tm-exam__toggle {
+	flex: none;
+	white-space: nowrap;
+}
+
 .tm-exam-pdf__layout {
 	grid-template-columns: minmax(0, 1fr) 365px;
+}
+
+.tm-exam-pdf__layout--answer-hidden {
+	grid-template-columns: minmax(0, 1fr);
 }
 
 @media (max-width: 767.98px) {
@@ -1226,6 +1250,36 @@ textarea.tm-input {
 
 	.tm-exam-pdf__layout > aside {
 		min-height: 0;
+	}
+
+	.tm-exam-pdf__layout--answer-hidden {
+		grid-template-rows: minmax(0, 1fr);
+		overflow: hidden;
+	}
+}
+
+@media (max-width: 479.98px) {
+	.tm-exam-pdf__header {
+		gap: 0.35rem !important;
+		padding-inline: 0.5rem !important;
+	}
+
+	.tm-exam-pdf__header > :first-child {
+		gap: 0.35rem !important;
+	}
+
+	.tm-exam-pdf__header > :last-child {
+		gap: 0.35rem !important;
+	}
+
+	.tm-exam-pdf__header .tm-btn {
+		min-height: 2.25rem;
+		padding: 0.35rem 0.5rem !important;
+		font-size: 0.75rem !important;
+	}
+
+	.tm-exam-pdf__header .tm-timer__value {
+		font-size: 1.1rem;
 	}
 }
 

@@ -4,6 +4,7 @@ import Icon from "./Icon";
 import Logo from "./Logo";
 
 const ROLE_LABELS = {
+	guest: "Khách vãng lai",
 	student: "Học sinh",
 	teacher: "Giáo viên",
 	admin: "Quản trị viên",
@@ -102,6 +103,9 @@ const Navbar = ({ user, onLogout }) => {
 						{renderLink("/", "home", "Trang chủ", true)}
 						{renderLink("/materials", "materials", "Tài liệu", true)}
 						{renderLink("/exams", "exams", "Thi thử", true)}
+						{renderLink("/leaderboard", "leaderboard", "Xếp hạng", true)}
+						{renderLink("/chemistry", "chemistry", "Hóa", true)}
+						{renderLink("/physics", "physics", "Lý", true)}
 						{user?.role === "student" &&
 							renderLink("/my-results", "results", "Lịch sử điểm")}
 						{renderLink("/profile", "profile", "Hồ sơ cá nhân")}

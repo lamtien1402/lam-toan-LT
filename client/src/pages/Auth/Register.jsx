@@ -12,7 +12,6 @@ const Register = () => {
 		name: "",
 		email: "",
 		password: "",
-		role: "student",
 	});
 	const { login } = useContext(AuthContext);
 	const navigate = useNavigate();
@@ -36,7 +35,7 @@ const Register = () => {
 	return (
 		<AuthShell
 			title="Đăng ký tài khoản"
-			subtitle="Tạo tài khoản để bắt đầu học và luyện đề."
+			subtitle="Tạo tài khoản khách để thi thử và khám phá tài liệu."
 			footer={
 				<>
 					Đã có tài khoản?{" "}
@@ -114,47 +113,9 @@ const Register = () => {
 					/>
 					<FieldError message={errors.password} />
 				</div>
-				<div className="tm-field">
-					<label
-						htmlFor="register-role"
-						className="tm-label">
-						Bạn là
-					</label>
-					<select
-						id="register-role"
-						className="tm-input"
-						onChange={(e) =>
-							setFormData({ ...formData, role: e.target.value })
-						}>
-						<option value="student">Học sinh</option>
-						<option value="teacher">Giáo viên</option>
-					</select>
-				</div>
-				{formData.role === "teacher" && (
-					<div className="tm-field">
-						<label
-							htmlFor="register-invite"
-							className="tm-label">
-							Mã mời giáo viên
-						</label>
-						<input
-							id="register-invite"
-							{...fieldProps("inviteCode")}
-							type="text"
-							autoComplete="off"
-							placeholder="Nhập mã do nhà trường cung cấp"
-							className="tm-input"
-							onChange={(e) =>
-								setFormData({
-									...formData,
-									inviteCode: e.target.value,
-								})
-							}
-							required
-						/>
-						<FieldError message={errors.inviteCode} />
-					</div>
-				)}
+				<p className="tm-meta">
+					Sau khi đăng ký, quản trị viên có thể nâng quyền tài khoản thành học sinh hoặc giáo viên.
+				</p>
 				<button
 					type="submit"
 					className="tm-btn tm-btn--primary tm-btn--block">

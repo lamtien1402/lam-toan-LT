@@ -19,9 +19,12 @@ import MyResults from "./pages/Result/MyResults";
 import ResultDetail from "./pages/Result/ResultDetail";
 import Dashboard from "./pages/Dashboard";
 import AdminUsers from "./pages/Admin/AdminUsers";
+import Leaderboard from "./pages/Leaderboard";
+import SubjectComingSoon from "./pages/SubjectComingSoon";
 
 const TEACHERS = ["teacher", "admin"];
 const STUDENTS = ["student"];
+const LEARNERS = ["guest", "student"];
 const ADMINS = ["admin"];
 
 const teacherOnly = (element) => (
@@ -75,6 +78,18 @@ function App() {
 						element={<Profile />}
 					/>
 					<Route
+						path="leaderboard"
+						element={<Leaderboard />}
+					/>
+					<Route
+						path="chemistry"
+						element={<SubjectComingSoon subject="Hóa" />}
+					/>
+					<Route
+						path="physics"
+						element={<SubjectComingSoon subject="Lý" />}
+					/>
+					<Route
 						path="admin/users"
 						element={adminOnly(<AdminUsers />)}
 					/>
@@ -124,7 +139,11 @@ function App() {
 					/>
 					<Route
 						path="exams/:id/take"
-						element={studentOnly(<ExamTake />)}
+						element={(
+							<ProtectedRoute allowedRoles={LEARNERS}>
+								<ExamTake />
+							</ProtectedRoute>
+						)}
 					/>
 					<Route
 						path="questions"

@@ -8,8 +8,16 @@ const userSchema = new mongoose.Schema(
 		password: { type: String, required: true },
 		role: {
 			type: String,
-			enum: ["student", "teacher", "admin"],
-			default: "student",
+			enum: ["guest", "student", "teacher", "admin"],
+			default: "guest",
+		},
+		elo: { type: Number, default: 1000, min: 0 },
+		guestTrialAt: { type: Date, default: null },
+		guestTrialExam: { type: mongoose.Schema.Types.ObjectId, ref: "Exam", default: null },
+		guestTrialAttemptId: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "ExamAttempt",
+			default: null,
 		},
 		isActive: { type: Boolean, default: true },
 	},

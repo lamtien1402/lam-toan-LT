@@ -1,5 +1,6 @@
 const Result = require("../models/Result");
 const Exam = require("../models/Exam");
+const User = require("../models/User");
 const { HttpError, assertOwner } = require("../utils/http");
 
 const PASS_SCORE = 5;
@@ -22,11 +23,67 @@ const normalizeShortAnswer = (val) =>
 
 // [Học sinh] Xem lịch sử thi của bản thân
 exports.getMyResults = async (req, res) => {
-	const results = await Result.find({ student: req.user._id })
+	const results = await Result.find({ student: req.user._id, isTrial: { $ne: true } })
 		.select("-answers")
 		.populate("exam", "title grade duration")
 		.sort({ createdAt: -1 });
 	res.json(results);
+};
+
+// Elo is the primary ranking. Ties are broken by average best score per exam,
+// then by the number of distinct exams completed, then by account age.
+exports.getLeaderboard = async (req, res) => {
+	const [students, performances] = await Promise.all([
+		User.find({ role: "student" })
+			.select("name elo createdAt")
+			.lean(),
+		Result.aggregate([
+			{ $match: { isTrial: { $ne: true } } },
+			{ $sort: { score: -1, timeTaken: 1, createdAt: 1 } },
+			{
+				$group: {
+					_id: { student: "$student", exam: "$exam" },
+					bestScore: { $first: "$score" },
+				},
+			},
+			{
+				$group: {
+					_id: "$_id.student",
+					averageBestScore: { $avg: "$bestScore" },
+					examsAttempted: { $sum: 1 },
+				},
+			},
+		]),
+	]);
+	const performanceByStudent = new Map(
+		performances.map((item) => [String(item._id), item]),
+	);
+	const leaderboard = students.map((student) => {
+		const performance = performanceByStudent.get(String(student._id));
+		return {
+			_id: student._id,
+			name: student.name,
+			elo: student.elo ?? 1000,
+			averageBestScore: performance?.averageBestScore ?? 0,
+			examsAttempted: performance?.examsAttempted ?? 0,
+			createdAt: student.createdAt,
+		};
+	});
+	leaderboard.sort(
+		(a, b) =>
+			b.elo - a.elo ||
+			b.averageBestScore - a.averageBestScore ||
+			b.examsAttempted - a.examsAttempted ||
+			new Date(a.createdAt) - new Date(b.createdAt) ||
+			a.name.localeCompare(b.name, "vi"),
+	);
+	res.json(
+		leaderboard.map((student, index) => ({
+			...student,
+			averageBestScore: round(student.averageBestScore),
+			rank: index + 1,
+		})),
+	);
 };
 
 const summarize = (results) => {
@@ -80,7 +137,7 @@ exports.getExamResults = async (req, res) => {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	assertOwner(exam.createdBy, req.user);
 
-	const results = await Result.find({ exam: exam._id })
+	const results = await Result.find({ exam: exam._id, isTrial: { $ne: true } })
 		.populate("student", "name email")
 		.sort({ score: -1, timeTaken: 1 })
 		.lean();
@@ -123,7 +180,7 @@ exports.getResultDetail = async (req, res) => {
 		});
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
 
-	if (req.user.role === "student") {
+	if (["student", "guest"].includes(req.user.role)) {
 		if (String(result.student?._id) !== String(req.user._id))
 			throw new HttpError(403, "Bạn không có quyền xem bài làm này");
 	} else {
@@ -259,6 +316,8 @@ exports.getResultDetail = async (req, res) => {
 			totalQuestions: result.totalQuestions,
 			timeTaken: result.timeTaken,
 			createdAt: result.createdAt,
+			attemptNumber: result.attemptNumber,
+			eloAward: result.eloAward,
 			student: result.student,
 			exam: {
 				_id: result.exam._id,
@@ -285,6 +344,8 @@ exports.getResultDetail = async (req, res) => {
 		totalQuestions: result.totalQuestions,
 		timeTaken: result.timeTaken,
 		createdAt: result.createdAt,
+		attemptNumber: result.attemptNumber,
+		eloAward: result.eloAward,
 		student: result.student,
 		exam: {
 			_id: result.exam._id,

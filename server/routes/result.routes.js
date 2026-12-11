@@ -3,6 +3,7 @@ const {
 	getMyResults,
 	getExamResults,
 	getResultDetail,
+	getLeaderboard,
 } = require("../controllers/result.controller");
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validator.middleware");
@@ -10,6 +11,7 @@ const { idParam } = require("../validations/rules");
 const router = express.Router();
 
 router.get("/my-results", protect, authorize("student"), getMyResults);
+router.get("/leaderboard", protect, getLeaderboard);
 router.get(
 	"/exam/:examId",
 	protect,

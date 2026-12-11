@@ -6,6 +6,7 @@ import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
 import LoadingState from "../../components/LoadingState";
 import axiosClient from "../../services/axiosClient";
+import { useAuth } from "../../context/AuthContext";
 
 const MCQ_OPTIONS = ["A", "B", "C", "D"];
 const TF_SUB_LABELS = ["a", "b", "c", "d"];
@@ -312,6 +313,7 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 };
 
 const ExamTake = () => {
+	const { setUser } = useAuth();
 	const { id } = useParams();
 	const navigate = useNavigate();
 	const [exam, setExam] = useState(null);
@@ -319,6 +321,7 @@ const ExamTake = () => {
 	const [timeLeft, setTimeLeft] = useState(-1);
 	const [submitting, setSubmitting] = useState(false);
 	const [showLuckyModal, setShowLuckyModal] = useState(true);
+	const [showAnswerSheet, setShowAnswerSheet] = useState(true);
 	const [isExamActive, setIsExamActive] = useState(false);
 
 	const submittingRef = useRef(false);
@@ -395,6 +398,13 @@ const ExamTake = () => {
 			});
 			clearDraft();
 			await exitExamFullscreen();
+			if (data.eloAward > 0) {
+				setUser((currentUser) =>
+					currentUser
+						? { ...currentUser, elo: (currentUser.elo ?? 1000) + data.eloAward }
+						: currentUser,
+				);
+			}
 
 			if (violationReason) {
 				toast.error(
@@ -402,7 +412,10 @@ const ExamTake = () => {
 				);
 				navigate("/exams", { replace: true });
 			} else {
-				toast.success(`Nộp bài thành công! Bạn được ${data.score} điểm.`);
+				const eloMessage = data.eloAward ? ` Cộng ${data.eloAward} Elo.` : "";
+				toast.success(
+					`Nộp bài thành công! Bạn được ${data.score} điểm.${eloMessage}`,
+				);
 				navigate(`/results/${data.resultId}`, { replace: true });
 			}
 		} catch (error) {
@@ -628,6 +641,17 @@ const ExamTake = () => {
 		setIsExamActive(true);
 	};
 
+	const answerSheetToggle = (
+		<button
+			type="button"
+			className="tm-btn tm-btn--ghost tm-exam__toggle"
+			aria-expanded={showAnswerSheet}
+			aria-controls="exam-answer-sheet"
+			onClick={() => setShowAnswerSheet((visible) => !visible)}>
+			{showAnswerSheet ? "Ẩn phiếu" : "Hiện phiếu"}
+		</button>
+	);
+
 	if (!exam) return <LoadingState message="Đang tải đề thi..." />;
 
 	if (exam.examType === "pdf") {
@@ -669,6 +693,7 @@ const ExamTake = () => {
 				)}
 
 				<header
+					className="tm-exam-pdf__header"
 					style={{
 						height: "48px",
 						minHeight: "48px",
@@ -731,6 +756,7 @@ const ExamTake = () => {
 								{(timeLeft % 60).toString().padStart(2, "0")}
 							</span>
 						</div>
+						{answerSheetToggle}
 						<button
 							onClick={handleSubmitClick}
 							disabled={submitting}
@@ -742,7 +768,7 @@ const ExamTake = () => {
 				</header>
 
 				<div
-					className="tm-exam-pdf__layout"
+					className={`tm-exam-pdf__layout${showAnswerSheet ? "" : " tm-exam-pdf__layout--answer-hidden"}`}
 					style={{
 						flex: 1,
 						minHeight: 0,
@@ -766,7 +792,9 @@ const ExamTake = () => {
 						/>
 					</div>
 
+					{showAnswerSheet && (
 					<aside
+						id="exam-answer-sheet"
 						style={{
 							background: "#ffffff",
 							borderRadius: "8px",
@@ -1041,6 +1069,7 @@ const ExamTake = () => {
 							{submitting ? "Đang nộp bài..." : "Nộp bài"}
 						</button>
 					</aside>
+					)}
 				</div>
 			</div>
 		);
@@ -1050,7 +1079,7 @@ const ExamTake = () => {
 		answers.find((a) => a.questionId === questionId)?.selectedOption;
 
 	return (
-		<div className="tm-exam">
+		<div className={`tm-exam${showAnswerSheet ? "" : " tm-exam--answer-hidden"}`}>
 			{showLuckyModal && (
 				<LuckyStartModal
 					onStart={handleStartExam}
@@ -1059,7 +1088,10 @@ const ExamTake = () => {
 			)}
 
 			<div className="tm-exam__paper">
-				<h1 className="tm-title">{exam.title}</h1>
+				<div className="tm-exam__heading">
+					<h1 className="tm-title">{exam.title}</h1>
+					{answerSheetToggle}
+				</div>
 
 				{exam.questions.map((q, index) => (
 					<article
@@ -1104,7 +1136,8 @@ const ExamTake = () => {
 				</button>
 			</div>
 
-			<aside className="tm-sheet-answer">
+			{showAnswerSheet && (
+			<aside className="tm-sheet-answer" id="exam-answer-sheet">
 				<div className="tm-sheet-answer__top">
 					<div
 						className={
@@ -1148,6 +1181,7 @@ const ExamTake = () => {
 					{submitting ? "Đang nộp bài..." : "Nộp bài"}
 				</button>
 			</aside>
+			)}
 		</div>
 	);
 };

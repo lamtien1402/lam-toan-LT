@@ -7,6 +7,7 @@ import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
 
 const ROLE_LABELS = {
+	guest: "Khách vãng lai",
 	student: "Học sinh",
 	teacher: "Giáo viên",
 	admin: "Quản trị viên",

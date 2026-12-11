@@ -15,6 +15,7 @@ const MaterialDetail = () => {
 	const [material, setMaterial] = useState(null);
 
 	useEffect(() => {
+		if (user?.role === "guest") return;
 		axiosClient
 			.get(`/materials/${id}`)
 			.then(({ data }) => setMaterial(data))
@@ -22,7 +23,14 @@ const MaterialDetail = () => {
 				toast.error(getErrorMessage(error, "Không thể tải tài liệu"));
 				navigate("/materials");
 			});
-	}, [id, navigate]);
+	}, [id, navigate, user?.role]);
+
+	if (user?.role === "guest")
+		return (
+			<div className="tm-state" role="alert">
+				Vai trò không thích hợp
+			</div>
+		);
 
 	if (!material) return <LoadingState message="Đang tải tài liệu..." />;
 

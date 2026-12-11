@@ -13,7 +13,10 @@ const Dashboard = () => {
 	useEffect(() => {
 		const fetchDashboardData = async () => {
 			try {
-				if (user.role === "student") {
+				if (user.role === "guest") {
+					const examsRes = await axiosClient.get("/exams");
+					setStats({ availableExams: examsRes.data.length });
+				} else if (user.role === "student") {
 					// Lấy dữ liệu cho Học sinh
 					const [examsRes, resultsRes] = await Promise.all([
 						axiosClient.get("/exams"),
@@ -91,12 +94,23 @@ const Dashboard = () => {
 					Chào mừng trở lại, {user.name}!
 				</h1>
 				<p className="tm-hero__text">
-					{user.role === "student"
+					{user.role === "guest"
+						? "Tài khoản khách được thi thử một lần trong mỗi 7 ngày và có thể xem danh sách tài liệu."
+						: user.role === "student"
 						? "Cùng tiếp tục rèn luyện và chinh phục các bài toán khó hôm nay nhé."
 						: "Chúc thầy/cô một ngày giảng dạy và làm việc hiệu quả."}
 				</p>
 
-				{user.role === "student" ? (
+				{user.role === "guest" ? (
+					<dl className="tm-hero__stats">
+						<StatCard
+							title="Đề thi đang mở"
+							value={stats?.availableExams}
+						/>
+						<StatCard title="Lượt thi thử" value="1 lần / 7 ngày" />
+						<StatCard title="Quyền tài liệu" value="Chỉ xem danh sách" />
+					</dl>
+				) : user.role === "student" ? (
 					<dl className="tm-hero__stats">
 						<StatCard
 							title="Đề thi đang mở"
@@ -111,6 +125,7 @@ const Dashboard = () => {
 							title="Điểm trung bình"
 							value={stats?.averageScore}
 						/>
+						<StatCard title="Elo hiện tại" value={user.elo ?? 1000} />
 					</dl>
 				) : (
 					<dl className="tm-hero__stats">
@@ -153,7 +168,8 @@ const Dashboard = () => {
 							label="Bảng điểm cá nhân"
 						/>
 					)}
-					{user.role !== "student" && (
+					<QuickLink to="/leaderboard" icon="leaderboard" label="Bảng xếp hạng Elo" />
+					{["teacher", "admin"].includes(user.role) && (
 						<QuickLink
 							to="/questions"
 							icon="create"

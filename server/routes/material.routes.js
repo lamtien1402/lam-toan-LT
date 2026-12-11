@@ -33,9 +33,20 @@ router.post(
 	uploadMaterial,
 );
 router.post("/article", protect, teacher, articleRules, validate, createArticle);
-router.get("/", protect, getMaterials); // Cả hs và gv đều xem được
+router.get("/", protect, getMaterials); // Người dùng đã đăng nhập có thể xem danh sách
 router.get("/topics", protect, getMaterialTopics);
-router.get("/:id", protect, idParam(), validate, getMaterialById);
+router.get(
+	"/:id",
+	protect,
+	(req, res, next) => {
+		if (req.user.role === "guest")
+			return res.status(403).json({ message: "Vai trò không thích hợp" });
+		next();
+	},
+	idParam(),
+	validate,
+	getMaterialById,
+);
 router.put("/:id", protect, teacher, idParam(), materialUpdateRules, validate, updateMaterial);
 router.delete("/:id", protect, teacher, idParam(), validate, deleteMaterial);
 

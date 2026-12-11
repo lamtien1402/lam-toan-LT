@@ -26,6 +26,9 @@ const resultSchema = new mongoose.Schema(
 		correctCount: { type: Number, required: true },
 		totalQuestions: { type: Number, required: true },
 		timeTaken: { type: Number },
+		isTrial: { type: Boolean, default: false },
+		attemptNumber: { type: Number, default: 1, min: 1 },
+		eloAward: { type: Number, default: 0, min: 0 },
 	},
 	{ timestamps: true },
 );

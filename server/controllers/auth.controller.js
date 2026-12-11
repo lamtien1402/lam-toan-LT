@@ -1,18 +1,8 @@
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
-const crypto = require("crypto");
 
 const generateToken = (id) => {
 	return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "60d" });
-};
-
-// So sánh mã mời giáo viên với giá trị trong .env (TEACHER_INVITE_CODE)
-// Nếu chưa cấu hình biến này thì không ai đăng ký được vai trò giáo viên
-const isValidInviteCode = (code) => {
-	const expected = process.env.TEACHER_INVITE_CODE;
-	if (!expected || typeof code !== "string") return false;
-	const hash = (value) => crypto.createHash("sha256").update(value).digest();
-	return crypto.timingSafeEqual(hash(code), hash(expected));
 };
 
 const toAuthResponse = (user) => ({
@@ -20,6 +10,8 @@ const toAuthResponse = (user) => ({
 	name: user.name,
 	email: user.email,
 	role: user.role,
+	elo: user.elo ?? 1000,
+	guestTrialAt: user.guestTrialAt ?? null,
 	token: generateToken(user._id),
 });
 
@@ -28,18 +20,12 @@ const sendFieldError = (res, status, path, msg) =>
 	res.status(status).json({ message: msg, errors: [{ path, msg }] });
 
 exports.register = async (req, res) => {
-	const { name, email, password, role = "student", inviteCode } = req.body;
-
-	// Không tin vai trò do client gửi lên: admin không đăng ký công khai được
-	if (role !== "student" && role !== "teacher")
-		return res.status(403).json({ message: "Vai trò không được phép đăng ký" });
-	if (role === "teacher" && !isValidInviteCode(inviteCode))
-		return sendFieldError(res, 403, "inviteCode", "Mã mời giáo viên không đúng");
+	const { name, email, password } = req.body;
 
 	const userExists = await User.findOne({ email });
 	if (userExists) return sendFieldError(res, 400, "email", "Email đã tồn tại");
 
-	const user = await User.create({ name, email, password, role });
+	const user = await User.create({ name, email, password, role: "guest" });
 	res.status(201).json(toAuthResponse(user));
 };
 
