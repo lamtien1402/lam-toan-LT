@@ -1209,6 +1209,26 @@ textarea.tm-input {
 	align-items: start;
 }
 
+.tm-exam-pdf__layout {
+	grid-template-columns: minmax(0, 1fr) 365px;
+}
+
+@media (max-width: 767.98px) {
+	.tm-exam-pdf__layout {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(12rem, 38vh) minmax(0, 1fr);
+		overflow-y: auto;
+	}
+
+	.tm-exam-pdf__layout > :first-child {
+		min-width: 0;
+	}
+
+	.tm-exam-pdf__layout > aside {
+		min-height: 0;
+	}
+}
+
 .tm-exam__paper {
 	display: flex;
 	flex-direction: column;

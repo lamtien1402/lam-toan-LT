@@ -742,11 +742,11 @@ const ExamTake = () => {
 				</header>
 
 				<div
+					className="tm-exam-pdf__layout"
 					style={{
 						flex: 1,
 						minHeight: 0,
 						display: "grid",
-						gridTemplateColumns: "minmax(0, 1fr) 365px",
 						gap: "6px",
 						padding: "6px",
 					}}>
