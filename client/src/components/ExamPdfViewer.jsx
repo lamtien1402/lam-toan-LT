@@ -55,24 +55,27 @@ const ExamPdfPage = ({ pdf, pageNumber, width, scrollRoot }) => {
 				const page = await pdf.getPage(pageNumber);
 				if (cancelled) return;
 
-				const scale = Math.min(width / pageSize.width, 2);
-				const viewport = page.getViewport({ scale });
+				const displayScale = Math.min(width / pageSize.width, 2);
+				const displayViewport = page.getViewport({ scale: displayScale });
+				const maxPixelRatio = width < 768 ? 3 : 2;
+				const pixelRatio = Math.max(
+					2,
+					Math.min(window.devicePixelRatio || 1, maxPixelRatio),
+				);
+				const renderViewport = page.getViewport({
+					scale: displayScale * pixelRatio,
+				});
 				const canvas = canvasRef.current;
 				if (!canvas) return;
 
-				const pixelRatio = Math.min(window.devicePixelRatio || 1, 3);
-				canvas.width = Math.ceil(viewport.width * pixelRatio);
-				canvas.height = Math.ceil(viewport.height * pixelRatio);
-				canvas.style.width = `${viewport.width}px`;
-				canvas.style.height = `${viewport.height}px`;
+				canvas.width = Math.ceil(renderViewport.width);
+				canvas.height = Math.ceil(renderViewport.height);
+				canvas.style.width = `${displayViewport.width}px`;
+				canvas.style.height = `${displayViewport.height}px`;
 
 				renderTask = page.render({
 					canvas,
-					viewport,
-					transform:
-						pixelRatio === 1
-							? null
-							: [pixelRatio, 0, 0, pixelRatio, 0, 0],
+					viewport: renderViewport,
 				});
 				await renderTask.promise;
 			} catch (error) {
