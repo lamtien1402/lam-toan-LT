@@ -59,7 +59,7 @@ const Leaderboard = () => {
 						</thead>
 						<tbody>
 							<tr>
-								<td>Từ 10 điểm trở lên</td>
+								<td>Đạt 10 điểm</td>
 								<td className="tm-elo-rules__points">+20 Elo</td>
 							</tr>
 							<tr>
