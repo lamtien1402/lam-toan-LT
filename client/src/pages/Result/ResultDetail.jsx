@@ -1,0 +1,1008 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "react-toastify";
+import MathText from "../../components/MathText";
+import { useAuth } from "../../context/AuthContext";
+import { formatDate, formatDuration } from "../../constants";
+import { getErrorMessage } from "../../services/apiError";
+import axiosClient from "../../services/axiosClient";
+
+const MCQ_OPTIONS = ["A", "B", "C", "D"];
+const MIN_SCORE_FOR_ANSWERS = 9;
+
+const parseShortChars = (str = "") => {
+	const cleaned = String(str ?? "").slice(0, 4).split("");
+	while (cleaned.length < 4) cleaned.push("");
+	return cleaned;
+};
+
+const statusOf = (item) => {
+	if (!item.selectedOption) return { key: "blank", label: "Bỏ trống" };
+	return item.isCorrect
+		? { key: "right", label: "Đúng" }
+		: { key: "wrong", label: "Sai" };
+};
+
+// Modal gửi báo cáo góp ý sai đáp án / đề lỗi
+const ReportIssueModal = ({ examId, resultId, initialQuestionNumber, onClose }) => {
+	const [questionNumber, setQuestionNumber] = useState(
+		initialQuestionNumber ?? "",
+	);
+	const [issueType, setIssueType] = useState("wrong_answer");
+	const [description, setDescription] = useState("");
+	const [sending, setSending] = useState(false);
+
+	const handleSubmit = async (e) => {
+		e.preventDefault();
+		if (!description.trim()) {
+			toast.warning("Em hãy nhập nội dung mô tả lỗi hoặc góp ý nhé!");
+			return;
+		}
+		setSending(true);
+		try {
+			await axiosClient.post("/reports", {
+				examId,
+				resultId,
+				questionNumber: questionNumber === "" ? null : Number(questionNumber),
+				issueType,
+				description,
+			});
+			toast.success("Cảm ơn em! Góp ý đã được gửi tới giáo viên.");
+			onClose();
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Không thể gửi báo cáo"));
+		} finally {
+			setSending(false);
+		}
+	};
+
+	return (
+		<div
+			onClick={onClose}
+			style={{
+				position: "fixed",
+				inset: 0,
+				zIndex: 9999,
+				background: "rgba(15, 23, 42, 0.55)",
+				backdropFilter: "blur(4px)",
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
+				padding: "1rem",
+			}}>
+			<form
+				onClick={(e) => e.stopPropagation()}
+				onSubmit={handleSubmit}
+				className="tm-sheet"
+				style={{
+					width: "100%",
+					maxWidth: "460px",
+					padding: "1.5rem",
+					borderRadius: "16px",
+					position: "relative",
+				}}>
+				<button
+					type="button"
+					onClick={onClose}
+					aria-label="Đóng"
+					style={{
+						position: "absolute",
+						top: "12px",
+						right: "12px",
+						width: "32px",
+						height: "32px",
+						borderRadius: "50%",
+						border: "1px solid #cbd5e1",
+						background: "#fff",
+						cursor: "pointer",
+						fontWeight: 700,
+					}}>
+					✕
+				</button>
+
+				<h2 className="tm-heading" style={{ marginTop: 0, marginBottom: "0.35rem" }}>
+					🚩 Báo cáo góp ý đề thi / đáp án
+				</h2>
+				<p className="tm-meta" style={{ marginBottom: "1rem" }}>
+					Góp ý của em giúp giáo viên rà soát và cập nhật lại đáp án chính xác hơn.
+				</p>
+
+				<div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: "0.75rem", marginBottom: "0.85rem" }}>
+					<label className="tm-field" style={{ margin: 0 }}>
+						<span className="tm-label">Câu số (nếu có)</span>
+						<input
+							type="number"
+							min="1"
+							placeholder="VD: 12"
+							value={questionNumber}
+							onChange={(e) => setQuestionNumber(e.target.value)}
+							className="tm-input"
+						/>
+					</label>
+
+					<label className="tm-field" style={{ margin: 0 }}>
+						<span className="tm-label">Loại vấn đề</span>
+						<select
+							value={issueType}
+							onChange={(e) => setIssueType(e.target.value)}
+							className="tm-input">
+							<option value="wrong_answer">Đáp án bị sai</option>
+							<option value="typo_error">Đề mờ / Lỗi công thức</option>
+							<option value="other">Góp ý khác</option>
+						</select>
+					</label>
+				</div>
+
+				<label className="tm-field" style={{ marginBottom: "1rem" }}>
+					<span className="tm-label">Chi tiết góp ý *</span>
+					<textarea
+						rows={4}
+						required
+						placeholder="Ví dụ: Câu 12 em giải ra đáp án B nhưng hệ thống chấm đáp án C..."
+						value={description}
+						onChange={(e) => setDescription(e.target.value)}
+						className="tm-input"
+						style={{ resize: "vertical" }}
+					/>
+				</label>
+
+				<div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+					<button type="button" onClick={onClose} className="tm-btn tm-btn--ghost">
+						Hủy
+					</button>
+					<button
+						type="submit"
+						disabled={sending}
+						className="tm-btn tm-btn--primary">
+						{sending ? "Đang gửi..." : "Gửi góp ý"}
+					</button>
+				</div>
+			</form>
+		</div>
+	);
+};
+
+const ResultDetail = () => {
+	const { id } = useParams();
+	const navigate = useNavigate();
+	const { user } = useAuth();
+	const [result, setResult] = useState(null);
+	const [hideAnswers, setHideAnswers] = useState(user?.role === "student");
+	const [reportModal, setReportModal] = useState({ open: false, questionNumber: null });
+
+	useEffect(() => {
+		axiosClient
+			.get(`/results/${id}`)
+			.then(({ data }) => setResult(data))
+			.catch((error) => {
+				toast.error(getErrorMessage(error, "Không thể tải bài làm"));
+				navigate("/");
+			});
+	}, [id, navigate]);
+
+	if (!result)
+		return (
+			<div className="tm-state" role="status">
+				Đang tải bài làm...
+			</div>
+		);
+
+	const isStudent = user.role === "student";
+	const score = Number(result.score ?? 0);
+	const canRevealAnswers = !isStudent || score >= MIN_SCORE_FOR_ANSWERS;
+	// effectiveHideAnswers === true nghĩa là đang ẩn đáp án và KHÔNG tô đỏ/xanh đúng sai
+	const effectiveHideAnswers = !canRevealAnswers ? true : hideAnswers;
+
+	const backLink = isStudent
+		? { to: "/my-results", label: "Về lịch sử làm bài" }
+		: { to: `/exams/${result.exam._id}/results`, label: "Về bảng điểm" };
+
+	const handleToggleAnswers = () => {
+		if (!canRevealAnswers) {
+			toast.info(
+				`Em đạt ${score} điểm. Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm trở lên mới được mở xem đáp án nhé!`,
+			);
+			return;
+		}
+		setHideAnswers((prev) => !prev);
+	};
+
+	const optionClass = (item, label) => {
+		if (effectiveHideAnswers) return "tm-answer";
+		if (label === item.correctAnswer) return "tm-answer tm-answer--correct";
+		if (label === item.selectedOption && !item.isCorrect) {
+			return "tm-answer tm-answer--wrong";
+		}
+		return "tm-answer";
+	};
+
+	const renderToolbar = () => (
+		<div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+			<button
+				type="button"
+				disabled={!canRevealAnswers}
+				onClick={handleToggleAnswers}
+				title={
+					canRevealAnswers
+						? "Bật hoặc tắt hiển thị đáp án đúng và các câu sai"
+						: `Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm trở lên mới được hiện đáp án`
+				}
+				className="tm-btn tm-btn--ghost"
+				style={{
+					borderColor: !canRevealAnswers
+						? "#cbd5e1"
+						: effectiveHideAnswers
+							? "#166534"
+							: undefined,
+					background: !canRevealAnswers
+						? "#f1f5f9"
+						: effectiveHideAnswers
+							? "#f0fdf4"
+							: undefined,
+					color: !canRevealAnswers
+						? "#64748b"
+						: effectiveHideAnswers
+							? "#166534"
+							: undefined,
+					fontWeight: 600,
+					cursor: canRevealAnswers ? "pointer" : "not-allowed",
+					opacity: canRevealAnswers ? 1 : 0.78,
+				}}>
+				{!canRevealAnswers
+					? `🔒 Hiện đáp án (cần ≥ ${MIN_SCORE_FOR_ANSWERS}đ)`
+					: effectiveHideAnswers
+						? "👁️ Hiện đáp án đúng"
+						: "🙈 Ẩn đáp án đúng"}
+			</button>
+
+			{isStudent && (
+				<button
+					type="button"
+					onClick={() => setReportModal({ open: true, questionNumber: null })}
+					className="tm-btn tm-btn--ghost"
+					style={{ color: "#b45309", borderColor: "#fcd34d" }}>
+					🚩 Báo cáo góp ý
+				</button>
+			)}
+
+			<Link to={backLink.to} className="tm-btn tm-btn--ghost">
+				{backLink.label}
+			</Link>
+		</div>
+	);
+
+	const renderAnswerNotice = () => {
+		if (!canRevealAnswers) {
+			return (
+				<div
+					style={{
+						padding: "0.7rem 1rem",
+						marginBottom: "1rem",
+						borderRadius: "10px",
+						background: "#fff7ed",
+						border: "1px solid #fdba74",
+						color: "#9a3412",
+						fontSize: "0.92rem",
+					}}>
+					🔒 <strong>Chưa đủ điều kiện mở đáp án:</strong> Điểm của em hiện tại là{" "}
+					<strong>{score}</strong> điểm. Cần đạt từ{" "}
+					<strong>{MIN_SCORE_FOR_ANSWERS} điểm</strong> trở lên mới được mở khóa đáp
+					án chi tiết và đối chiếu câu sai. Em hãy tự kiểm tra lại bài làm và thử sức
+					lại để chinh phục mốc 9+ nhé!
+				</div>
+			);
+		}
+
+		if (effectiveHideAnswers) {
+			return (
+				<div
+					style={{
+						padding: "0.65rem 1rem",
+						marginBottom: "1rem",
+						borderRadius: "10px",
+						background: "#fefce8",
+						border: "1px solid #fde047",
+						color: "#854d0e",
+						fontSize: "0.92rem",
+					}}>
+					🙈 <strong>Đang bật chế độ ẩn đáp án:</strong> Hệ thống chưa tô đỏ câu sai
+					cũng như chưa hiện đáp án đúng. Khi bấm{" "}
+					<strong>"👁️ Hiện đáp án đúng"</strong>, hệ thống sẽ hiện đáp án và tô màu các
+					câu làm sai để em đối chiếu.
+				</div>
+			);
+		}
+
+		return null;
+	};
+
+	const isPdf = result.exam.examType === "pdf";
+
+	// =========================================================
+	// GIAO DIỆN KẾT QUẢ ĐỀ PDF
+	// =========================================================
+	if (isPdf) {
+		const mcqItems = result.review.filter((r) => r.type === "mcq");
+		const tfItems = result.review.filter((r) => r.type === "tf");
+		const shortItems = result.review.filter((r) => r.type === "short");
+
+		const mcqStats = result.stats?.mcq || {
+			correct: mcqItems.filter((i) => i.isCorrect).length,
+			total: mcqItems.length,
+			earnedPoints: 0,
+			maxPoints: 0,
+		};
+		const tfStats = result.stats?.tf || {
+			correctSub: 0,
+			totalSub: tfItems.length * 4,
+			correctQuestions: tfItems.filter((i) => i.isCorrect).length,
+			totalQuestions: tfItems.length,
+			earnedPoints: 0,
+			maxPoints: 0,
+		};
+		const shortStats = result.stats?.short || {
+			correct: shortItems.filter((i) => i.isCorrect).length,
+			total: shortItems.length,
+			earnedPoints: 0,
+			maxPoints: 0,
+		};
+
+		const activeSectionCount =
+			(mcqItems.length > 0 ? 1 : 0) +
+			(tfItems.length > 0 ? 1 : 0) +
+			(shortItems.length > 0 ? 1 : 0);
+
+		return (
+			<div className="tm-page">
+				{reportModal.open && (
+					<ReportIssueModal
+						examId={result.exam._id}
+						resultId={result._id}
+						initialQuestionNumber={reportModal.questionNumber}
+						onClose={() => setReportModal({ open: false, questionNumber: null })}
+					/>
+				)}
+
+				<header className="tm-pagehead">
+					<div>
+						<h1 className="tm-title">{result.exam.title}</h1>
+						<p className="tm-meta">
+							{!isStudent && <span>{result.student?.name}</span>}
+							<span>Nộp ngày {formatDate(result.createdAt)}</span>
+							<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
+						</p>
+					</div>
+					{renderToolbar()}
+				</header>
+
+				{renderAnswerNotice()}
+
+				<section className="tm-tiles">
+					<div
+						className="tm-tile"
+						style={{
+							border: "2px solid #dc2626",
+							background: "linear-gradient(160deg, #fff5f5 0%, #fee2e2 100%)",
+							boxShadow: "0 8px 20px -6px rgba(220, 38, 38, 0.25)",
+						}}>
+						<span
+							className="tm-tile__label"
+							style={{ color: "#991b1b", fontWeight: 700 }}>
+							Tổng điểm
+						</span>
+						<span
+							className="tm-tile__value"
+							style={{
+								width: "76px",
+								height: "76px",
+								margin: "0.35rem auto 0",
+								borderRadius: "50%",
+								border: "3px solid #dc2626",
+								background: "#ffffff",
+								color: "#dc2626",
+								fontSize: "1.65rem",
+								fontWeight: 800,
+								display: "inline-flex",
+								alignItems: "center",
+								justifyContent: "center",
+								boxShadow: "0 0 0 4px rgba(220, 38, 38, 0.14)",
+							}}>
+							{result.score}
+						</span>
+					</div>
+
+					{mcqStats.total > 0 && (
+						<div className="tm-tile">
+							<span className="tm-tile__label">Trắc nghiệm (A/B/C/D)</span>
+							<span className="tm-tile__value">
+								{mcqStats.correct}/{mcqStats.total} câu
+							</span>
+							<span className="tm-meta" style={{ marginTop: "0.25rem" }}>
+								Đạt {mcqStats.earnedPoints}/{mcqStats.maxPoints} điểm
+							</span>
+						</div>
+					)}
+
+					{tfStats.totalQuestions > 0 && (
+						<div className="tm-tile">
+							<span className="tm-tile__label">Đúng / Sai (từng ý)</span>
+							<span className="tm-tile__value">
+								{tfStats.correctSub}/{tfStats.totalSub} ý
+							</span>
+							<span className="tm-meta" style={{ marginTop: "0.25rem" }}>
+								Trọn câu: {tfStats.correctQuestions}/{tfStats.totalQuestions} •{" "}
+								{tfStats.earnedPoints}/{tfStats.maxPoints} điểm
+							</span>
+						</div>
+					)}
+
+					{shortStats.total > 0 && (
+						<div className="tm-tile">
+							<span className="tm-tile__label">Trả lời ngắn (4 ô)</span>
+							<span className="tm-tile__value">
+								{shortStats.correct}/{shortStats.total} câu
+							</span>
+							<span className="tm-meta" style={{ marginTop: "0.25rem" }}>
+								Đạt {shortStats.earnedPoints}/{shortStats.maxPoints} điểm
+							</span>
+						</div>
+					)}
+				</section>
+
+				<div
+					style={{
+						display: "grid",
+						gridTemplateColumns:
+							activeSectionCount > 1
+								? "repeat(auto-fit, minmax(360px, 1fr))"
+								: "1fr",
+						gap: "1.25rem",
+						alignItems: "start",
+					}}>
+					{/* CỘT 1: TRẮC NGHIỆM 4 LỰA CHỌN */}
+					{mcqItems.length > 0 && (
+						<section className="tm-sheet tm-stack">
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									alignItems: "center",
+									borderBottom: "1px solid #e2e8f0",
+									paddingBottom: "0.6rem",
+								}}>
+								<h2 className="tm-heading" style={{ margin: 0 }}>
+									Phần I. Trắc nghiệm 4 lựa chọn
+								</h2>
+								<strong>
+									Đúng {mcqStats.correct}/{mcqStats.total} câu
+								</strong>
+							</div>
+
+							<div
+								style={{
+									display: "grid",
+									gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+									gap: "0.65rem",
+								}}>
+								{mcqItems.map((item) => {
+									const status = statusOf(item);
+									const showWrong = !effectiveHideAnswers && !item.isCorrect;
+									return (
+										<div
+											key={item._id}
+											style={{
+												padding: "0.6rem 0.75rem",
+												border: "1px solid #d7e3dc",
+												borderRadius: "8px",
+												background: "#fff",
+											}}>
+											<div
+												style={{
+													display: "flex",
+													justifyContent: "space-between",
+													alignItems: "center",
+													marginBottom: "0.45rem",
+													gap: "0.35rem",
+												}}>
+												<strong>Câu {item.number}</strong>
+												<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+													{!effectiveHideAnswers && (
+														<span className={`tm-verdict tm-verdict--${status.key}`}>
+															{status.label} (+{item.earnedPoints}đ)
+														</span>
+													)}
+													{isStudent && (
+														<button
+															type="button"
+															title={`Báo lỗi Câu ${item.number}`}
+															onClick={() =>
+																setReportModal({
+																	open: true,
+																	questionNumber: item.number,
+																})
+															}
+															style={{
+																border: "none",
+																background: "transparent",
+																cursor: "pointer",
+																fontSize: "0.85rem",
+																padding: "0 2px",
+															}}>
+															🚩
+														</button>
+													)}
+												</div>
+											</div>
+
+											<div style={{ display: "flex", gap: "0.3rem" }}>
+												{MCQ_OPTIONS.map((opt) => {
+													const isRightOpt =
+														!effectiveHideAnswers && opt === item.correctAnswer;
+													const isWrongChosen =
+														showWrong && opt === item.selectedOption;
+													const isChosenNeutral =
+														effectiveHideAnswers && opt === item.selectedOption;
+
+													let bg = "#f8fafc";
+													let color = "#334155";
+													let border = "1px solid #cbd5e1";
+
+													if (isRightOpt) {
+														bg = "#166534";
+														color = "#fff";
+														border = "1px solid #166534";
+													} else if (isWrongChosen) {
+														bg = "#b91c1c";
+														color = "#fff";
+														border = "1px solid #b91c1c";
+													} else if (isChosenNeutral) {
+														bg = "#e2e8f0";
+														color = "#0f172a";
+														border = "1px solid #94a3b8";
+													}
+
+													return (
+														<span
+															key={opt}
+															style={{
+																width: "28px",
+																height: "28px",
+																borderRadius: "50%",
+																display: "inline-flex",
+																alignItems: "center",
+																justifyContent: "center",
+																fontWeight: 600,
+																fontSize: "0.82rem",
+																background: bg,
+																color,
+																border,
+															}}>
+															{opt}
+														</span>
+													);
+												})}
+											</div>
+
+											<div
+												className="tm-meta"
+												style={{ marginTop: "0.4rem", fontSize: "0.82rem" }}>
+												Chọn: <strong>{item.selectedOption || "Trống"}</strong>
+												{!effectiveHideAnswers && (
+													<>
+														{" "}
+														• Đáp án: <strong>{item.correctAnswer}</strong>
+													</>
+												)}
+											</div>
+										</div>
+									);
+								})}
+							</div>
+						</section>
+					)}
+
+					{/* CỘT 2: ĐÚNG / SAI */}
+					{tfItems.length > 0 && (
+						<section className="tm-sheet tm-stack">
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									alignItems: "center",
+									borderBottom: "1px solid #e2e8f0",
+									paddingBottom: "0.6rem",
+								}}>
+								<h2 className="tm-heading" style={{ margin: 0 }}>
+									Phần II. Trắc nghiệm Đúng / Sai
+								</h2>
+								<strong>
+									Đúng {tfStats.correctSub}/{tfStats.totalSub} ý
+								</strong>
+							</div>
+
+							<div
+								style={{
+									display: "grid",
+									gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+									gap: "0.75rem",
+								}}>
+								{tfItems.map((item) => {
+									const rightSubCount = (item.subResults || []).filter(
+										(s) => s.isCorrect,
+									).length;
+									return (
+										<div
+											key={item._id}
+											style={{
+												padding: "0.7rem 0.85rem",
+												border: "1px solid #d7e3dc",
+												borderRadius: "8px",
+												background: "#fff",
+											}}>
+											<div
+												style={{
+													display: "flex",
+													justifyContent: "space-between",
+													alignItems: "center",
+													marginBottom: "0.5rem",
+												}}>
+												<strong>Câu {item.number}</strong>
+												<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+													{!effectiveHideAnswers && (
+														<span
+															className={`tm-verdict tm-verdict--${
+																rightSubCount === 4
+																	? "right"
+																	: rightSubCount > 0
+																		? "blank"
+																		: "wrong"
+															}`}>
+															Đúng {rightSubCount}/4 ý (+{item.earnedPoints}đ)
+														</span>
+													)}
+													{isStudent && (
+														<button
+															type="button"
+															title={`Báo lỗi Câu ${item.number}`}
+															onClick={() =>
+																setReportModal({
+																	open: true,
+																	questionNumber: item.number,
+																})
+															}
+															style={{
+																border: "none",
+																background: "transparent",
+																cursor: "pointer",
+																fontSize: "0.85rem",
+																padding: "0 2px",
+															}}>
+															🚩
+														</button>
+													)}
+												</div>
+											</div>
+
+											{(item.subResults || []).map((sub) => {
+												const rowBg = effectiveHideAnswers
+													? "#f8fafc"
+													: sub.isCorrect
+														? "#dcfce7"
+														: "#fee2e2";
+
+												return (
+													<div
+														key={sub.label}
+														style={{
+															display: "flex",
+															alignItems: "center",
+															justifyContent: "space-between",
+															padding: "0.28rem 0.45rem",
+															marginBottom: "0.25rem",
+															borderRadius: "6px",
+															background: rowBg,
+															border: effectiveHideAnswers
+																? "1px solid #e2e8f0"
+																: "none",
+															fontSize: "0.88rem",
+														}}>
+														<span>
+															<strong>Ý {sub.label})</strong> Chọn:{" "}
+															<strong>
+																{sub.selected === "Đ"
+																	? "Đúng"
+																	: sub.selected === "S"
+																		? "Sai"
+																		: "Trống"}
+															</strong>
+														</span>
+														{!effectiveHideAnswers && (
+															<span>
+																Đ/A:{" "}
+																<strong>
+																	{sub.correct === "Đ" ? "Đúng" : "Sai"}
+																</strong>{" "}
+																{sub.isCorrect ? "✓" : "✗"}
+															</span>
+														)}
+													</div>
+												);
+											})}
+										</div>
+									);
+								})}
+							</div>
+						</section>
+					)}
+
+					{/* CỘT 3: TRẢ LỜI NGẮN (4 Ô KÝ TỰ) */}
+					{shortItems.length > 0 && (
+						<section className="tm-sheet tm-stack">
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									alignItems: "center",
+									borderBottom: "1px solid #e2e8f0",
+									paddingBottom: "0.6rem",
+								}}>
+								<h2 className="tm-heading" style={{ margin: 0 }}>
+									Phần III. Câu trả lời ngắn
+								</h2>
+								<strong>
+									Đúng {shortStats.correct}/{shortStats.total} câu
+								</strong>
+							</div>
+
+							<div
+								style={{
+									display: "grid",
+									gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+									gap: "0.75rem",
+								}}>
+								{shortItems.map((item) => {
+									const status = statusOf(item);
+									const userChars = parseShortChars(item.selectedOption || "");
+									const correctChars = parseShortChars(item.correctAnswer || "");
+
+									let userBoxBg = "#f8fafc";
+									let userBoxColor = "#334155";
+									let userBoxBorder = "1px solid #cbd5e1";
+
+									if (!effectiveHideAnswers && item.selectedOption) {
+										if (item.isCorrect) {
+											userBoxBg = "#dcfce7";
+											userBoxColor = "#14532d";
+											userBoxBorder = "1.5px solid #166534";
+										} else {
+											userBoxBg = "#fee2e2";
+											userBoxColor = "#991b1b";
+											userBoxBorder = "1.5px solid #b91c1c";
+										}
+									}
+
+									return (
+										<div
+											key={item._id}
+											style={{
+												padding: "0.7rem 0.85rem",
+												border: "1px solid #d7e3dc",
+												borderRadius: "8px",
+												background: "#fff",
+											}}>
+											<div
+												style={{
+													display: "flex",
+													justifyContent: "space-between",
+													alignItems: "center",
+													marginBottom: "0.55rem",
+													gap: "0.35rem",
+												}}>
+												<strong>Câu {item.number}</strong>
+												<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+													{!effectiveHideAnswers && (
+														<span className={`tm-verdict tm-verdict--${status.key}`}>
+															{status.label} (+{item.earnedPoints}đ)
+														</span>
+													)}
+													{isStudent && (
+														<button
+															type="button"
+															title={`Báo lỗi Câu ${item.number}`}
+															onClick={() =>
+																setReportModal({
+																	open: true,
+																	questionNumber: item.number,
+																})
+															}
+															style={{
+																border: "none",
+																background: "transparent",
+																cursor: "pointer",
+																fontSize: "0.85rem",
+																padding: "0 2px",
+															}}>
+															🚩
+														</button>
+													)}
+												</div>
+											</div>
+
+											{/* Hàng 4 ô bài làm của học sinh */}
+											<div
+												style={{
+													display: "flex",
+													alignItems: "center",
+													justifyContent: "space-between",
+													marginBottom: effectiveHideAnswers ? 0 : "0.45rem",
+													fontSize: "0.84rem",
+												}}>
+												<span style={{ color: "#475569" }}>Bài làm:</span>
+												<div style={{ display: "flex", gap: "0.25rem" }}>
+													{userChars.map((ch, idx) => (
+														<span
+															key={idx}
+															style={{
+																width: "28px",
+																height: "30px",
+																borderRadius: "6px",
+																display: "inline-flex",
+																alignItems: "center",
+																justifyContent: "center",
+																fontWeight: 700,
+																fontSize: "0.92rem",
+																border: userBoxBorder,
+																background: userBoxBg,
+																color: userBoxColor,
+															}}>
+															{ch || ""}
+														</span>
+													))}
+												</div>
+											</div>
+
+											{/* Hàng 4 ô đáp án đúng (chỉ hiện khi bấm Hiện đáp án) */}
+											{!effectiveHideAnswers && (
+												<div
+													style={{
+														display: "flex",
+														alignItems: "center",
+														justifyContent: "space-between",
+														fontSize: "0.84rem",
+													}}>
+													<span style={{ color: "#475569" }}>Đáp án:</span>
+													<div style={{ display: "flex", gap: "0.25rem" }}>
+														{correctChars.map((ch, idx) => (
+															<span
+																key={idx}
+																style={{
+																	width: "28px",
+																	height: "30px",
+																	borderRadius: "6px",
+																	display: "inline-flex",
+																	alignItems: "center",
+																	justifyContent: "center",
+																	fontWeight: 700,
+																	fontSize: "0.92rem",
+																	border: "1.5px solid #166534",
+																	background: "#166534",
+																	color: "#ffffff",
+																}}>
+																{ch || ""}
+															</span>
+														))}
+													</div>
+												</div>
+											)}
+										</div>
+									);
+								})}
+							</div>
+						</section>
+					)}
+				</div>
+			</div>
+		);
+	}
+
+	// =========================================================
+	// GIAO DIỆN KẾT QUẢ ĐỀ NGÂN HÀNG CÂU HỎI CŨ
+	// =========================================================
+	return (
+		<div className="tm-page">
+			{reportModal.open && (
+				<ReportIssueModal
+					examId={result.exam._id}
+					resultId={result._id}
+					initialQuestionNumber={reportModal.questionNumber}
+					onClose={() => setReportModal({ open: false, questionNumber: null })}
+				/>
+			)}
+
+			<header className="tm-pagehead">
+				<div>
+					<h1 className="tm-title">{result.exam.title}</h1>
+					<p className="tm-meta">
+						{!isStudent && <span>{result.student?.name}</span>}
+						<span>Nộp ngày {formatDate(result.createdAt)}</span>
+						<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
+					</p>
+				</div>
+				{renderToolbar()}
+			</header>
+
+			{renderAnswerNotice()}
+
+			<section className="tm-tiles">
+				<div className="tm-tile">
+					<span className="tm-tile__label">Điểm số</span>
+					<span className="tm-tile__value">{result.score}</span>
+				</div>
+				<div className="tm-tile">
+					<span className="tm-tile__label">Số câu đúng</span>
+					<span className="tm-tile__value">
+						{result.correctCount}/{result.totalQuestions}
+					</span>
+				</div>
+			</section>
+
+			<section className="tm-stack">
+				{result.review.map((item, index) => {
+					const status = statusOf(item);
+					return (
+						<article key={item._id} className="tm-q">
+							<div className="tm-q__head">
+								<div className="tm-q__content">
+									<strong>Câu {index + 1}. </strong>
+									<MathText>{item.content}</MathText>
+								</div>
+								<div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+									{!effectiveHideAnswers && (
+										<span className={`tm-verdict tm-verdict--${status.key}`}>
+											{status.label}
+										</span>
+									)}
+									{isStudent && (
+										<button
+											type="button"
+											title={`Báo lỗi Câu ${index + 1}`}
+											onClick={() =>
+												setReportModal({
+													open: true,
+													questionNumber: index + 1,
+												})
+											}
+											className="tm-btn tm-btn--ghost"
+											style={{ padding: "0.2rem 0.5rem", fontSize: "0.82rem" }}>
+											🚩 Báo lỗi
+										</button>
+									)}
+								</div>
+							</div>
+							<div className="tm-answers">
+								{item.options.map((opt) => (
+									<div
+										key={opt.label}
+										className={optionClass(item, opt.label)}>
+										<span className="tm-bubble">{opt.label}</span>
+										<span>
+											<MathText>{opt.text}</MathText>
+										</span>
+									</div>
+								))}
+							</div>
+							{!effectiveHideAnswers && item.explanation && (
+								<p className="tm-explain">
+									<strong>Lời giải: </strong>
+									<MathText>{item.explanation}</MathText>
+								</p>
+							)}
+						</article>
+					);
+				})}
+			</section>
+		</div>
+	);
+};
+
+export default ResultDetail;

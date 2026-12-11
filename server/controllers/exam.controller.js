@@ -1,0 +1,462 @@
+const Exam = require("../models/Exam");
+const Question = require("../models/Question");
+const Result = require("../models/Result");
+const ExamAttempt = require("../models/ExamAttempt");
+const escapeRegex = require("../utils/escapeRegex");
+const {
+	HttpError,
+	assertOwner,
+	safeSort,
+	definedOnly,
+} = require("../utils/http");
+
+const SUBMIT_GRACE_SECONDS = 60;
+const SORT_FIELDS = ["createdAt", "-createdAt", "duration", "-duration", "title"];
+
+const getOrStartAttempt = async (student, exam) => {
+	const filter = { student, exam };
+	try {
+		return await ExamAttempt.findOneAndUpdate(
+			filter,
+			{ $setOnInsert: { startedAt: new Date() } },
+			{ upsert: true, returnDocument: "after" },
+		);
+	} catch (error) {
+		if (error.code === 11000) return ExamAttempt.findOne(filter);
+		throw error;
+	}
+};
+
+const secondsSince = (date) => Math.floor((Date.now() - date.getTime()) / 1000);
+
+const findOwnedExam = async (id, user) => {
+	const exam = await Exam.findById(id);
+	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
+	assertOwner(exam.createdBy, user);
+	return exam;
+};
+
+const resolveQuestionIds = async (questions) => {
+	const ids = [...new Set(questions)];
+	const found = await Question.countDocuments({ _id: { $in: ids } });
+	if (found !== ids.length)
+		throw new HttpError(400, "Có câu hỏi không tồn tại trong ngân hàng");
+	return ids;
+};
+
+const sameQuestions = (exam, ids) =>
+	exam.questions.length === ids.length &&
+	exam.questions.every((id, index) => String(id) === ids[index]);
+
+// [Giáo viên] Tạo bài thi mới (Hỗ trợ cả đề ngân hàng câu hỏi và đề upload PDF)
+exports.createExam = async (req, res) => {
+	const {
+		title,
+		description,
+		grade,
+		duration,
+		questions,
+		maxAttempts,
+		examType,
+		answerKey,
+	} = req.body;
+
+	if (examType === "pdf") {
+		if (!req.file) {
+			throw new HttpError(400, "Vui lòng tải lên file PDF đề thi");
+		}
+		let parsedAnswers = [];
+		try {
+			parsedAnswers =
+				typeof answerKey === "string" ? JSON.parse(answerKey) : answerKey;
+		} catch {
+			throw new HttpError(400, "Dữ liệu bảng đáp án không hợp lệ");
+		}
+
+		if (!Array.isArray(parsedAnswers) || parsedAnswers.length === 0) {
+			throw new HttpError(400, "Vui lòng thiết lập ít nhất 1 câu hỏi và đáp án");
+		}
+
+		const normalizedAnswers = parsedAnswers.map((item) => ({
+			number: Number(item.number),
+			type: item.type,
+			correctAnswer:
+				item.type === "short"
+					? String(item.correctAnswer).trim().slice(0, 4)
+					: String(item.correctAnswer).trim(),
+			points:
+				item.points !== undefined && item.points !== null
+					? Math.max(0, Number(item.points))
+					: item.type === "short"
+						? 0.5
+						: 0.25,
+		}));
+
+		const pdfUrl = req.file.path?.startsWith("http")
+			? req.file.path
+			: `/uploads/${req.file.filename}`;
+
+		const exam = await Exam.create({
+			title,
+			description,
+			grade,
+			duration,
+			maxAttempts: maxAttempts || 0,
+			examType: "pdf",
+			pdfUrl,
+			answerKey: normalizedAnswers,
+			createdBy: req.user._id,
+		});
+		return res.status(201).json(exam);
+	}
+
+	// Chế độ đề từ ngân hàng câu hỏi cũ
+	const exam = await Exam.create({
+		title,
+		description,
+		grade,
+		duration,
+		maxAttempts,
+		examType: "bank",
+		questions: await resolveQuestionIds(questions),
+		createdBy: req.user._id,
+	});
+	res.status(201).json(exam);
+};
+
+// [Học sinh] Lấy chi tiết đề thi (ẩn đáp án đúng và lời giải)
+exports.getExamForStudent = async (req, res) => {
+	const exam = await Exam.findById(req.params.id).populate({
+		path: "questions",
+		select: "content options topic grade difficulty",
+	});
+	if (!exam || !exam.isActive)
+		return res
+			.status(404)
+			.json({ message: "Bài thi không tồn tại hoặc đã đóng" });
+
+	const isPdf = exam.examType === "pdf";
+	const totalItems = isPdf ? exam.answerKey.length : exam.questions.length;
+	if (totalItems === 0)
+		return res.status(409).json({ message: "Đề thi chưa có câu hỏi" });
+
+	const filter = { student: req.user._id, exam: exam._id };
+	if (exam.maxAttempts > 0 && !(await ExamAttempt.exists(filter))) {
+		const used = await Result.countDocuments(filter);
+		if (used >= exam.maxAttempts)
+			return res
+				.status(403)
+				.json({ message: "Bạn đã dùng hết số lượt làm bài của đề này" });
+	}
+
+	const durationSeconds = exam.duration * 60;
+	const attempt = await getOrStartAttempt(req.user._id, exam._id);
+	if (secondsSince(attempt.startedAt) >= durationSeconds) {
+		attempt.startedAt = new Date();
+		await attempt.save();
+	}
+
+	const examData = exam.toObject();
+	if (isPdf) {
+		examData.answerSheet = exam.answerKey.map(({ number, type, points }) => ({
+			number,
+			type,
+			points: points ?? (type === "short" ? 0.5 : 0.25),
+		}));
+		delete examData.answerKey;
+	}
+
+	res.json({
+		...examData,
+		startedAt: attempt.startedAt,
+		remainingSeconds: durationSeconds - secondsSince(attempt.startedAt),
+	});
+};
+
+const normalizeAnswers = (questions, answers) => {
+	const selected = new Map();
+	for (const answer of answers) {
+		if (
+			typeof answer?.questionId === "string" &&
+			["A", "B", "C", "D"].includes(answer.selectedOption)
+		)
+			selected.set(answer.questionId, answer.selectedOption);
+	}
+	return questions
+		.filter((question) => selected.has(String(question._id)))
+		.map((question) => ({
+			questionId: question._id,
+			selectedOption: selected.get(String(question._id)),
+		}));
+};
+
+// Chuẩn hóa đáp án trả lời ngắn (bỏ khoảng trắng thừa, đổi "." thành ",")
+const normalizeShortAnswer = (val) =>
+	String(val || "")
+		.trim()
+		.replace(/\s+/g, "")
+		.replace(/\./g, ",")
+		.toLowerCase();
+
+// [Học sinh] Nộp bài và chấm điểm tự động
+exports.submitExam = async (req, res) => {
+	const { examId } = req.body;
+	const exam = await Exam.findById(examId).populate("questions");
+	if (!exam) return res.status(404).json({ message: "Bài thi không tồn tại" });
+
+	const isPdf = exam.examType === "pdf";
+	const totalQuestions = isPdf ? exam.answerKey.length : exam.questions.length;
+	if (totalQuestions === 0)
+		return res.status(400).json({ message: "Dữ liệu bài làm không hợp lệ" });
+
+	const attemptFilter = { student: req.user._id, exam: examId };
+	const attempt = await ExamAttempt.findOneAndDelete(attemptFilter);
+	if (!attempt)
+		return res
+			.status(409)
+			.json({ message: "Bài làm này đã được nộp hoặc chưa bắt đầu" });
+
+	const elapsed = secondsSince(attempt.startedAt);
+	const durationSeconds = exam.duration * 60;
+	if (elapsed > durationSeconds + SUBMIT_GRACE_SECONDS)
+		return res.status(409).json({ message: "Đã quá thời gian làm bài" });
+
+	let answers = [];
+	let correctCount = 0;
+	let score = 0;
+
+	if (isPdf) {
+		const studentMap = new Map();
+		for (const ans of req.body.answers || []) {
+			if (typeof ans?.questionNumber === "number" && ans?.selectedOption) {
+				studentMap.set(ans.questionNumber, String(ans.selectedOption).trim());
+			}
+		}
+
+		let rawScore = 0;
+		for (const item of exam.answerKey) {
+			const chosen = studentMap.get(item.number) || "";
+			const unitPoints =
+				item.points !== undefined && item.points !== null
+					? item.points
+					: item.type === "short"
+						? 0.5
+						: 0.25;
+
+			if (chosen) {
+				answers.push({
+					questionNumber: item.number,
+					selectedOption: chosen,
+				});
+			}
+
+			if (item.type === "tf") {
+				// Chấm từng ý a, b, c, d — đúng bao nhiêu ý cộng điểm bấy nhiêu ý
+				const correctParts = (item.correctAnswer || "").split(",");
+				const chosenParts = chosen.split(",");
+				let matchedSub = 0;
+
+				for (let i = 0; i < correctParts.length; i++) {
+					if (chosenParts[i] && chosenParts[i] === correctParts[i]) {
+						matchedSub += 1;
+					}
+				}
+
+				rawScore += matchedSub * unitPoints;
+				if (matchedSub === correctParts.length && correctParts.length > 0) {
+					correctCount += 1;
+				}
+			} else if (item.type === "short") {
+				// Chấm câu trả lời ngắn (4 ô ký tự)
+				if (
+					chosen &&
+					normalizeShortAnswer(chosen) ===
+						normalizeShortAnswer(item.correctAnswer)
+				) {
+					rawScore += unitPoints;
+					correctCount += 1;
+				}
+			} else {
+				// Câu trắc nghiệm 4 lựa chọn A/B/C/D
+				if (chosen === item.correctAnswer) {
+					rawScore += unitPoints;
+					correctCount += 1;
+				}
+			}
+		}
+
+		score = parseFloat(rawScore.toFixed(2));
+	} else {
+		// Chấm điểm đề ngân hàng câu hỏi cũ
+		answers = normalizeAnswers(exam.questions, req.body.answers);
+		const correctAnswers = new Map(
+			exam.questions.map((question) => [
+				String(question._id),
+				question.correctAnswer,
+			]),
+		);
+		correctCount = answers.filter(
+			(answer) =>
+				correctAnswers.get(String(answer.questionId)) === answer.selectedOption,
+		).length;
+		score = parseFloat(((correctCount / totalQuestions) * 10).toFixed(2));
+	}
+
+	let result;
+	try {
+		result = await Result.create({
+			student: req.user._id,
+			exam: examId,
+			answers,
+			score,
+			correctCount,
+			totalQuestions,
+			timeTaken: Math.min(elapsed, durationSeconds),
+		});
+	} catch (error) {
+		await ExamAttempt.create({
+			...attemptFilter,
+			startedAt: attempt.startedAt,
+		});
+		throw error;
+	}
+
+	res.status(201).json({
+		message: "Nộp bài thành công",
+		resultId: result._id,
+		score: result.score,
+		correctCount,
+		totalQuestions,
+	});
+};
+
+const getStudentProgress = async (studentId) => {
+	const rows = await Result.aggregate([
+		{ $match: { student: studentId } },
+		{
+			$group: {
+				_id: "$exam",
+				attemptCount: { $sum: 1 },
+				bestScore: { $max: "$score" },
+			},
+		},
+	]);
+	return new Map(rows.map((row) => [String(row._id), row]));
+};
+
+exports.getExams = async (req, res) => {
+	const { grade, search, sort, mine } = req.query;
+	const isStudent = req.user.role === "student";
+	const query = isStudent ? { isActive: true } : {};
+
+	if (grade) query.grade = Number(grade);
+	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
+	if (mine === "true" && !isStudent) query.createdBy = req.user._id;
+
+	const [exams, progress] = await Promise.all([
+		Exam.find(query)
+			.populate("createdBy", "name")
+			.sort(safeSort(sort, SORT_FIELDS))
+			.lean(),
+		isStudent ? getStudentProgress(req.user._id) : new Map(),
+	]);
+
+	res.json(
+		exams.map(({ questions, answerKey, ...exam }) => ({
+			...exam,
+			questionCount:
+				exam.examType === "pdf"
+					? (answerKey?.length ?? 0)
+					: (questions?.length ?? 0),
+			attemptCount: progress.get(String(exam._id))?.attemptCount ?? 0,
+			bestScore: progress.get(String(exam._id))?.bestScore ?? null,
+		})),
+	);
+};
+
+exports.getExamByIdForTeacher = async (req, res) => {
+	const exam = await Exam.findById(req.params.id)
+		.populate("questions")
+		.populate("createdBy", "name");
+	if (!exam) return res.status(404).json({ message: "Không tìm thấy đề thi" });
+	res.json(exam);
+};
+
+exports.toggleExamStatus = async (req, res) => {
+	const exam = await findOwnedExam(req.params.id, req.user);
+	exam.isActive = !exam.isActive;
+	await exam.save();
+	res.json({
+		message: `Đề thi đã được ${exam.isActive ? "Mở" : "Đóng"}`,
+		isActive: exam.isActive,
+	});
+};
+
+exports.updateExam = async (req, res) => {
+	const exam = await findOwnedExam(req.params.id, req.user);
+	const {
+		title,
+		description,
+		grade,
+		duration,
+		maxAttempts,
+		questions,
+		answerKey,
+	} = req.body;
+
+	if (questions) {
+		const ids = await resolveQuestionIds(questions);
+		if (!sameQuestions(exam, ids)) {
+			const [hasResult, hasAttempt] = await Promise.all([
+				Result.exists({ exam: exam._id }),
+				ExamAttempt.exists({ exam: exam._id }),
+			]);
+			if (hasResult || hasAttempt)
+				throw new HttpError(
+					409,
+					"Đề thi đã có học sinh làm bài, không thể đổi danh sách câu hỏi",
+				);
+			exam.questions = ids;
+		}
+	}
+
+	if (exam.examType === "pdf" && Array.isArray(answerKey)) {
+		exam.answerKey = answerKey.map((item) => ({
+			number: Number(item.number),
+			type: item.type,
+			correctAnswer:
+				item.type === "short"
+					? String(item.correctAnswer).trim().slice(0, 4)
+					: String(item.correctAnswer).trim(),
+			points:
+				item.points !== undefined && item.points !== null
+					? Math.max(0, Number(item.points))
+					: item.type === "short"
+						? 0.5
+						: 0.25,
+		}));
+	}
+
+	exam.set(definedOnly({ title, description, grade, duration, maxAttempts }));
+	await exam.save();
+	res.json(exam);
+};
+
+exports.deleteExam = async (req, res) => {
+	const exam = await findOwnedExam(req.params.id, req.user);
+	await Promise.all([
+		Result.deleteMany({ exam: exam._id }),
+		ExamAttempt.deleteMany({ exam: exam._id }),
+	]);
+	await exam.deleteOne();
+	res.json({ message: "Xóa đề thi và kết quả liên quan thành công" });
+};
+
+// [Học sinh] Hủy lượt bắt đầu tạm nếu chọn "Đợi em xíu" hoặc bấm nút X
+exports.cancelAttempt = async (req, res) => {
+	await ExamAttempt.findOneAndDelete({
+		student: req.user._id,
+		exam: req.params.id,
+	});
+	res.json({ message: "Đã tạm hoãn lượt thi" });
+};

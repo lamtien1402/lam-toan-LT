@@ -1,0 +1,50 @@
+const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+
+const protect = async (req, res, next) => {
+	const header = req.headers.authorization;
+	if (!header || !header.startsWith("Bearer "))
+		return res.status(401).json({
+			message: "Không được phép truy cập, không có token",
+		});
+
+	try {
+		const decoded = jwt.verify(header.split(" ")[1], process.env.JWT_SECRET);
+		const user = await User.findById(decoded.id).select("-password");
+		// Token còn hạn nhưng tài khoản đã bị xóa
+		if (!user)
+			return res.status(401).json({
+				message: "Không được phép truy cập, tài khoản không tồn tại",
+			});
+		if (user.isActive === false)
+			return res.status(403).json({
+				code: "ACCOUNT_LOCKED",
+				message: "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.",
+			});
+		req.user = user;
+	} catch (error) {
+		return res.status(401).json({
+			message: "Không được phép truy cập, token hết hạn hoặc không hợp lệ",
+		});
+	}
+
+	next();
+};
+
+const authorize = (...roles) => {
+	return (req, res, next) => {
+		// Admin có toàn quyền trên mọi chức năng của hệ thống
+		if (req.user?.role === "admin") {
+			return next();
+		}
+
+		if (!roles.includes(req.user.role)) {
+			return res.status(403).json({
+				message: "Bạn không có quyền thực hiện hành động này",
+			});
+		}
+		next();
+	};
+};
+
+module.exports = { protect, authorize };

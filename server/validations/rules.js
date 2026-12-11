@@ -1,0 +1,138 @@
+const { body, check, param } = require("express-validator");
+
+const OPTION_LABELS = ["A", "B", "C", "D"];
+const gradeOptions = { min: 1, max: 12 };
+
+const normalizeEmail = (value) => String(value).trim().toLowerCase();
+
+const passwordRule = (field, message) =>
+	body(field, message).isString().isLength({ min: 6, max: 72 });
+
+exports.idParam = (name = "id") => [
+	param(name, "Mã định danh không hợp lệ").isMongoId(),
+];
+
+exports.authRules = [
+	body("name", "Tên không được để trống")
+		.isString()
+		.trim()
+		.isLength({ min: 1, max: 100 }),
+	body("email", "Email không hợp lệ")
+		.isEmail()
+		.bail()
+		.customSanitizer(normalizeEmail),
+	passwordRule("password", "Mật khẩu phải từ 6 đến 72 ký tự"),
+];
+
+exports.loginRules = [
+	body("email", "Email không hợp lệ")
+		.isEmail()
+		.bail()
+		.customSanitizer(normalizeEmail),
+	body("password", "Vui lòng nhập mật khẩu").isString().notEmpty(),
+];
+
+exports.profileRules = [
+	body("name", "Tên không được để trống")
+		.isString()
+		.trim()
+		.isLength({ min: 1, max: 100 }),
+];
+
+exports.passwordRules = [
+	body("currentPassword", "Vui lòng nhập mật khẩu hiện tại")
+		.isString()
+		.notEmpty(),
+	passwordRule("newPassword", "Mật khẩu mới phải từ 6 đến 72 ký tự"),
+];
+
+exports.questionRules = [
+	body("content", "Nội dung câu hỏi không được để trống")
+		.isString()
+		.trim()
+		.notEmpty(),
+	body("options", "Phải có đúng 4 đáp án")
+		.isArray({ min: 4, max: 4 })
+		.bail()
+		.custom((options) =>
+			options.every((option, i) => option?.label === OPTION_LABELS[i]),
+		)
+		.withMessage("Nhãn đáp án phải lần lượt là A, B, C, D"),
+	body("options.*.text", "Nội dung đáp án không được để trống")
+		.isString()
+		.trim()
+		.notEmpty(),
+	body("correctAnswer", "Đáp án đúng phải là A, B, C hoặc D").isIn(
+		OPTION_LABELS,
+	),
+	body("grade", "Khối lớp phải từ 1 đến 12").isInt(gradeOptions).toInt(),
+	body("topic", "Chuyên đề không được để trống").isString().trim().notEmpty(),
+	body("difficulty", "Độ khó không hợp lệ").isIn(["easy", "medium", "hard"]),
+	body("explanation", "Lời giải phải là văn bản").optional().isString(),
+];
+
+const examFieldRules = [
+	check("title", "Tên đề thi không được để trống")
+		.isString()
+		.trim()
+		.notEmpty(),
+	check("description", "Mô tả phải là văn bản").optional().isString(),
+	check("grade", "Khối lớp phải từ 1 đến 12").isInt(gradeOptions).toInt(),
+	check("duration", "Thời gian thi phải từ 1 đến 300 phút")
+		.isInt({ min: 1, max: 300 })
+		.toInt(),
+	check("maxAttempts", "Số lượt làm bài phải từ 0 trở lên")
+		.optional({ values: "falsy" })
+		.isInt({ min: 0, max: 100 })
+		.toInt(),
+	check("questions.*", "Mã câu hỏi không hợp lệ").optional().isMongoId(),
+];
+
+exports.examCreateRules = [
+	...examFieldRules,
+	check("questions")
+		.if((value, { req }) => req.body.examType !== "pdf")
+		.isArray({ min: 1 })
+		.withMessage("Đề thi phải có ít nhất 1 câu hỏi"),
+];
+
+exports.examUpdateRules = [
+	...examFieldRules,
+	check("questions", "Đề thi phải có ít nhất 1 câu hỏi")
+		.optional()
+		.isArray({ min: 1 }),
+	check("answerKey", "Bảng đáp án không hợp lệ").optional(),
+];
+
+exports.submitRules = [
+	body("examId", "Mã đề thi không hợp lệ").isMongoId(),
+	body("answers", "Dữ liệu bài làm không hợp lệ").isArray(),
+];
+
+const materialFieldRules = [
+	check("title", "Tên tài liệu không được để trống")
+		.isString()
+		.trim()
+		.notEmpty(),
+	check("description", "Mô tả phải là văn bản").optional().isString(),
+	check("topic", "Chuyên đề phải là văn bản").optional().isString().trim(),
+	check("grade", "Khối lớp phải từ 1 đến 12")
+		.optional({ values: "falsy" })
+		.isInt(gradeOptions)
+		.toInt(),
+];
+
+exports.materialUpdateRules = [
+	...materialFieldRules,
+	body("content", "Nội dung tài liệu phải là văn bản").optional().isString(),
+];
+
+exports.materialUploadRules = materialFieldRules;
+
+exports.articleRules = [
+	...materialFieldRules,
+	body("content", "Nội dung tài liệu không được để trống")
+		.isString()
+		.trim()
+		.notEmpty(),
+];
