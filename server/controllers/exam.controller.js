@@ -1,3 +1,6 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const { Readable } = require("node:stream");
 const Exam = require("../models/Exam");
 const Question = require("../models/Question");
 const Result = require("../models/Result");
@@ -216,6 +219,7 @@ exports.getExamForStudent = async (req, res) => {
 			points: points ?? (type === "short" ? 0.5 : 0.25),
 		}));
 		delete examData.answerKey;
+		delete examData.pdfUrl;
 	}
 
 	res.json({
@@ -223,6 +227,119 @@ exports.getExamForStudent = async (req, res) => {
 		startedAt: attempt.startedAt,
 		remainingSeconds: durationSeconds - secondsSince(attempt.startedAt),
 	});
+};
+
+exports.getExamPdfForStudent = async (req, res) => {
+	if (!["guest", "student"].includes(req.user.role))
+		throw new HttpError(403, "Bạn không có quyền xem đề thi này");
+
+	const exam = await Exam.findById(req.params.id).select("examType pdfUrl");
+	if (!exam || exam.examType !== "pdf" || !exam.pdfUrl)
+		throw new HttpError(404, "Không tìm thấy file đề thi");
+
+	const attempt = await ExamAttempt.findOne({
+		student: req.user._id,
+		exam: exam._id,
+	}).select("_id");
+	if (!attempt) throw new HttpError(403, "Bạn chưa bắt đầu làm đề thi này");
+	if (
+		req.user.role === "guest" &&
+		(String(req.user.guestTrialAttemptId) !== String(attempt._id) ||
+			String(req.user.guestTrialExam) !== String(exam._id))
+	)
+		throw new HttpError(403, "Bạn không có quyền xem đề thi này");
+
+	let upstreamUrl;
+	if (exam.pdfUrl.startsWith("/uploads/")) {
+		const uploadsRoot = path.resolve(__dirname, "../uploads");
+		const filePath = path.resolve(
+			uploadsRoot,
+			decodeURIComponent(exam.pdfUrl.slice("/uploads/".length)),
+		);
+		const relativePath = path.relative(uploadsRoot, filePath);
+		if (
+			relativePath === ".." ||
+			relativePath.startsWith(`..${path.sep}`) ||
+			path.isAbsolute(relativePath)
+		)
+			throw new HttpError(502, "Đường dẫn file đề thi không hợp lệ");
+
+		let fileStats;
+		try {
+			fileStats = await fs.promises.stat(filePath);
+		} catch {
+			throw new HttpError(404, "Không tìm thấy file đề thi");
+		}
+		if (!fileStats.isFile()) throw new HttpError(404, "Không tìm thấy file đề thi");
+		if (fileStats.size === 0) throw new HttpError(502, "File đề thi không có dữ liệu");
+
+		let start = 0;
+		let end = fileStats.size - 1;
+		let status = 200;
+		if (req.headers.range) {
+			const rangeMatch = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+			if (!rangeMatch || (!rangeMatch[1] && !rangeMatch[2])) {
+				res.setHeader("Content-Range", `bytes */${fileStats.size}`);
+				return res.status(416).end();
+			}
+			start = rangeMatch[1]
+				? Number(rangeMatch[1])
+				: Math.max(0, fileStats.size - Number(rangeMatch[2]));
+			end = rangeMatch[2] ? Number(rangeMatch[2]) : end;
+			if (start > end || start >= fileStats.size) {
+				res.setHeader("Content-Range", `bytes */${fileStats.size}`);
+				return res.status(416).end();
+			}
+			end = Math.min(end, fileStats.size - 1);
+			status = 206;
+		}
+
+		res.status(status);
+		res.setHeader("Content-Type", "application/pdf");
+		res.setHeader("Content-Disposition", 'inline; filename="exam.pdf"');
+		res.setHeader("Cache-Control", "private, no-store");
+		res.setHeader("Accept-Ranges", "bytes");
+		res.setHeader("Content-Length", end - start + 1);
+		if (status === 206)
+			res.setHeader("Content-Range", `bytes ${start}-${end}/${fileStats.size}`);
+		const localStream = fs.createReadStream(filePath, { start, end });
+		localStream.on("error", (error) => {
+			if (!res.destroyed) res.destroy(error);
+		});
+		localStream.pipe(res);
+		return;
+	} else {
+		try {
+			const parsedUrl = new URL(exam.pdfUrl);
+			if (parsedUrl.protocol !== "https:" || parsedUrl.hostname !== "res.cloudinary.com")
+				throw new Error("Unsupported PDF host");
+			upstreamUrl = parsedUrl.toString();
+		} catch {
+			throw new HttpError(502, "Đường dẫn file đề thi không hợp lệ");
+		}
+	}
+
+	const upstreamHeaders = req.headers.range
+		? { range: req.headers.range }
+		: undefined;
+	const upstream = await fetch(upstreamUrl, { headers: upstreamHeaders });
+	if (!upstream.ok && upstream.status !== 206)
+		throw new HttpError(502, "Không thể tải file PDF của đề thi");
+
+	res.status(upstream.status);
+	res.setHeader("Content-Type", "application/pdf");
+	res.setHeader("Content-Disposition", 'inline; filename="exam.pdf"');
+	res.setHeader("Cache-Control", "private, no-store");
+	for (const header of ["accept-ranges", "content-length", "content-range", "etag"])
+		if (upstream.headers.has(header))
+			res.setHeader(header, upstream.headers.get(header));
+
+	if (!upstream.body) return res.end();
+	const stream = Readable.fromWeb(upstream.body);
+	stream.on("error", (error) => {
+		if (!res.destroyed) res.destroy(error);
+	});
+	stream.pipe(res);
 };
 
 const normalizeAnswers = (questions, answers) => {

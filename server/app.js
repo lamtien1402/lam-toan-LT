@@ -35,6 +35,7 @@ app.use(
 	cors({
 		origin: (origin, callback) =>
 			callback(null, !origin || allowedOrigins.some((p) => p.test(origin))),
+		exposedHeaders: ["Accept-Ranges", "Content-Length", "Content-Range", "ETag"],
 	}),
 );
 app.use(express.json({ limit: "1mb" }));

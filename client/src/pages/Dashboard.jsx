@@ -153,18 +153,18 @@ const Dashboard = () => {
 				<div className="tm-quick">
 					<QuickLink
 						to="/exams"
-						// icon="exams"
+						icon="exams"
 						label="Danh sách đề thi"
 					/>
 					<QuickLink
 						to="/materials"
-						// icon="materials"
+						icon="materials"
 						label="Tài liệu môn Toán"
 					/>
 					{user.role === "student" && (
 						<QuickLink
 							to="/my-results"
-							// icon="results"
+							icon="results"
 							label="Bảng điểm cá nhân"
 						/>
 					)}

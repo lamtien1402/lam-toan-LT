@@ -5,6 +5,7 @@ import MathText from "../../components/MathText";
 import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
 import LoadingState from "../../components/LoadingState";
+import ExamPdfViewer from "../../components/ExamPdfViewer";
 import axiosClient from "../../services/axiosClient";
 import { useAuth } from "../../context/AuthContext";
 
@@ -29,13 +30,6 @@ const loadDraft = (exam) => {
 	} catch {
 		return { key, answers: [] };
 	}
-};
-
-const resolvePdfUrl = (pdfUrl) => {
-	if (!pdfUrl) return "";
-	if (pdfUrl.startsWith("http")) return pdfUrl;
-	const base = (axiosClient.defaults.baseURL || "").replace(/\/api\/?$/, "");
-	return `${base}${pdfUrl.startsWith("/") ? "" : "/"}${pdfUrl}`;
 };
 
 const requestExamFullscreen = async () => {
@@ -656,7 +650,6 @@ const ExamTake = () => {
 
 	if (exam.examType === "pdf") {
 		const sheet = exam.answerSheet || [];
-		const pdfFullUrl = resolvePdfUrl(exam.pdfUrl);
 		const selectedPdfOf = (num) =>
 			answers.find((a) => a.questionNumber === num)?.selectedOption || "";
 
@@ -778,17 +771,19 @@ const ExamTake = () => {
 					}}>
 					<div
 						onContextMenu={(e) => e.preventDefault()}
+						className="tm-exam-pdf__document-frame"
 						style={{
 							background: "#ffffff",
 							borderRadius: "8px",
 							overflow: "hidden",
 							display: "flex",
+							minHeight: 0,
 							boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
 						}}>
-						<iframe
-							src={`${pdfFullUrl}#toolbar=0&navpanes=0&scrollbar=1&view=FitH`}
+						<ExamPdfViewer
+							key={exam._id}
+							examId={exam._id}
 							title={exam.title}
-							style={{ width: "100%", height: "100%", border: "none" }}
 						/>
 					</div>
 

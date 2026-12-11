@@ -2,6 +2,7 @@ const express = require("express");
 const {
 	createExam,
 	getExamForStudent,
+	getExamPdfForStudent,
 	cancelAttempt,
 	submitExam,
 	getExams,
@@ -34,6 +35,7 @@ router.post(
 );
 router.get("/", protect, getExams);
 router.post("/submit", protect, authorize("guest", "student"), submitRules, validate, submitExam);
+router.get("/:id/pdf", protect, authorize("guest", "student"), idParam(), validate, getExamPdfForStudent);
 router.get("/:id/take", protect, authorize("guest", "student"), idParam(), validate, getExamForStudent);
 router.delete("/:id/attempt", protect, authorize("guest", "student"), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);
