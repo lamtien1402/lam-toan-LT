@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
+import LoadingState from "../../components/LoadingState";
 import axiosClient from "../../services/axiosClient";
 
 const MCQ_OPTIONS = ["A", "B", "C", "D"];
@@ -627,12 +628,7 @@ const ExamTake = () => {
 		setIsExamActive(true);
 	};
 
-	if (!exam)
-		return (
-			<div className="tm-state" role="status">
-				Đang tải đề thi...
-			</div>
-		);
+	if (!exam) return <LoadingState message="Đang tải đề thi..." />;
 
 	if (exam.examType === "pdf") {
 		const sheet = exam.answerSheet || [];

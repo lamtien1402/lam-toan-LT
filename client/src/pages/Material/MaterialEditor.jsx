@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import { confirmDialog } from "../../services/dialogs";
 import ArticleContent from "../../components/ArticleContent";
 import FieldError from "../../components/FieldError";
+import LoadingState from "../../components/LoadingState";
 import MathFormulaInput from "../../components/MathFormulaInput";
 import useFieldErrors from "../../hooks/useFieldErrors";
 import { getErrorMessage } from "../../services/apiError";
@@ -24,6 +25,7 @@ const MaterialEditor = () => {
 	const { id } = useParams();
 	const navigate = useNavigate();
 	const [type, setType] = useState("article");
+	const [loading, setLoading] = useState(Boolean(id));
 	const [saving, setSaving] = useState(false);
 	const [formData, setFormData] = useState({
 		title: "",
@@ -37,6 +39,8 @@ const MaterialEditor = () => {
 
 	useEffect(() => {
 		if (!id) return;
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		setLoading(true);
 		axiosClient
 			.get(`/materials/${id}`)
 			.then(({ data }) => {
@@ -52,6 +56,9 @@ const MaterialEditor = () => {
 			.catch((error) => {
 				toast.error(getErrorMessage(error, "Không thể tải tài liệu"));
 				navigate("/materials");
+			})
+			.finally(() => {
+				setLoading(false);
 			});
 	}, [id, navigate]);
 
@@ -92,6 +99,8 @@ const MaterialEditor = () => {
 	};
 
 	const isArticle = type === "article";
+
+	if (loading) return <LoadingState message="Đang tải tài liệu..." />;
 
 	return (
 		<div className="tm-page">

@@ -7,9 +7,11 @@ import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import { canManage, GRADES } from "../../constants";
+import LoadingState from "../../components/LoadingState";
 
 const ExamList = () => {
 	const [exams, setExams] = useState([]);
+	const [loading, setLoading] = useState(true);
 	const { user } = useAuth();
 	const navigate = useNavigate();
 	const isStudent = user?.role === "student";
@@ -23,6 +25,7 @@ const ExamList = () => {
 	const appliedFilters = useDebounced(filters);
 
 	const fetchExams = useCallback(async () => {
+		setLoading(true);
 		try {
 			const params = new URLSearchParams();
 			Object.entries(appliedFilters).forEach(([key, value]) => {
@@ -32,6 +35,8 @@ const ExamList = () => {
 			setExams(data);
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi tải danh sách đề thi"));
+		} finally {
+			setLoading(false);
 		}
 	}, [appliedFilters]);
 
@@ -181,7 +186,9 @@ const ExamList = () => {
 				)}
 			</div>
 
-			{exams.length === 0 ? (
+			{loading ? (
+				<LoadingState message="Đang tải danh sách đề thi..." />
+			) : exams.length === 0 ? (
 				<p className="tm-state">
 					Chưa có đề thi nào trong danh mục này.
 				</p>

@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { canManage, formatDate } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
+import LoadingState from "../../components/LoadingState";
 
 const MaterialDetail = () => {
 	const { id } = useParams();
@@ -23,14 +24,7 @@ const MaterialDetail = () => {
 			});
 	}, [id, navigate]);
 
-	if (!material)
-		return (
-			<div
-				className="tm-state"
-				role="status">
-				Đang tải tài liệu...
-			</div>
-		);
+	if (!material) return <LoadingState message="Đang tải tài liệu..." />;
 
 	const isPdf = /\.pdf($|\?)/i.test(material.fileUrl ?? "");
 

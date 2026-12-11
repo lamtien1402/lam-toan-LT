@@ -4,9 +4,11 @@ import { toast } from "react-toastify";
 import { formatDate, formatDuration } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
+import LoadingState from "../../components/LoadingState";
 
 const MyResults = () => {
 	const [results, setResults] = useState([]);
+	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
 		const fetchResults = async () => {
@@ -15,6 +17,8 @@ const MyResults = () => {
 				setResults(data);
 			} catch (error) {
 				toast.error(getErrorMessage(error, "Lỗi tải lịch sử làm bài"));
+			} finally {
+				setLoading(false);
 			}
 		};
 		fetchResults();
@@ -26,7 +30,9 @@ const MyResults = () => {
 				<h1 className="tm-title">Lịch sử làm bài của bạn</h1>
 			</header>
 
-			{results.length === 0 ? (
+			{loading ? (
+				<LoadingState message="Đang tải lịch sử làm bài..." />
+			) : results.length === 0 ? (
 				<div className="tm-state">
 					<p>Bạn chưa hoàn thành bài thi nào.</p>
 					<Link

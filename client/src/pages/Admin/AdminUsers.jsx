@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
+import LoadingState from "../../components/LoadingState";
 
 const PAGE_SIZE = 20;
 const ROLE_LABELS = {
@@ -130,7 +131,7 @@ const AdminUsers = () => {
 					<button className="tm-btn tm-btn--ghost" type="button" onClick={fetchUsers}>Thử lại</button>
 				</div>
 			) : loading ? (
-				<div className="tm-state" role="status">Đang tải tài khoản...</div>
+				<LoadingState message="Đang tải tài khoản..." />
 			) : users.length === 0 ? (
 				<div className="tm-state">Không tìm thấy tài khoản phù hợp.</div>
 			) : (

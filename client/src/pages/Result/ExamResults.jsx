@@ -5,6 +5,7 @@ import MathText from "../../components/MathText";
 import { formatDate, formatDuration } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
+import LoadingState from "../../components/LoadingState";
 
 // Thêm dấu ' trước ký tự công thức để Excel không thực thi tên do người dùng nhập
 const csvCell = (value) => {
@@ -82,14 +83,7 @@ const ExamResults = () => {
 			});
 	}, [id, navigate]);
 
-	if (!report)
-		return (
-			<div
-				className="tm-state"
-				role="status">
-				Đang tải bảng điểm...
-			</div>
-		);
+	if (!report) return <LoadingState message="Đang tải bảng điểm..." />;
 
 	const { exam, summary, results, questionStats } = report;
 	const hardest = [...questionStats]

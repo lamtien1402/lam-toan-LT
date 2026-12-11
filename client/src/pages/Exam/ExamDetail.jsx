@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { canManage, DIFFICULTY_LABELS } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
+import LoadingState from "../../components/LoadingState";
 
 // Xem toàn bộ đề thi. Tắt đáp án để in đề phát cho học sinh
 const ExamDetail = () => {
@@ -25,14 +26,7 @@ const ExamDetail = () => {
 			});
 	}, [id, navigate]);
 
-	if (!exam)
-		return (
-			<div
-				className="tm-state"
-				role="status">
-				Đang tải đề thi...
-			</div>
-		);
+	if (!exam) return <LoadingState message="Đang tải đề thi..." />;
 
 	const isOwner = canManage(user, exam.createdBy?._id);
 

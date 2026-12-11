@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
+import LoadingState from "../../components/LoadingState";
 import { canManage, DIFFICULTY_LABELS, GRADES } from "../../constants";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../services/apiError";
@@ -95,6 +96,7 @@ const ExamCreate = () => {
 
 	// Dành cho đề từ ngân hàng câu hỏi
 	const [bankQuestions, setBankQuestions] = useState([]);
+	const [bankLoading, setBankLoading] = useState(isEdit);
 	const [selectedQuestions, setSelectedQuestions] = useState([]);
 	const [bankSearch, setBankSearch] = useState("");
 
@@ -156,12 +158,24 @@ const ExamCreate = () => {
 	// Tải danh sách câu hỏi ngân hàng khi chọn chế độ ngân hàng
 	useEffect(() => {
 		if (examType !== "bank") return;
+		let isCurrent = true;
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		setBankLoading(true);
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		setBankQuestions([]);
 		axiosClient
 			.get("/questions", { params: { grade, limit: 200 } })
-			.then(({ data }) =>
-				setBankQuestions(Array.isArray(data) ? data : data.questions || []),
-			)
-			.catch(() => {});
+			.then(({ data }) => {
+				if (isCurrent)
+					setBankQuestions(Array.isArray(data) ? data : data.questions || []);
+			})
+			.catch(() => {})
+			.finally(() => {
+				if (isCurrent) setBankLoading(false);
+			});
+		return () => {
+			isCurrent = false;
+		};
 	}, [examType, grade]);
 
 	const handleCountsChange = (nextMcq, nextTf, nextShort) => {
@@ -359,11 +373,7 @@ const ExamCreate = () => {
 	};
 
 	if (loading) {
-		return (
-			<div className="tm-state" role="status">
-				Đang tải thông tin đề thi...
-			</div>
-		);
+		return <LoadingState message="Đang tải thông tin đề thi..." />;
 	}
 
 	const mcqRows = answerKey.filter((q) => q.type === "mcq");
@@ -417,7 +427,10 @@ const ExamCreate = () => {
 							<select
 								className="tm-input"
 								value={grade}
-								onChange={(e) => setGrade(Number(e.target.value))}>
+				onChange={(e) => {
+					setGrade(Number(e.target.value));
+					if (examType === "bank") setBankLoading(true);
+				}}>
 								{GRADES.map((g) => (
 									<option key={g} value={g}>
 										Lớp {g}
@@ -470,7 +483,11 @@ const ExamCreate = () => {
 								<select
 									className="tm-input"
 									value={examType}
-									onChange={(e) => setExamType(e.target.value)}>
+					onChange={(e) => {
+						const nextType = e.target.value;
+						setExamType(nextType);
+						setBankLoading(nextType === "bank");
+					}}>
 									<option value="pdf">Đề file PDF + Bảng đáp án</option>
 									<option value="bank">Chọn từ Ngân hàng câu hỏi</option>
 								</select>
@@ -928,7 +945,11 @@ const ExamCreate = () => {
 								flexDirection: "column",
 								gap: "0.5rem",
 							}}>
-							{filteredBank.map((q) => {
+							{bankLoading ? (
+								<LoadingState message="Đang tải câu hỏi..." />
+							) : filteredBank.length === 0 ? (
+								<p className="tm-state">Không có câu hỏi phù hợp.</p>
+							) : filteredBank.map((q) => {
 								const checked = selectedQuestions.includes(q._id);
 								return (
 									<label

@@ -4,6 +4,7 @@ import FieldError from "../../components/FieldError";
 import MathFormulaInput from "../../components/MathFormulaInput";
 import MathText from "../../components/MathText";
 import Pager from "../../components/Pager";
+import LoadingState from "../../components/LoadingState";
 import { confirmDialog } from "../../services/dialogs";
 import { useAuth } from "../../context/AuthContext";
 import useDebounced from "../../hooks/useDebounced";
@@ -34,6 +35,7 @@ const QUESTIONS_PER_PAGE = 20;
 const QuestionManager = () => {
 	const { user } = useAuth();
 	const [questions, setQuestions] = useState([]);
+	const [loading, setLoading] = useState(true);
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(1);
 	const [topics, setTopics] = useState([]);
@@ -56,6 +58,7 @@ const QuestionManager = () => {
 	};
 
 	const fetchQuestions = useCallback(async () => {
+		setLoading(true);
 		try {
 			const params = new URLSearchParams({
 				...appliedFilters,
@@ -73,6 +76,8 @@ const QuestionManager = () => {
 			setTotalPages(data.totalPages || 1);
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi tải câu hỏi"));
+		} finally {
+			setLoading(false);
 		}
 	}, [appliedFilters, page]);
 
@@ -443,7 +448,9 @@ const QuestionManager = () => {
 						/>
 					</div>
 
-					{questions.map((q) => (
+					{loading ? (
+						<LoadingState message="Đang tải danh sách câu hỏi..." />
+					) : questions.map((q) => (
 						<article
 							key={q._id}
 							className="tm-q">
@@ -493,7 +500,7 @@ const QuestionManager = () => {
 							</div>
 						</article>
 					))}
-					{questions.length === 0 && (
+					{!loading && questions.length === 0 && (
 						<p className="tm-state">Không có câu hỏi phù hợp.</p>
 					)}
 					<Pager

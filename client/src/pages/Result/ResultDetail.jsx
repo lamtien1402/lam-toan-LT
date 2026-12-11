@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { formatDate, formatDuration } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
+import LoadingState from "../../components/LoadingState";
 
 const MCQ_OPTIONS = ["A", "B", "C", "D"];
 const MIN_SCORE_FOR_ANSWERS = 9;
@@ -180,12 +181,7 @@ const ResultDetail = () => {
 			});
 	}, [id, navigate]);
 
-	if (!result)
-		return (
-			<div className="tm-state" role="status">
-				Đang tải bài làm...
-			</div>
-		);
+	if (!result) return <LoadingState message="Đang tải bài làm..." />;
 
 	const isStudent = user.role === "student";
 	const score = Number(result.score ?? 0);

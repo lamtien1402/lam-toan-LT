@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import axiosClient from "../services/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import Icon from "../components/Icon";
+import LoadingState from "../components/LoadingState";
 
 const Dashboard = () => {
 	const { user } = useAuth();
@@ -61,13 +62,7 @@ const Dashboard = () => {
 	}, [user.role]);
 
 	if (loading) {
-		return (
-			<div
-				className="tm-state"
-				role="status">
-				Đang tải dữ liệu tổng quan...
-			</div>
-		);
+		return <LoadingState message="Đang tải dữ liệu tổng quan..." />;
 	}
 
 	return (

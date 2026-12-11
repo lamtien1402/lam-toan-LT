@@ -9,11 +9,13 @@ import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import { canManage, GRADES } from "../../constants";
+import LoadingState from "../../components/LoadingState";
 
 const MATERIALS_PER_PAGE = 12;
 
 const MaterialList = () => {
 	const [materials, setMaterials] = useState([]);
+	const [loading, setLoading] = useState(true);
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(1);
 	const [page, setPage] = useState(1);
@@ -35,6 +37,7 @@ const MaterialList = () => {
 	};
 
 	const fetchMaterials = useCallback(async () => {
+		setLoading(true);
 		try {
 			const params = new URLSearchParams({
 				page,
@@ -55,6 +58,8 @@ const MaterialList = () => {
 			setTotalPages(data.totalPages || 1);
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi tải danh sách tài liệu"));
+		} finally {
+			setLoading(false);
 		}
 	}, [appliedFilters, page]);
 
@@ -155,7 +160,9 @@ const MaterialList = () => {
 				</select>
 			</div>
 
-			{materials.length === 0 ? (
+			{loading ? (
+				<LoadingState message="Đang tải danh sách tài liệu..." />
+			) : materials.length === 0 ? (
 				<p className="tm-state">Không tìm thấy tài liệu phù hợp.</p>
 			) : (
 				<div className="tm-docs">

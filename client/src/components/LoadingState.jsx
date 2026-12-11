@@ -1,0 +1,8 @@
+const LoadingState = ({ message = "Đang tải dữ liệu...", className = "" }) => (
+	<div className={`tm-state tm-loading ${className}`.trim()} role="status" aria-live="polite">
+		<span className="tm-loading__spinner" aria-hidden="true" />
+		<span>{message}</span>
+	</div>
+);
+
+export default LoadingState;

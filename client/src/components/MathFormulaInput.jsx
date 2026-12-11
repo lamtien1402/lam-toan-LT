@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import LoadingState from "./LoadingState";
 
 const MathFormulaDialog = lazy(() => import("./MathFormulaDialog"));
 
@@ -93,11 +94,10 @@ const MathFormulaInput = ({
 			{isOpen && (
 				<Suspense
 					fallback={
-						<div
-							className="tm-state tm-math-loading"
-							role="status">
-							Đang tải trình soạn công thức...
-						</div>
+						<LoadingState
+							className="tm-math-loading"
+							message="Đang tải trình soạn công thức..."
+						/>
 					}>
 					<MathFormulaDialog
 						onCancel={() => setIsOpen(false)}

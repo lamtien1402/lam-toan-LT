@@ -469,6 +469,35 @@ body.tm-math-open {
 	margin: 0;
 }
 
+.tm-loading {
+	flex-direction: row;
+	gap: 0.75rem;
+	min-height: 7rem;
+	border-style: solid;
+}
+
+.tm-loading__spinner {
+	width: 1.35rem;
+	height: 1.35rem;
+	flex: none;
+	border: 3px solid rgba(23, 70, 60, 0.18);
+	border-top-color: var(--tm-board);
+	border-radius: 50%;
+	animation: tm-spin 0.8s linear infinite;
+}
+
+@keyframes tm-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tm-loading__spinner {
+		animation: none;
+	}
+}
+
 .tm-swal-popup {
 	border-radius: 1rem !important;
 	font-family: inherit !important;
