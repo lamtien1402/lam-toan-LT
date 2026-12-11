@@ -6,7 +6,7 @@ const Logo = ({ onClick }) => (
 		to="/"
 		className="tm-logo"
 		onClick={onClick}>
-		{/* <svg
+		<svg
 			className="tm-logo__radical"
 			viewBox="0 0 22 34"
 			fill="none"
@@ -17,7 +17,7 @@ const Logo = ({ onClick }) => (
 				strokeWidth="2"
 				strokeLinejoin="round"
 			/>
-		</svg> */}
+		</svg>
 		<span className="tm-logo__text">Toán LT</span>
 	</Link>
 );

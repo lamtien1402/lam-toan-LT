@@ -53,30 +53,32 @@ body {
 }
 
 /* Logo với dấu căn */
-/* .tm-logo {
+/* Logo với dấu căn */
+.tm-logo {
 	display: inline-flex;
-	align-items: stretch;
-	height: 34px;
+	align-items: flex-start;
+	height: 36px;
 	color: var(--tm-chalk);
 	text-decoration: none;
-} */
+}
 
-/* .tm-logo__radical {
-	width: 22px;
-	height: 34px;
+.tm-logo__radical {
+	width: 24px;
+	height: 36px;
 	flex: none;
+	overflow: visible;
 	color: var(--tm-chalk-yellow);
-} */
+}
 
-/* .tm-logo__text {
-	border-top: 2px solid var(--tm-chalk-yellow);
-	padding: 0 0.35rem 0 0.15rem;
+.tm-logo__text {
+	border-top: 2.2px solid var(--tm-chalk-yellow);
+	padding: 2px 0.35rem 0 0.15rem;
 	font-size: 1.1875rem;
 	font-weight: 700;
-	line-height: 32px;
+	line-height: 30px;
 	letter-spacing: -0.01em;
 	white-space: nowrap;
-} */
+}
 
 /* Bảng điều hướng */
 .tm-board {

@@ -128,7 +128,7 @@ const Navbar = ({ user, onLogout }) => {
 				</nav>
 
 				{/* Hình vẽ phấn trang trí trên bảng */}
-				{/* <svg
+				<svg
 					className="tm-chalk"
 					viewBox="0 0 200 128"
 					fill="none"
@@ -147,7 +147,7 @@ const Navbar = ({ user, onLogout }) => {
 					<text x="25" y="62">a</text>
 					<text x="99" y="116">b</text>
 					<text x="108" y="48">c</text>
-				</svg> */}
+				</svg>
 
 				<div className="tm-user">
 					<span
