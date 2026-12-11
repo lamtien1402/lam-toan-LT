@@ -166,8 +166,9 @@ const ReportIssueModal = ({ examId, resultId, initialQuestionNumber, onClose }) 
 const ResultDetail = () => {
 	const { id } = useParams();
 	const navigate = useNavigate();
-	const { user } = useAuth();
+	const { user, setUser } = useAuth();
 	const [result, setResult] = useState(null);
+	const [revealingAnswers, setRevealingAnswers] = useState(false);
 	const [hideAnswers, setHideAnswers] = useState(
 		["student", "guest"].includes(user?.role),
 	);
@@ -199,11 +200,51 @@ const ResultDetail = () => {
 			? { to: "/exams", label: "Về danh sách thi thử" }
 			: { to: `/exams/${result.exam._id}/results`, label: "Về bảng điểm" };
 
-	const handleToggleAnswers = () => {
+	const handleToggleAnswers = async () => {
 		if (!canRevealAnswers) {
 			toast.info(
 				`Em đạt ${score} điểm. Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm trở lên mới được mở xem đáp án nhé!`,
 			);
+			return;
+		}
+		if (hideAnswers && isStudent) {
+			setRevealingAnswers(true);
+			try {
+				const { data } = await axiosClient.post(
+					`/results/${id}/reveal-answers`,
+				);
+				if (data.eloAdjustment) {
+					setUser((currentUser) =>
+						currentUser
+							? {
+								...currentUser,
+								elo: (currentUser.elo ?? 1000) + data.eloAdjustment,
+							}
+							: currentUser,
+					);
+				}
+				if (data.lockedResultId && data.lockedResultId !== result._id) {
+					const lockedAttemptLabel = data.lockedAttemptNumber
+						? `lần làm thứ ${data.lockedAttemptNumber}`
+						: "một lần làm khác";
+					toast.info(
+						`Elo của đề đã được chốt theo ${lockedAttemptLabel}.`,
+					);
+				} else if (data.newlyLocked) {
+					const adjustment = Number(data.eloAdjustment) || 0;
+					const adjustmentMessage = adjustment
+						? ` Elo được điều chỉnh ${adjustment > 0 ? "+" : ""}${adjustment}.`
+						: "";
+					toast.info(
+						`Đã chốt Elo của đề theo lần làm thứ ${data.lockedAttemptNumber}.${adjustmentMessage}`,
+					);
+				}
+				setHideAnswers(false);
+			} catch (error) {
+				toast.error(getErrorMessage(error, "Không thể mở đáp án"));
+			} finally {
+				setRevealingAnswers(false);
+			}
 			return;
 		}
 		setHideAnswers((prev) => !prev);
@@ -222,7 +263,7 @@ const ResultDetail = () => {
 		<div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
 			<button
 				type="button"
-				disabled={!canRevealAnswers}
+				disabled={!canRevealAnswers || revealingAnswers}
 				onClick={handleToggleAnswers}
 				title={
 					canRevealAnswers
@@ -247,14 +288,17 @@ const ResultDetail = () => {
 							? "#166534"
 							: undefined,
 					fontWeight: 600,
-					cursor: canRevealAnswers ? "pointer" : "not-allowed",
-					opacity: canRevealAnswers ? 1 : 0.78,
+					cursor:
+						canRevealAnswers && !revealingAnswers ? "pointer" : "not-allowed",
+					opacity: canRevealAnswers && !revealingAnswers ? 1 : 0.78,
 				}}>
-				{!canRevealAnswers
-					? `🔒 Hiện đáp án (cần ≥ ${MIN_SCORE_FOR_ANSWERS}đ)`
-					: effectiveHideAnswers
-						? "👁️ Hiện đáp án đúng"
-						: "🙈 Ẩn đáp án đúng"}
+				{revealingAnswers
+					? "Đang chốt Elo..."
+					: !canRevealAnswers
+						? `🔒 Hiện đáp án (cần ≥ ${MIN_SCORE_FOR_ANSWERS}đ)`
+						: effectiveHideAnswers
+							? "👁️ Hiện đáp án đúng"
+							: "🙈 Ẩn đáp án đúng"}
 			</button>
 
 			{isStudent && (

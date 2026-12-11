@@ -2,6 +2,7 @@ const Result = require("../models/Result");
 const Exam = require("../models/Exam");
 const User = require("../models/User");
 const { HttpError, assertOwner } = require("../utils/http");
+const { getEloAward } = require("../utils/elo");
 
 const PASS_SCORE = 5;
 const SCORE_BUCKETS = [
@@ -20,6 +21,139 @@ const normalizeShortAnswer = (val) =>
 		.replace(/\s+/g, "")
 		.replace(/\./g, ",")
 		.toLowerCase();
+
+// Mở đáp án ở một trong ba lượt đầu sẽ chốt phần Elo của đề theo lượt đó.
+exports.lockEloByRevealingAnswers = async (req, res) => {
+	const result = await Result.findById(req.params.id).select(
+		"student exam score isTrial attemptNumber eloAward eloLocked createdAt",
+	);
+	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
+	if (String(result.student) !== String(req.user._id)) {
+		throw new HttpError(403, "Bạn không có quyền xem bài làm này");
+	}
+	if (result.score < 9) {
+		throw new HttpError(403, "Cần đạt từ 9 điểm mới được mở đáp án");
+	}
+	if (req.user.role !== "student" || result.isTrial) {
+		return res.json({ locked: false, eloAdjustment: 0 });
+	}
+
+	const examResults = await Result.find({
+		student: req.user._id,
+		exam: result.exam,
+		isTrial: { $ne: true },
+	})
+		.select("score eloAward eloLocked createdAt")
+		.sort({ createdAt: 1, _id: 1 })
+		.lean();
+	const resultIndex = examResults.findIndex(
+		(item) => String(item._id) === String(result._id),
+	);
+	if (resultIndex < 0 || resultIndex >= 3) {
+		return res.json({ locked: false, eloAdjustment: 0 });
+	}
+
+	const existingLock = examResults.find((item) => item.eloLocked);
+	if (existingLock) {
+		return res.json({
+			locked: true,
+			newlyLocked: false,
+			lockedResultId: String(existingLock._id),
+			lockedAttemptNumber: examResults.findIndex(
+				(item) => String(item._id) === String(existingLock._id),
+			) + 1,
+			eloAward: getEloAward(existingLock.score),
+			eloAdjustment: 0,
+		});
+	}
+
+	const targetAward = getEloAward(result.score);
+	const currentContribution = examResults.reduce(
+		(total, item) => total + (Number(item.eloAward) || 0),
+		0,
+	);
+	const eloAdjustment = targetAward - currentContribution;
+	let lockedResult;
+	try {
+		lockedResult = await Result.findOneAndUpdate(
+			{ _id: result._id, eloLocked: { $ne: true } },
+			{ $set: { eloLocked: true }, $inc: { eloAward: eloAdjustment } },
+			{ new: true },
+		);
+	} catch (error) {
+		if (error.code !== 11000) throw error;
+		const concurrentLock = await Result.findOne({
+			student: req.user._id,
+			exam: result.exam,
+			isTrial: { $ne: true },
+			eloLocked: true,
+		}).select("score");
+		const lockedAttemptNumber = examResults.findIndex(
+			(item) => String(item._id) === String(concurrentLock?._id),
+		) + 1;
+		return res.json({
+			locked: Boolean(concurrentLock),
+			newlyLocked: false,
+			lockedResultId: concurrentLock ? String(concurrentLock._id) : null,
+			lockedAttemptNumber: lockedAttemptNumber || null,
+			eloAward: concurrentLock ? getEloAward(concurrentLock.score) : 0,
+			eloAdjustment: 0,
+		});
+	}
+	if (!lockedResult) {
+		const concurrentLock = await Result.findOne({
+			student: req.user._id,
+			exam: result.exam,
+			isTrial: { $ne: true },
+			eloLocked: true,
+		}).select("score eloLocked");
+		const lockedAttemptNumber = examResults.findIndex(
+			(item) => String(item._id) === String(concurrentLock?._id),
+		) + 1;
+		return res.json({
+			locked: Boolean(concurrentLock),
+			newlyLocked: false,
+			lockedResultId: concurrentLock ? String(concurrentLock._id) : null,
+			lockedAttemptNumber: lockedAttemptNumber || null,
+			eloAward: concurrentLock ? getEloAward(concurrentLock.score) : 0,
+			eloAdjustment: 0,
+		});
+	}
+
+	try {
+		await User.updateOne(
+			{ _id: req.user._id, role: "student", $or: [{ elo: { $exists: false } }, { elo: null }] },
+			{ $set: { elo: 1000 } },
+		);
+		if (eloAdjustment !== 0) {
+			const userUpdate = await User.updateOne(
+				{ _id: req.user._id, role: "student" },
+				{ $inc: { elo: eloAdjustment } },
+			);
+			if (!userUpdate.matchedCount) {
+				throw new Error("Không thể cập nhật Elo cho học sinh");
+			}
+		}
+	} catch (error) {
+		await Result.updateOne(
+			{ _id: lockedResult._id, eloLocked: true },
+			{
+				$set: { eloLocked: false },
+				$inc: { eloAward: -eloAdjustment },
+			},
+		);
+		throw error;
+	}
+
+	res.json({
+		locked: true,
+		newlyLocked: true,
+		lockedResultId: String(lockedResult._id),
+		lockedAttemptNumber: resultIndex + 1,
+		eloAward: targetAward,
+		eloAdjustment,
+	});
+};
 
 // [Học sinh] Xem lịch sử thi của bản thân
 exports.getMyResults = async (req, res) => {

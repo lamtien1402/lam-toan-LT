@@ -28,9 +28,16 @@ const resultSchema = new mongoose.Schema(
 		timeTaken: { type: Number },
 		isTrial: { type: Boolean, default: false },
 		attemptNumber: { type: Number, default: 1, min: 1 },
-		eloAward: { type: Number, default: 0, min: 0 },
+		// Phần chênh lệch Elo được cộng/trừ để tổng theo đề luôn là mức tốt nhất.
+		eloAward: { type: Number, default: 0 },
+		eloLocked: { type: Boolean, default: false },
 	},
 	{ timestamps: true },
+);
+
+resultSchema.index(
+	{ student: 1, exam: 1 },
+	{ unique: true, partialFilterExpression: { eloLocked: true } },
 );
 
 module.exports = mongoose.model("Result", resultSchema);

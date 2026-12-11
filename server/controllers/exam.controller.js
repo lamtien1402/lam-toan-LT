@@ -472,18 +472,35 @@ exports.submitExam = async (req, res) => {
 	}
 
 	const isTrial = req.user.role === "guest" || attempt.mode === "practice";
-	const previousEligibleAttempts = isTrial
-		? 0
-		: await Result.countDocuments({
+	const previousResults = isTrial
+		? []
+		: await Result.find({
 				student: req.user._id,
 				exam: examId,
 				isTrial: { $ne: true },
-			});
-	const attemptNumber = isTrial ? 1 : previousEligibleAttempts + 1;
-	const eloAward =
-		!isTrial && req.user.role === "student" && attemptNumber <= 3
-			? getEloAward(score)
-			: 0;
+			})
+			.select("score eloAward eloLocked createdAt")
+			.sort({ createdAt: 1, _id: 1 })
+			.lean();
+	const attemptNumber = isTrial ? 1 : previousResults.length + 1;
+	let eloAward = 0;
+	if (!isTrial && req.user.role === "student") {
+		const lockedResult = previousResults.find((item) => item.eloLocked);
+		const firstThreeResults = previousResults.slice(0, 3);
+		const highestEligibleAward = firstThreeResults.reduce(
+			(highest, item) => Math.max(highest, getEloAward(item.score)),
+			attemptNumber <= 3 ? getEloAward(score) : 0,
+		);
+		const targetAward = lockedResult
+			? getEloAward(lockedResult.score)
+			: highestEligibleAward;
+		const currentExamContribution = previousResults.reduce(
+			(total, item) => total + (Number(item.eloAward) || 0),
+			0,
+		);
+		// eloAward lưu phần chênh lệch để tổng Elo từ một đề luôn bằng mức tốt nhất.
+		eloAward = targetAward - currentExamContribution;
+	}
 
 	let result;
 	try {
@@ -507,16 +524,19 @@ exports.submitExam = async (req, res) => {
 		throw error;
 	}
 
-	if (eloAward > 0) {
+	if (eloAward !== 0) {
 		try {
 			await User.updateOne(
 				{ _id: req.user._id, role: "student", $or: [{ elo: { $exists: false } }, { elo: null }] },
 				{ $set: { elo: 1000 } },
 			);
-			await User.updateOne(
+			const userUpdate = await User.updateOne(
 				{ _id: req.user._id, role: "student" },
 				{ $inc: { elo: eloAward } },
 			);
+			if (!userUpdate.matchedCount) {
+				throw new Error("Không thể cập nhật Elo cho học sinh");
+			}
 		} catch (error) {
 			await Result.deleteOne({ _id: result._id });
 			await ExamAttempt.create({

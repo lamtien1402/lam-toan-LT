@@ -392,7 +392,7 @@ const ExamTake = () => {
 			});
 			clearDraft();
 			await exitExamFullscreen();
-			if (data.eloAward > 0) {
+			if (data.eloAward) {
 				setUser((currentUser) =>
 					currentUser
 						? { ...currentUser, elo: (currentUser.elo ?? 1000) + data.eloAward }
@@ -406,7 +406,9 @@ const ExamTake = () => {
 				);
 				navigate("/exams", { replace: true });
 			} else {
-				const eloMessage = data.eloAward ? ` Cộng ${data.eloAward} Elo.` : "";
+				const eloMessage = data.eloAward
+					? ` Elo được điều chỉnh ${data.eloAward > 0 ? "+" : ""}${data.eloAward}.`
+					: "";
 				toast.success(
 					`Nộp bài thành công! Bạn được ${data.score} điểm.${eloMessage}`,
 				);
