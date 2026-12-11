@@ -60,7 +60,7 @@ const ExamPdfPage = ({ pdf, pageNumber, width, scrollRoot }) => {
 				const canvas = canvasRef.current;
 				if (!canvas) return;
 
-				const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+				const pixelRatio = Math.min(window.devicePixelRatio || 1, 3);
 				canvas.width = Math.ceil(viewport.width * pixelRatio);
 				canvas.height = Math.ceil(viewport.height * pixelRatio);
 				canvas.style.width = `${viewport.width}px`;
@@ -128,7 +128,7 @@ const ExamPdfViewer = ({ examId, title }) => {
 		if (!viewer) return undefined;
 
 		const updateWidth = () =>
-			setWidth(Math.max(0, viewer.clientWidth - 16));
+			setWidth(Math.max(0, Math.min(viewer.clientWidth - 16, 1024)));
 		updateWidth();
 
 		const observer = new ResizeObserver(updateWidth);
