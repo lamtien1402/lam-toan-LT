@@ -13,6 +13,8 @@ const materialSchema = new mongoose.Schema(
 		content: { type: String }, // Nội dung bài soạn (hỗ trợ LaTeX)
 		fileUrl: { type: String, required: isFile }, // Đường dẫn file PDF/Word
 		topic: { type: String },
+		semester: { type: String, enum: ["1", "2"] },
+		chapter: { type: String, trim: true },
 		grade: { type: Number },
 		cloudinaryId: { type: String, required: isFile }, // Lưu req.file.filename
 		uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

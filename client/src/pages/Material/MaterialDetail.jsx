@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import ArticleContent from "../../components/ArticleContent";
 import { useAuth } from "../../context/AuthContext";
 import { canManage, formatDate } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
@@ -18,7 +17,13 @@ const MaterialDetail = () => {
 		if (user?.role === "guest") return;
 		axiosClient
 			.get(`/materials/${id}`)
-			.then(({ data }) => setMaterial(data))
+			.then(({ data }) => {
+				if (data.type !== "file") {
+					navigate("/materials", { replace: true });
+					return;
+				}
+				setMaterial(data);
+			})
 			.catch((error) => {
 				toast.error(getErrorMessage(error, "Không thể tải tài liệu"));
 				navigate("/materials");
@@ -45,7 +50,12 @@ const MaterialDetail = () => {
 						{material.grade && (
 							<span className="tm-tag">Lớp {material.grade}</span>
 						)}
-						{material.topic && <span>{material.topic}</span>}
+						{material.semester && (
+							<span className="tm-tag">
+								Học kỳ {material.semester === "1" ? "I" : "II"}
+							</span>
+						)}
+						{material.chapter && <span className="tm-tag">{material.chapter}</span>}
 						{material.uploadedBy?.name && (
 							<span>{material.uploadedBy.name}</span>
 						)}
@@ -72,28 +82,22 @@ const MaterialDetail = () => {
 				<p className="tm-subtitle">{material.description}</p>
 			)}
 
-			{material.type === "article" ? (
-				<section className="tm-sheet">
-					<ArticleContent content={material.content} />
-				</section>
-			) : (
-				<section className="tm-sheet tm-stack">
-					<a
-						href={material.fileUrl}
-						target="_blank"
-						rel="noreferrer"
-						className="tm-btn tm-btn--primary">
-						Mở hoặc tải file
-					</a>
-					{isPdf && (
-						<iframe
-							className="tm-pdf"
-							src={material.fileUrl}
-							title={material.title}
-						/>
-					)}
-				</section>
-			)}
+			<section className="tm-sheet tm-stack">
+				<a
+					href={material.fileUrl}
+					target="_blank"
+					rel="noreferrer"
+					className="tm-btn tm-btn--primary">
+					Mở hoặc tải file
+				</a>
+				{isPdf && (
+					<iframe
+						className="tm-pdf"
+						src={material.fileUrl}
+						title={material.title}
+					/>
+				)}
+			</section>
 		</div>
 	);
 };

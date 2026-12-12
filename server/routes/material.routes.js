@@ -3,6 +3,7 @@ const {
 	uploadMaterial,
 	createArticle,
 	getMaterials,
+	getMaterialFilters,
 	getMaterialTopics,
 	getMaterialById,
 	deleteMaterial,
@@ -34,6 +35,7 @@ router.post(
 );
 router.post("/article", protect, teacher, articleRules, validate, createArticle);
 router.get("/", protect, getMaterials); // Người dùng đã đăng nhập có thể xem danh sách
+router.get("/filters", protect, getMaterialFilters);
 router.get("/topics", protect, getMaterialTopics);
 router.get(
 	"/:id",

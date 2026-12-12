@@ -575,9 +575,8 @@ const getStudentProgress = async (studentId) => {
 exports.getExams = async (req, res) => {
 	const { grade, search, sort, mine } = req.query;
 	const isStudent = req.user.role === "student";
-	const isLearner = isStudent || req.user.role === "guest";
 	const isGuest = req.user.role === "guest";
-	const query = isLearner ? { isActive: true } : {};
+	const query = {};
 
 	if (grade) query.grade = Number(grade);
 	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };

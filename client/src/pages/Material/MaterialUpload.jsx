@@ -16,7 +16,8 @@ const MaterialUpload = () => {
 	const [formData, setFormData] = useState({
 		title: "",
 		description: "",
-		topic: "",
+		semester: "",
+		chapter: "",
 		grade: "12",
 	});
 	const [file, setFile] = useState(null);
@@ -101,20 +102,22 @@ const MaterialUpload = () => {
 				<div className="tm-form__pair">
 					<div className="tm-field">
 						<label
-							htmlFor="material-topic"
+							htmlFor="material-semester"
 							className="tm-label">
-							Chuyên đề
+							Học kỳ
 						</label>
-						<input
-							id="material-topic"
-							{...fieldProps("topic")}
-							type="text"
+						<select
+							id="material-semester"
+							{...fieldProps("semester")}
 							required
 							className="tm-input"
-							value={formData.topic}
-							onChange={setField("topic")}
-						/>
-						<FieldError message={errors.topic} />
+							value={formData.semester}
+							onChange={setField("semester")}>
+							<option value="">-- Chọn học kỳ --</option>
+							<option value="1">Học kỳ I</option>
+							<option value="2">Học kỳ II</option>
+						</select>
+						<FieldError message={errors.semester} />
 					</div>
 					<div className="tm-field">
 						<label
@@ -137,6 +140,23 @@ const MaterialUpload = () => {
 							))}
 						</select>
 					</div>
+				</div>
+				<div className="tm-field">
+					<label htmlFor="material-chapter" className="tm-label">
+						Chương
+					</label>
+					<input
+						id="material-chapter"
+						{...fieldProps("chapter")}
+						type="text"
+						required
+						maxLength={100}
+						className="tm-input"
+						value={formData.chapter}
+						onChange={setField("chapter")}
+						placeholder="Ví dụ: Chương 1 - Căn bậc hai"
+					/>
+					<FieldError message={errors.chapter} />
 				</div>
 				<div className="tm-field">
 					<label

@@ -117,7 +117,6 @@ const Navbar = ({ user, onLogout }) => {
 							<ul className="tm-nav__list">
 								{renderLink("/questions", "questions", "Ngân hàng câu hỏi")}
 								{renderLink("/exams/create", "create", "Tạo đề thi")}
-								{/* {renderLink("/materials/new", "edit", "Soạn tài liệu")} */}
 							</ul>
 						</>
 					)}

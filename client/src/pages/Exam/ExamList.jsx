@@ -80,6 +80,12 @@ const ExamList = () => {
 		setFilters({ ...filters, [key]: e.target.value });
 
 	const renderStudentAction = (exam) => {
+		if (!exam.isActive)
+			return (
+				<button type="button" disabled className="tm-btn tm-btn--ghost">
+					Chưa mở
+				</button>
+			);
 		const exhausted =
 			exam.maxAttempts > 0 && exam.attemptCount >= exam.maxAttempts;
 		if (exhausted) return <span className="tm-status">Đã hết lượt làm</span>;
@@ -93,6 +99,12 @@ const ExamList = () => {
 	};
 
 	const renderGuestAction = (exam) => {
+		if (!exam.isActive)
+			return (
+				<button type="button" disabled className="tm-btn tm-btn--ghost">
+					Chưa mở
+				</button>
+			);
 		if (exam.guestTrialStatus === "available")
 			return (
 				<button
@@ -242,6 +254,9 @@ const ExamList = () => {
 										</Link>
 									)}
 								</h2>
+								{exam.description && (
+									<p className="tm-row__description">{exam.description}</p>
+								)}
 								<div className="tm-meta">
 									<span className="tm-tag">Lớp {exam.grade}</span>
 									<span>{exam.duration} phút</span>
@@ -264,14 +279,18 @@ const ExamList = () => {
 												? "tm-badge tm-badge--open"
 												: "tm-badge"
 										}>
-										{exam.isActive ? "Đang mở" : "Đã đóng"}
+										{exam.isActive
+											? "Đang mở"
+											: isLearner
+												? "Chưa mở"
+												: "Đã đóng"}
 									</span>
 								</div>
 							</div>
 							{isGuest
 								? renderGuestAction(exam)
 								: isStudent
-									? exam.isActive && renderStudentAction(exam)
+									? renderStudentAction(exam)
 									: renderTeacherActions(exam)}
 						</li>
 					))}

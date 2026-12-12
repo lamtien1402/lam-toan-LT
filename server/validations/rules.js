@@ -116,6 +116,14 @@ const materialFieldRules = [
 		.notEmpty(),
 	check("description", "Mô tả phải là văn bản").optional().isString(),
 	check("topic", "Chuyên đề phải là văn bản").optional().isString().trim(),
+	check("semester", "Học kỳ không hợp lệ")
+		.optional({ values: "falsy" })
+		.isIn(["1", "2"]),
+	check("chapter", "Chương phải là văn bản")
+		.optional({ values: "falsy" })
+		.isString()
+		.trim()
+		.isLength({ max: 100 }),
 	check("grade", "Khối lớp phải từ 1 đến 12")
 		.optional({ values: "falsy" })
 		.isInt(gradeOptions)

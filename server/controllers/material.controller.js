@@ -34,11 +34,13 @@ exports.uploadMaterial = async (req, res) => {
 	if (!req.file)
 		return res.status(400).json({ message: "Vui lòng đính kèm file" });
 
-	const { title, description, topic, grade } = req.body;
+	const { title, description, topic, semester, chapter, grade } = req.body;
 	const material = await Material.create({
 		title,
 		description,
 		topic,
+		semester,
+		chapter,
 		grade,
 		type: "file",
 		fileUrl: req.file.path,
@@ -65,12 +67,14 @@ exports.createArticle = async (req, res) => {
 
 // Lấy danh sách tài liệu (Có lọc theo lớp, chuyên đề và phân trang)
 exports.getMaterials = async (req, res) => {
-	const { grade, topic, search, type, sort } = req.query;
+	const { grade, topic, semester, chapter, search, type, sort } = req.query;
 	const { page, limit, skip } = parsePagination(req.query);
 
 	const query = {};
 	if (grade) query.grade = Number(grade);
 	if (topic) query.topic = { $regex: escapeRegex(topic), $options: "i" };
+	if (semester) query.semester = semester;
+	if (chapter) query.chapter = chapter;
 	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
 	if (type) query.type = String(type);
 
@@ -98,6 +102,19 @@ exports.getMaterialTopics = async (req, res) => {
 	res.json(topics.filter(Boolean).sort((a, b) => a.localeCompare(b, "vi")));
 };
 
+exports.getMaterialFilters = async (req, res) => {
+	const [semesters, chapters] = await Promise.all([
+		Material.distinct("semester", { type: "file" }),
+		Material.distinct("chapter", { type: "file" }),
+	]);
+	res.json({
+		semesters: semesters
+			.filter((semester) => ["1", "2"].includes(semester))
+			.sort((a, b) => Number(a) - Number(b)),
+		chapters: chapters.filter(Boolean).sort((a, b) => a.localeCompare(b, "vi")),
+	});
+};
+
 exports.getMaterialById = async (req, res) => {
 	const material = await Material.findById(req.params.id).populate(
 		"uploadedBy",
@@ -119,9 +136,9 @@ exports.deleteMaterial = async (req, res) => {
 // Cập nhật thông tin tài liệu (Không upload lại file)
 exports.updateMaterial = async (req, res) => {
 	const material = await findOwnedMaterial(req.params.id, req.user);
-	const { title, description, topic, grade, content } = req.body;
+	const { title, description, topic, semester, chapter, grade, content } = req.body;
 
-	material.set(definedOnly({ title, description, topic, grade }));
+	material.set(definedOnly({ title, description, topic, semester, chapter, grade }));
 	if (material.type === "article") {
 		if (content !== undefined && !content.trim())
 			throw new HttpError(400, "Nội dung tài liệu không được để trống");

@@ -584,7 +584,7 @@ const ExamCreate = () => {
 									<span className="tm-label">Đặt nhanh điểm mỗi câu TN</span>
 									<input
 										type="number"
-										step="0.05"
+										step="any"
 										min={0}
 										className="tm-input"
 										placeholder="VD: 0.25"
@@ -598,7 +598,7 @@ const ExamCreate = () => {
 									<span className="tm-label">Đặt nhanh điểm mỗi ý Đ/S</span>
 									<input
 										type="number"
-										step="0.05"
+										step="any"
 										min={0}
 										className="tm-input"
 										placeholder="VD: 0.25"
@@ -612,7 +612,7 @@ const ExamCreate = () => {
 									<span className="tm-label">Đặt nhanh điểm câu Trả lời ngắn</span>
 									<input
 										type="number"
-										step="0.05"
+										step="any"
 										min={0}
 										className="tm-input"
 										placeholder="VD: 0.5"
@@ -677,7 +677,7 @@ const ExamCreate = () => {
 											</div>
 											<input
 												type="number"
-												step="0.05"
+												step="any"
 												min={0}
 												aria-label={`Điểm câu ${item.number}`}
 												value={item.points}
@@ -741,7 +741,7 @@ const ExamCreate = () => {
 														<span>Điểm/ý:</span>
 														<input
 															type="number"
-															step="0.05"
+															step="any"
 															min={0}
 															value={item.points}
 															onChange={(e) =>
@@ -892,7 +892,7 @@ const ExamCreate = () => {
 												{/* Điểm câu */}
 												<input
 													type="number"
-													step="0.05"
+													step="any"
 													min={0}
 													aria-label={`Điểm câu ${item.number}`}
 													value={item.points}

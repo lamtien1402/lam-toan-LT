@@ -19,13 +19,14 @@ const MaterialList = () => {
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(1);
 	const [page, setPage] = useState(1);
+	const [chapterOptions, setChapterOptions] = useState([]);
 	const { user } = useAuth();
 
 	const [filters, setFilters] = useState({
 		search: "",
 		grade: "",
-		topic: "",
-		type: "",
+		semester: "",
+		chapter: "",
 		sort: "-createdAt",
 	});
 	const appliedFilters = useDebounced(filters);
@@ -43,6 +44,7 @@ const MaterialList = () => {
 				page,
 				limit: MATERIALS_PER_PAGE,
 			});
+			params.append("type", "file");
 			Object.entries(appliedFilters).forEach(([key, value]) => {
 				if (value) params.append(key, value);
 			});
@@ -67,6 +69,21 @@ const MaterialList = () => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchMaterials();
 	}, [fetchMaterials]);
+
+	useEffect(() => {
+		let isCurrent = true;
+		axiosClient
+			.get("/materials/filters")
+			.then(({ data }) => {
+				if (isCurrent) setChapterOptions(data.chapters ?? []);
+			})
+			.catch((error) => {
+				toast.error(getErrorMessage(error, "Không thể tải danh sách chương"));
+			});
+		return () => {
+			isCurrent = false;
+		};
+	}, []);
 
 	const handleDelete = async (id) => {
 		if (
@@ -93,12 +110,6 @@ const MaterialList = () => {
 				<h1 className="tm-title">Kho tài liệu Toán học ({total})</h1>
 				{["teacher", "admin"].includes(user?.role) && (
 					<div className="tm-actions">
-						{/* <Link
-							to="/materials/new"
-							className="tm-btn tm-btn--ghost">
-							<Icon name="edit" />
-							Soạn tài liệu
-						</Link> */}
 						<Link
 							to="/materials/upload"
 							className="tm-btn tm-btn--primary">
@@ -132,22 +143,26 @@ const MaterialList = () => {
 						</option>
 					))}
 				</select>
-				<input
-					type="text"
-					aria-label="Lọc theo chủ đề"
-					placeholder="Chủ đề (VD: Tích phân)"
-					className="tm-input"
-					value={filters.topic}
-					onChange={(e) => changeFilter("topic", e.target.value)}
-				/>
 				<select
-					aria-label="Lọc theo loại tài liệu"
+					aria-label="Lọc theo học kỳ"
 					className="tm-input"
-					value={filters.type}
-					onChange={(e) => changeFilter("type", e.target.value)}>
-					<option value="">Mọi loại</option>
-					<option value="article">Bài soạn trên web</option>
-					<option value="file">File tải lên</option>
+					value={filters.semester}
+					onChange={(e) => changeFilter("semester", e.target.value)}>
+					<option value="">Tất cả học kỳ</option>
+					<option value="1">Học kỳ I</option>
+					<option value="2">Học kỳ II</option>
+				</select>
+				<select
+					aria-label="Lọc theo chương"
+					className="tm-input"
+					value={filters.chapter}
+					onChange={(e) => changeFilter("chapter", e.target.value)}>
+					<option value="">Tất cả chương</option>
+					{chapterOptions.map((chapter) => (
+						<option key={chapter} value={chapter}>
+							{chapter}
+						</option>
+					))}
 				</select>
 				<select
 					aria-label="Sắp xếp tài liệu"
@@ -172,19 +187,23 @@ const MaterialList = () => {
 							className="tm-doc">
 							<div className="tm-meta">
 								{mat.grade && <span className="tm-tag">Lớp {mat.grade}</span>}
-								<span>{mat.type === "article" ? "Bài soạn" : "File"}</span>
+								{mat.semester && (
+									<span className="tm-tag">
+										Học kỳ {mat.semester === "1" ? "I" : "II"}
+									</span>
+								)}
+								{mat.chapter && <span className="tm-tag">{mat.chapter}</span>}
 							</div>
 							<h2
 								className="tm-doc__title"
 								title={mat.title}>
 								{mat.title}
 							</h2>
-							<p className="tm-doc__topic">{mat.topic}</p>
 							<div className="tm-doc__actions">
 								<Link
 									to={`/materials/${mat._id}`}
 									className="tm-btn tm-btn--ghost">
-									{mat.type === "article" ? "Đọc bài" : "Xem tài liệu"}
+										Xem tài liệu
 								</Link>
 								{canManage(user, mat.uploadedBy?._id) && (
 									<div className="tm-actions">

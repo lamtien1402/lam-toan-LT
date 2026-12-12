@@ -176,13 +176,6 @@ const Dashboard = () => {
 							label="Soạn câu hỏi mới"
 						/>
 					)}
-					{/* {user.role !== "student" && (
-						<QuickLink
-							to="/materials/new"
-							icon="edit"
-							label="Soạn tài liệu mới"
-						/>
-					)} */}
 				</div>
 			</section>
 		</div>

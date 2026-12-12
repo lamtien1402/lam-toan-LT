@@ -104,10 +104,6 @@ function App() {
 						element={teacherOnly(<MaterialUpload />)}
 					/>
 					<Route
-						path="materials/new"
-						element={teacherOnly(<MaterialEditor />)}
-					/>
-					<Route
 						path="materials/:id"
 						element={<MaterialDetail />}
 					/>
