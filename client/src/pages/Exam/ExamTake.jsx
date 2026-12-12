@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
 import LoadingState from "../../components/LoadingState";
-import ExamPdfViewer from "../../components/ExamPdfViewer";
 import axiosClient from "../../services/axiosClient";
 import { useAuth } from "../../context/AuthContext";
+
+const ExamPdfViewer = lazy(() => import("../../components/ExamPdfViewer"));
 
 const MCQ_OPTIONS = ["A", "B", "C", "D"];
 const TF_SUB_LABELS = ["a", "b", "c", "d"];
@@ -17,6 +18,16 @@ const parseShortChars = (str = "") => {
 	while (cleaned.length < 4) cleaned.push("");
 	return cleaned;
 };
+
+const ExamWatermark = ({ label, title }) => (
+	<div className="tm-exam-watermark" aria-hidden="true">
+		{Array.from({ length: 12 }, (_, index) => (
+			<span key={index}>
+				{label} · {title}
+			</span>
+		))}
+	</div>
+);
 
 const draftPrefix = (examId) => `exam-draft-${examId}-`;
 
@@ -307,7 +318,7 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 };
 
 const ExamTake = () => {
-	const { setUser } = useAuth();
+	const { user, setUser } = useAuth();
 	const { id } = useParams();
 	const navigate = useNavigate();
 	const [exam, setExam] = useState(null);
@@ -571,6 +582,11 @@ const ExamTake = () => {
 	};
 
 	const handleSelect = (questionId, label) => {
+		const current = answers.find((answer) => answer.questionId === questionId);
+		if (current?.selectedOption === label) {
+			saveAnswers(answers.filter((answer) => answer.questionId !== questionId));
+			return;
+		}
 		const next = [
 			...answers.filter((a) => a.questionId !== questionId),
 			{ questionId, selectedOption: label },
@@ -579,6 +595,11 @@ const ExamTake = () => {
 	};
 
 	const handleSelectPdfMcq = (questionNumber, label) => {
+		const current = answers.find((answer) => answer.questionNumber === questionNumber);
+		if (current?.selectedOption === label) {
+			saveAnswers(answers.filter((answer) => answer.questionNumber !== questionNumber));
+			return;
+		}
 		const next = [
 			...answers.filter((a) => a.questionNumber !== questionNumber),
 			{ questionNumber, selectedOption: label },
@@ -591,10 +612,11 @@ const ExamTake = () => {
 		const parts = existing?.selectedOption
 			? existing.selectedOption.split(",")
 			: ["", "", "", ""];
-		parts[subIndex] = choice;
+		parts[subIndex] = parts[subIndex] === choice ? "" : choice;
+		const selectedOption = parts.join(",");
 		const next = [
 			...answers.filter((a) => a.questionNumber !== questionNumber),
-			{ questionNumber, selectedOption: parts.join(",") },
+			...(parts.some(Boolean) ? [{ questionNumber, selectedOption }] : []),
 		];
 		saveAnswers(next);
 	};
@@ -647,6 +669,11 @@ const ExamTake = () => {
 			{showAnswerSheet ? "Ẩn phiếu" : "Hiện phiếu"}
 		</button>
 	);
+	const watermarkLabel =
+		user?.fullName ||
+		user?.name ||
+		user?.username ||
+		(user?._id ? `ID ${String(user._id).slice(-6)}` : "Học sinh");
 
 	if (!exam) return <LoadingState message="Đang tải đề thi..." />;
 
@@ -670,6 +697,7 @@ const ExamTake = () => {
 
 		return (
 			<div
+				className="tm-exam-pdf__shell"
 				onContextMenu={(e) => e.preventDefault()}
 				style={{
 					position: "fixed",
@@ -685,6 +713,9 @@ const ExamTake = () => {
 						onStart={handleStartExam}
 						onWait={handleWaitExit}
 					/>
+				)}
+				{isExamActive && (
+					<ExamWatermark label={watermarkLabel} title={exam.title} />
 				)}
 
 				<header
@@ -737,9 +768,7 @@ const ExamTake = () => {
 
 					<div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
 						<div
-							className={
-								timeLeft <= 300 ? "tm-timer tm-timer--urgent" : "tm-timer"
-							}
+							className={`tm-timer${timeLeft <= 300 ? " tm-timer--urgent" : ""} tm-exam-pdf__timer`}
 							role="timer"
 							style={{
 								margin: 0,
@@ -782,11 +811,13 @@ const ExamTake = () => {
 							minHeight: 0,
 							boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
 						}}>
-						<ExamPdfViewer
-							key={exam._id}
-							examId={exam._id}
-							title={exam.title}
-						/>
+						<Suspense fallback={<LoadingState message="Đang mở đề thi..." />}>
+							<ExamPdfViewer
+								key={exam._id}
+								examId={exam._id}
+								title={exam.title}
+							/>
+						</Suspense>
 					</div>
 
 					{showAnswerSheet && (
@@ -1084,6 +1115,8 @@ const ExamTake = () => {
 				/>
 			)}
 
+			{isExamActive && <ExamWatermark label={watermarkLabel} title={exam.title} />}
+
 			<div className="tm-exam__paper">
 				<div className="tm-exam__heading">
 					<h1 className="tm-title">{exam.title}</h1>
@@ -1112,7 +1145,13 @@ const ExamTake = () => {
 										type="radio"
 										name={`q-${q._id}`}
 										className="tm-choice__input"
-										onChange={() => handleSelect(q._id, opt.label)}
+									onClick={(event) => {
+										if (selectedOf(q._id) === opt.label) {
+											event.preventDefault();
+											handleSelect(q._id, opt.label);
+										}
+									}}
+									onChange={() => handleSelect(q._id, opt.label)}
 										checked={selectedOf(q._id) === opt.label}
 									/>
 									<span className="tm-bubble">{opt.label}</span>
