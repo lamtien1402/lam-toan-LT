@@ -21,13 +21,15 @@ const parseShortChars = (str = "") => {
 
 const ExamWatermark = ({ label, title }) => (
 	<div className="tm-exam-watermark" aria-hidden="true">
-		{Array.from({ length: 12 }, (_, index) => (
+		{Array.from({ length: 15 }, (_, index) => (
 			<span key={index}>
-				{label} · {title}
+				{label} · Không chia sẻ · {title}
 			</span>
 		))}
 	</div>
 );
+
+const blockExamContentExport = (event) => event.preventDefault();
 
 const draftPrefix = (examId) => `exam-draft-${examId}-`;
 
@@ -473,6 +475,29 @@ const ExamTake = () => {
 		};
 
 		// 3. Bắt sự kiện bấm nút Back trên trình duyệt
+		const handleScreenshotShortcut = (event) => {
+			const key = String(event.key || "").toLowerCase();
+			const isScreenshotShortcut =
+				event.key === "PrintScreen" ||
+				event.code === "PrintScreen" ||
+				event.keyCode === 44 ||
+				((event.metaKey || event.ctrlKey) &&
+					event.shiftKey &&
+					(key === "s" ||
+						["3", "4", "5"].includes(key) ||
+						["Digit3", "Digit4", "Digit5"].includes(event.code)));
+			const isPrintOrSaveShortcut =
+				(event.metaKey || event.ctrlKey) && ["p", "s"].includes(key);
+			if (!isScreenshotShortcut && !isPrintOrSaveShortcut) return;
+
+			event.preventDefault();
+			triggerKick(
+				isScreenshotShortcut
+					? "Thử chụp màn hình"
+					: "Thử in hoặc lưu đề thi",
+			);
+		};
+
 		window.history.pushState(null, "", window.location.href);
 		const handlePopState = () => {
 			window.history.pushState(null, "", window.location.href);
@@ -485,6 +510,16 @@ const ExamTake = () => {
 				e.preventDefault();
 				e.returnValue = "";
 			}
+		};
+
+		const handleBeforePrint = () => {
+			document.documentElement.classList.add("tm-exam-print-blocked");
+			window.addEventListener(
+				"afterprint",
+				() => document.documentElement.classList.remove("tm-exam-print-blocked"),
+				{ once: true },
+			);
+			triggerKick("Thử in hoặc lưu đề thi");
 		};
 
 		const handlePageHide = () => {
@@ -510,15 +545,21 @@ const ExamTake = () => {
 
 		document.addEventListener("fullscreenchange", handleFullscreenChange);
 		document.addEventListener("visibilitychange", handleVisibilityChange);
+		window.addEventListener("keydown", handleScreenshotShortcut, true);
+		window.addEventListener("keyup", handleScreenshotShortcut, true);
 		window.addEventListener("popstate", handlePopState);
 		window.addEventListener("beforeunload", handleBeforeUnload);
+		window.addEventListener("beforeprint", handleBeforePrint);
 		window.addEventListener("pagehide", handlePageHide);
 
 		return () => {
 			document.removeEventListener("fullscreenchange", handleFullscreenChange);
 			document.removeEventListener("visibilitychange", handleVisibilityChange);
+			window.removeEventListener("keydown", handleScreenshotShortcut, true);
+			window.removeEventListener("keyup", handleScreenshotShortcut, true);
 			window.removeEventListener("popstate", handlePopState);
 			window.removeEventListener("beforeunload", handleBeforeUnload);
+			window.removeEventListener("beforeprint", handleBeforePrint);
 			window.removeEventListener("pagehide", handlePageHide);
 		};
 	}, [isExamActive, exam]);
@@ -699,6 +740,9 @@ const ExamTake = () => {
 			<div
 				className="tm-exam-pdf__shell"
 				onContextMenu={(e) => e.preventDefault()}
+				onCopy={blockExamContentExport}
+				onCut={blockExamContentExport}
+				onDragStart={blockExamContentExport}
 				style={{
 					position: "fixed",
 					inset: 0,
@@ -1107,7 +1151,12 @@ const ExamTake = () => {
 		answers.find((a) => a.questionId === questionId)?.selectedOption;
 
 	return (
-		<div className={`tm-exam${showAnswerSheet ? "" : " tm-exam--answer-hidden"}`}>
+		<div
+			className={`tm-exam${showAnswerSheet ? "" : " tm-exam--answer-hidden"}`}
+			onContextMenu={blockExamContentExport}
+			onCopy={blockExamContentExport}
+			onCut={blockExamContentExport}
+			onDragStart={blockExamContentExport}>
 			{showLuckyModal && (
 				<LuckyStartModal
 					onStart={handleStartExam}

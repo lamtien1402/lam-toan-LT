@@ -1207,6 +1207,17 @@ textarea.tm-input {
 	grid-template-columns: minmax(0, 1fr);
 	gap: 1rem;
 	align-items: start;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.tm-exam input,
+.tm-exam textarea,
+.tm-exam-pdf__shell input,
+.tm-exam-pdf__shell textarea {
+	user-select: text;
+	-webkit-user-select: text;
 }
 
 .tm-exam--answer-hidden {
@@ -1342,19 +1353,19 @@ textarea.tm-input {
 .tm-exam-watermark {
 	position: fixed;
 	inset: 0;
-	z-index: 1001;
+	z-index: 1002;
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	grid-template-rows: repeat(6, minmax(0, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-rows: repeat(5, minmax(0, 1fr));
 	align-items: center;
 	justify-items: center;
 	overflow: hidden;
-	color: rgba(15, 23, 42, 0.13);
-	font-size: clamp(0.65rem, 2vw, 0.95rem);
+	color: rgba(22, 78, 63, 0.24);
+	font-size: clamp(0.8rem, 1.1vw, 1.05rem);
 	font-weight: 700;
 	letter-spacing: 0.04em;
 	text-align: center;
-	text-shadow: 0 1px 1px rgba(255, 255, 255, 0.28);
+	mix-blend-mode: multiply;
 	user-select: none;
 	-webkit-user-select: none;
 	pointer-events: none;
@@ -1366,7 +1377,31 @@ textarea.tm-input {
 	overflow-wrap: anywhere;
 }
 
+@media print {
+	html.tm-exam-print-blocked #root {
+		display: none !important;
+	}
+
+	html.tm-exam-print-blocked::after {
+		position: fixed;
+		inset: 0;
+		z-index: 999999;
+		display: grid;
+		place-items: center;
+		background: #ffffff;
+		color: #0f172a;
+		content: "Không thể in đề thi đang làm";
+		font: 700 22pt/1.4 sans-serif;
+		text-align: center;
+	}
+}
+
 @media (max-width: 767.98px) {
+	.tm-exam-watermark {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-rows: repeat(8, minmax(0, 1fr));
+	}
+
 	.tm-exam-pdf__layout {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(12rem, 38vh) minmax(0, 1fr);
