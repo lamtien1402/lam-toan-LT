@@ -1,4 +1,3 @@
-import MathText from "./MathText";
 import Logo from "./Logo";
 
 // Khung chung của trang Đăng nhập và Đăng ký
@@ -9,7 +8,7 @@ const AuthShell = ({ title, subtitle, footer, children }) => (
 			<div
 				className="tm-auth__formula"
 				aria-hidden="true">
-				<MathText>{"$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$"}</MathText>
+				x = (−b ± √(b² − 4ac)) / 2a
 			</div>
 			{/* <p className="tm-auth__tagline">
 				Tài liệu, đề thi và bảng điểm môn Toán trong một lớp học trực

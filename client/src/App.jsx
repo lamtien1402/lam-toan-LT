@@ -1,26 +1,28 @@
+import { Component, lazy, Suspense } from "react";
 import { Link, Route, BrowserRouter as Router, Routes } from "react-router-dom";
-import Layout from "./components/Layout";
+import LoadingState from "./components/LoadingState";
 import ProtectedRoute from "./components/ProtectedRoute";
-import Login from "./pages/Auth/Login";
-import Register from "./pages/Auth/Register";
-import Profile from "./pages/Auth/Profile";
 
-import ExamCreate from "./pages/Exam/ExamCreate";
-import ExamDetail from "./pages/Exam/ExamDetail";
-import ExamList from "./pages/Exam/ExamList";
-import ExamTake from "./pages/Exam/ExamTake";
-import MaterialDetail from "./pages/Material/MaterialDetail";
-import MaterialEditor from "./pages/Material/MaterialEditor";
-import MaterialList from "./pages/Material/MaterialList";
-import MaterialUpload from "./pages/Material/MaterialUpload";
-import QuestionManager from "./pages/Question/QuestionManager";
-import ExamResults from "./pages/Result/ExamResults";
-import MyResults from "./pages/Result/MyResults";
-import ResultDetail from "./pages/Result/ResultDetail";
-import Dashboard from "./pages/Dashboard";
-import AdminUsers from "./pages/Admin/AdminUsers";
-import Leaderboard from "./pages/Leaderboard";
-import SubjectComingSoon from "./pages/SubjectComingSoon";
+const Layout = lazy(() => import("./components/Layout"));
+const Login = lazy(() => import("./pages/Auth/Login"));
+const Register = lazy(() => import("./pages/Auth/Register"));
+const Profile = lazy(() => import("./pages/Auth/Profile"));
+const ExamCreate = lazy(() => import("./pages/Exam/ExamCreate"));
+const ExamDetail = lazy(() => import("./pages/Exam/ExamDetail"));
+const ExamList = lazy(() => import("./pages/Exam/ExamList"));
+const ExamTake = lazy(() => import("./pages/Exam/ExamTake"));
+const MaterialDetail = lazy(() => import("./pages/Material/MaterialDetail"));
+const MaterialEditor = lazy(() => import("./pages/Material/MaterialEditor"));
+const MaterialList = lazy(() => import("./pages/Material/MaterialList"));
+const MaterialUpload = lazy(() => import("./pages/Material/MaterialUpload"));
+const QuestionManager = lazy(() => import("./pages/Question/QuestionManager"));
+const ExamResults = lazy(() => import("./pages/Result/ExamResults"));
+const MyResults = lazy(() => import("./pages/Result/MyResults"));
+const ResultDetail = lazy(() => import("./pages/Result/ResultDetail"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const AdminUsers = lazy(() => import("./pages/Admin/AdminUsers"));
+const Leaderboard = lazy(() => import("./pages/Leaderboard"));
+const SubjectComingSoon = lazy(() => import("./pages/SubjectComingSoon"));
 
 const TEACHERS = ["teacher", "admin"];
 const STUDENTS = ["student"];
@@ -48,10 +50,38 @@ const NotFound = () => (
 	</div>
 );
 
+class RouteLoadErrorBoundary extends Component {
+	state = { hasError: false };
+
+	static getDerivedStateFromError() {
+		return { hasError: true };
+	}
+
+	render() {
+		if (this.state.hasError) {
+			return (
+				<div className="tm-state" role="alert">
+					<p>Trang không tải được. Vui lòng kiểm tra kết nối rồi thử lại.</p>
+					<button
+						type="button"
+						className="tm-btn tm-btn--primary"
+						onClick={() => window.location.reload()}>
+						Tải lại trang
+					</button>
+				</div>
+			);
+		}
+
+		return this.props.children;
+	}
+}
+
 function App() {
 	return (
 		<Router>
-			<Routes>
+			<RouteLoadErrorBoundary>
+				<Suspense fallback={<LoadingState message="Đang mở trang..." />}>
+					<Routes>
 				<Route
 					path="/login"
 					element={<Login />}
@@ -161,7 +191,9 @@ function App() {
 						element={<NotFound />}
 					/>
 				</Route>
-			</Routes>
+					</Routes>
+				</Suspense>
+			</RouteLoadErrorBoundary>
 		</Router>
 	);
 }

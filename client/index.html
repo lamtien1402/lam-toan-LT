@@ -1,13 +1,54 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/logo.jpg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cỏ bốn lá</title>
+    <style>
+      html, body { margin: 0; min-width: 320px; min-height: 100%; }
+      .tm-boot {
+        box-sizing: border-box; min-height: 100vh; display: grid; place-content: center;
+        justify-items: center; gap: 0.875rem; padding: 1.5rem; text-align: center;
+        color: #164e3f; background: #f8fafc;
+        font: 500 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .tm-boot__spinner {
+        width: 2.5rem; height: 2.5rem; border: 3px solid #dbe8e2;
+        border-top-color: #164e3f; border-radius: 50%;
+        animation: tm-boot-spin 0.8s linear infinite;
+      }
+      .tm-boot__label { margin: 0; }
+      .tm-boot__retry {
+        display: none; min-height: 2.75rem; padding: 0.65rem 1rem;
+        border: 0; border-radius: 0.5rem; background: #164e3f;
+        color: #fff; font: inherit; font-weight: 700;
+      }
+      .tm-boot--error .tm-boot__spinner { display: none; }
+      .tm-boot--error .tm-boot__retry { display: inline-flex; align-items: center; }
+      @keyframes tm-boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .tm-boot__spinner { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="tm-boot" role="status" aria-live="polite" data-app-boot>
+        <span class="tm-boot__spinner" aria-hidden="true"></span>
+        <p class="tm-boot__label" data-app-boot-text>Đang tải trang học tập...</p>
+        <button class="tm-boot__retry" type="button" data-app-boot-retry hidden onclick="location.reload()">Tải lại trang</button>
+      </main>
+    </div>
+    <script>
+      window.setTimeout(() => {
+        const boot = document.querySelector("[data-app-boot]");
+        if (!boot) return;
+        boot.classList.add("tm-boot--error");
+        const text = boot.querySelector("[data-app-boot-text]");
+        const retry = boot.querySelector("[data-app-boot-retry]");
+        if (text) text.textContent = "Trang tải chậm. Kiểm tra kết nối rồi thử lại.";
+        if (retry) retry.hidden = false;
+      }, 12000);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
