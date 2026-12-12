@@ -40,6 +40,18 @@ const ExamCaptureOverlay = ({ label, title }) =>
 
 const blockExamContentExport = (event) => event.preventDefault();
 
+const overwriteClipboardWithExamWarning = () => {
+	try {
+		const clipboard = navigator.clipboard;
+		if (typeof clipboard?.writeText !== "function") return;
+		clipboard
+			.writeText("Không thể sao chép ảnh đề thi trong khi đang làm bài.")
+			.catch(() => {});
+	} catch {
+		// Trình duyệt có thể không cho phép trang ghi vào clipboard hệ thống.
+	}
+};
+
 const draftPrefix = (examId) => `exam-draft-${examId}-`;
 
 const loadDraft = (exam) => {
@@ -514,6 +526,10 @@ const ExamTake = () => {
 
 			event.preventDefault();
 			event.stopPropagation();
+			if (isScreenshotShortcut) {
+				overwriteClipboardWithExamWarning();
+				window.setTimeout(overwriteClipboardWithExamWarning, 100);
+			}
 			if (isScreenshotShortcut || isDevToolsShortcut || isPrintOrSaveShortcut) {
 				flushSync(() => setCaptureAttemptDetected(true));
 			}
