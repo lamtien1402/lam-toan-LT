@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
@@ -330,6 +331,7 @@ const ExamTake = () => {
 	const [showLuckyModal, setShowLuckyModal] = useState(true);
 	const [showAnswerSheet, setShowAnswerSheet] = useState(true);
 	const [isExamActive, setIsExamActive] = useState(false);
+	const [captureAttemptDetected, setCaptureAttemptDetected] = useState(false);
 
 	const submittingRef = useRef(false);
 	const kickedRef = useRef(false);
@@ -491,6 +493,9 @@ const ExamTake = () => {
 			if (!isScreenshotShortcut && !isPrintOrSaveShortcut) return;
 
 			event.preventDefault();
+			if (isScreenshotShortcut) {
+				flushSync(() => setCaptureAttemptDetected(true));
+			}
 			triggerKick(
 				isScreenshotShortcut
 					? "Thử chụp màn hình"
@@ -758,7 +763,7 @@ const ExamTake = () => {
 						onWait={handleWaitExit}
 					/>
 				)}
-				{isExamActive && (
+				{captureAttemptDetected && (
 					<ExamWatermark label={watermarkLabel} title={exam.title} />
 				)}
 
@@ -1164,7 +1169,9 @@ const ExamTake = () => {
 				/>
 			)}
 
-			{isExamActive && <ExamWatermark label={watermarkLabel} title={exam.title} />}
+			{captureAttemptDetected && (
+				<ExamWatermark label={watermarkLabel} title={exam.title} />
+			)}
 
 			<div className="tm-exam__paper">
 				<div className="tm-exam__heading">
