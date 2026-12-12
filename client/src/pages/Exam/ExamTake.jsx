@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
@@ -20,15 +20,23 @@ const parseShortChars = (str = "") => {
 	return cleaned;
 };
 
-const ExamWatermark = ({ label, title }) => (
-	<div className="tm-exam-watermark" aria-hidden="true">
-		{Array.from({ length: 15 }, (_, index) => (
-			<span key={index}>
-				{label} · Không chia sẻ · {title}
-			</span>
-		))}
-	</div>
-);
+const ExamCaptureOverlay = ({ label, title }) =>
+	createPortal(
+		<div className="tm-exam-capture-block" role="alert" aria-live="assertive">
+			<div className="tm-exam-capture-block__marks" aria-hidden="true">
+				{Array.from({ length: 15 }, (_, index) => (
+					<span key={index}>
+						{label} · Không chia sẻ · {title}
+					</span>
+				))}
+			</div>
+			<div className="tm-exam-capture-block__message">
+				<strong>Thao tác này không được phép khi đang thi</strong>
+				<span>Đề đã bị che; bài thi đang được tự động nộp.</span>
+			</div>
+		</div>,
+		document.body,
+	);
 
 const blockExamContentExport = (event) => event.preventDefault();
 
@@ -479,27 +487,42 @@ const ExamTake = () => {
 		// 3. Bắt sự kiện bấm nút Back trên trình duyệt
 		const handleScreenshotShortcut = (event) => {
 			const key = String(event.key || "").toLowerCase();
+			const hasSystemModifier =
+				event.metaKey ||
+				event.getModifierState?.("Meta") ||
+				event.getModifierState?.("OS");
 			const isScreenshotShortcut =
 				event.key === "PrintScreen" ||
+				event.key === "Snapshot" ||
 				event.code === "PrintScreen" ||
 				event.keyCode === 44 ||
-				((event.metaKey || event.ctrlKey) &&
+				((hasSystemModifier || event.ctrlKey) &&
 					event.shiftKey &&
 					(key === "s" ||
 						["3", "4", "5"].includes(key) ||
 						["Digit3", "Digit4", "Digit5"].includes(event.code)));
+			const isDevToolsShortcut =
+				event.key === "F12" ||
+				((event.metaKey || event.ctrlKey) &&
+					event.shiftKey &&
+					["i", "j", "c"].includes(key)) ||
+				(event.metaKey && event.altKey && key === "i");
 			const isPrintOrSaveShortcut =
 				(event.metaKey || event.ctrlKey) && ["p", "s"].includes(key);
-			if (!isScreenshotShortcut && !isPrintOrSaveShortcut) return;
+			if (!isScreenshotShortcut && !isDevToolsShortcut && !isPrintOrSaveShortcut)
+				return;
 
 			event.preventDefault();
-			if (isScreenshotShortcut) {
+			event.stopPropagation();
+			if (isScreenshotShortcut || isDevToolsShortcut || isPrintOrSaveShortcut) {
 				flushSync(() => setCaptureAttemptDetected(true));
 			}
 			triggerKick(
 				isScreenshotShortcut
 					? "Thử chụp màn hình"
-					: "Thử in hoặc lưu đề thi",
+					: isDevToolsShortcut
+						? "Thử mở công cụ nhà phát triển"
+						: "Thử in hoặc lưu đề thi",
 			);
 		};
 
@@ -764,7 +787,7 @@ const ExamTake = () => {
 					/>
 				)}
 				{captureAttemptDetected && (
-					<ExamWatermark label={watermarkLabel} title={exam.title} />
+					<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
 				)}
 
 				<header
@@ -1170,7 +1193,7 @@ const ExamTake = () => {
 			)}
 
 			{captureAttemptDetected && (
-				<ExamWatermark label={watermarkLabel} title={exam.title} />
+				<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
 			)}
 
 			<div className="tm-exam__paper">

@@ -1350,31 +1350,57 @@ textarea.tm-input {
 	padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.tm-exam-watermark {
+.tm-exam-capture-block {
 	position: fixed;
 	inset: 0;
-	z-index: 1002;
+	z-index: 2147483647;
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	grid-template-rows: repeat(5, minmax(0, 1fr));
-	align-items: center;
-	justify-items: center;
+	place-items: center;
 	overflow: hidden;
-	color: rgba(22, 78, 63, 0.24);
-	font-size: clamp(0.8rem, 1.1vw, 1.05rem);
-	font-weight: 700;
-	letter-spacing: 0.04em;
+	background: rgba(15, 23, 42, 0.98);
+	color: #ffffff;
 	text-align: center;
-	mix-blend-mode: multiply;
 	user-select: none;
 	-webkit-user-select: none;
 	pointer-events: none;
 }
 
-.tm-exam-watermark span {
+.tm-exam-capture-block__marks {
+	position: absolute;
+	inset: -5%;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-rows: repeat(5, minmax(0, 1fr));
+	align-items: center;
+	justify-items: center;
+	color: rgba(255, 255, 255, 0.32);
+	font-size: clamp(0.8rem, 1.1vw, 1.05rem);
+	font-weight: 700;
+	letter-spacing: 0.04em;
+}
+
+.tm-exam-capture-block__marks span {
 	max-width: 95%;
 	transform: rotate(-24deg);
 	overflow-wrap: anywhere;
+}
+
+.tm-exam-capture-block__message {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	max-width: min(90vw, 34rem);
+	padding: 1.25rem 1.5rem;
+	border: 1px solid rgba(255, 255, 255, 0.38);
+	border-radius: 0.75rem;
+	background: rgba(15, 23, 42, 0.94);
+	font-size: 1rem;
+}
+
+.tm-exam-capture-block__message strong {
+	font-size: 1.2rem;
 }
 
 @media print {
@@ -1397,7 +1423,7 @@ textarea.tm-input {
 }
 
 @media (max-width: 767.98px) {
-	.tm-exam-watermark {
+	.tm-exam-capture-block__marks {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		grid-template-rows: repeat(8, minmax(0, 1fr));
 	}
