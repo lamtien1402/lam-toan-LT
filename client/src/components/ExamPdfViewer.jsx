@@ -3,8 +3,34 @@ import workerUrl from "../workers/pdf.worker.js?worker&url";
 import LoadingState from "./LoadingState";
 import axiosClient from "../services/axiosClient";
 import { loadPdfJs } from "../services/pdfjsLoader";
+import { getErrorMessage } from "../services/apiError";
 
-const ExamPdfPage = ({ pdf, pageNumber, width, zoom, scrollRoot }) => {
+const toPdfBytes = (data) => {
+	if (data instanceof ArrayBuffer) return new Uint8Array(data);
+	if (ArrayBuffer.isView(data))
+		return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+	throw new Error("Định dạng file tải về không hợp lệ");
+};
+
+const getPdfLoadErrorMessage = (error) => {
+	const serverMessage = error?.response?.data?.message;
+	if (serverMessage) return serverMessage;
+
+	const status = error?.status ?? error?.response?.status;
+	if (status === 401)
+		return "Phiên đăng nhập đã hết hạn. Em hãy đăng nhập lại rồi mở đề thi.";
+	if (status === 403) return "Tài khoản hiện không có quyền xem đề thi này.";
+	if (status === 404) return "Không tìm thấy file đề thi. Em hãy báo giáo viên kiểm tra lại đề.";
+	if (status === 416)
+		return "Trình duyệt không nhận được đủ dữ liệu PDF. Em hãy thử tải lại toàn bộ đề.";
+
+	return getErrorMessage(
+		error,
+		"Kết nối tải đề có thể bị gián đoạn. Em hãy thử tải lại toàn bộ đề.",
+	);
+};
+
+const ExamPdfPage = ({ pdf, pageNumber, width, zoom, scrollRoot, onRetry }) => {
 	const pageRef = useRef(null);
 	const canvasRef = useRef(null);
 	const [pageSize, setPageSize] = useState(null);
@@ -100,7 +126,12 @@ const ExamPdfPage = ({ pdf, pageNumber, width, zoom, scrollRoot }) => {
 			style={{ width: `${pageWidth}px`, marginInline: zoom === 1 ? "auto" : 0 }}
 			aria-label={`Trang ${pageNumber}`}>
 			{failed ? (
-				<p className="tm-exam-pdf-page__error">Không hiển thị được trang {pageNumber}.</p>
+				<div className="tm-exam-pdf-page__error" role="alert">
+					<p>Không hiển thị được trang {pageNumber}.</p>
+					<button type="button" className="tm-btn tm-btn--ghost" onClick={onRetry}>
+						Tải lại đề
+					</button>
+				</div>
 			) : (
 				<div
 					className="tm-exam-pdf-page__surface"
@@ -127,8 +158,10 @@ const ExamPdfViewer = ({ examId, title }) => {
 	const [pdf, setPdf] = useState(null);
 	const [width, setWidth] = useState(0);
 	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState(false);
+	const [errorMessage, setErrorMessage] = useState("");
 	const [reloadKey, setReloadKey] = useState(0);
+	const [downloadProgress, setDownloadProgress] = useState(null);
+	const [loadingMode, setLoadingMode] = useState("stream");
 	const [zoom, setZoom] = useState(1);
 
 	useEffect(() => {
@@ -146,35 +179,117 @@ const ExamPdfViewer = ({ examId, title }) => {
 
 	useEffect(() => {
 		let cancelled = false;
+		const controller = new AbortController();
 		const apiBase = (axiosClient.defaults.baseURL || "/api").replace(/\/+$/, "");
 		const token = localStorage.getItem("token");
-		let task;
+		const endpoint = `/exams/${encodeURIComponent(examId)}/pdf`;
+		let loadingTask;
 
-		loadPdfJs()
-			.then((pdfjs) => {
-				if (cancelled) return null;
-				pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-				task = pdfjs.getDocument({
-					url: `${apiBase}/exams/${encodeURIComponent(examId)}/pdf`,
-					httpHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
-				});
-				return task.promise;
-			})
-			.then((document) => {
-				if (document && !cancelled) setPdf(document);
-			})
-			.catch(() => {
-				if (!cancelled) setError(true);
-			})
-			.finally(() => {
-				if (!cancelled) setLoading(false);
+		const reportProgress = ({ loaded, total }) => {
+			if (!cancelled && total > 0)
+				setDownloadProgress(Math.min(100, Math.round((loaded / total) * 100)));
+		};
+
+		const destroyLoadingTask = async () => {
+			if (!loadingTask) return;
+			const task = loadingTask;
+			loadingTask = null;
+			try {
+				await task.destroy();
+			} catch {
+				// Tải dải dữ liệu cũ có thể đã bị PDF.js hủy sau lỗi mạng.
+			}
+		};
+
+		const loadAsStream = (pdfjs) => {
+			const cacheBuster = `retry=${reloadKey}&_=${Date.now()}`;
+			loadingTask = pdfjs.getDocument({
+				url: `${apiBase}${endpoint}?${cacheBuster}`,
+				httpHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
 			});
+			loadingTask.onProgress = reportProgress;
+			return loadingTask.promise;
+		};
+
+		const loadAsBuffer = async (pdfjs) => {
+			await destroyLoadingTask();
+			setLoadingMode("full");
+			setDownloadProgress(0);
+			const { data } = await axiosClient.get(endpoint, {
+				params: { retry: reloadKey, _: Date.now() },
+				responseType: "arraybuffer",
+				signal: controller.signal,
+				headers: { "Cache-Control": "no-cache" },
+				onDownloadProgress: reportProgress,
+			});
+			if (cancelled) return null;
+
+			const bytes = toPdfBytes(data);
+			if (bytes.byteLength === 0) throw new Error("File đề thi không có dữ liệu");
+
+			loadingTask = pdfjs.getDocument({ data: bytes });
+			loadingTask.onProgress = reportProgress;
+			return loadingTask.promise;
+		};
+
+		const loadDocument = async () => {
+			try {
+				const pdfjs = await loadPdfJs();
+				if (cancelled) return;
+				pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+				let document;
+				if (reloadKey === 0) {
+					try {
+						document = await loadAsStream(pdfjs);
+					} catch (streamError) {
+						if (cancelled) return;
+						const status = streamError?.status ?? streamError?.response?.status;
+						if ([401, 403, 404].includes(status)) throw streamError;
+						document = await loadAsBuffer(pdfjs);
+					}
+				} else {
+					document = await loadAsBuffer(pdfjs);
+				}
+
+				if (!cancelled && document) {
+					setPdf(document);
+					setZoom(1);
+				}
+			} catch (error) {
+				if (!cancelled) setErrorMessage(getPdfLoadErrorMessage(error));
+			} finally {
+				if (!cancelled) setLoading(false);
+			}
+		};
+
+		loadDocument();
 
 		return () => {
 			cancelled = true;
-			task?.destroy();
+			controller.abort();
+			void destroyLoadingTask();
 		};
 	}, [examId, reloadKey]);
+
+	const retryLoading = () => {
+		setLoading(true);
+		setLoadingMode("full");
+		setErrorMessage("");
+		setDownloadProgress(null);
+		setPdf(null);
+		setZoom(1);
+		setReloadKey((key) => key + 1);
+	};
+
+	const loadingMessage =
+		downloadProgress === null
+			? loadingMode === "full"
+				? "Đang tải lại toàn bộ đề thi..."
+				: "Đang tải đề thi..."
+			: downloadProgress >= 100
+				? "Đang xử lý file đề thi..."
+				: `Đang tải đề thi... ${downloadProgress}%`;
 
 	return (
 		<div
@@ -210,20 +325,18 @@ const ExamPdfViewer = ({ examId, title }) => {
 					Vừa khung
 				</button>
 			</div>
-			{loading && <LoadingState message="Đang tải đề thi..." />}
-			{error && (
+			{loading && <LoadingState message={loadingMessage} />}
+			{errorMessage && (
 				<div className="tm-exam-pdf-viewer__error" role="alert">
-					<p>Không tải được đề thi. Em hãy thử lại.</p>
+					<p>{errorMessage}</p>
+					<p className="tm-meta">
+						Đáp án đã chọn được giữ nguyên; đồng hồ vẫn chạy trong khi đề được tải lại.
+					</p>
 					<button
 						type="button"
 						className="tm-btn tm-btn--ghost"
-						onClick={() => {
-							setLoading(true);
-							setError(false);
-							setPdf(null);
-							setReloadKey((key) => key + 1);
-						}}>
-						Thử lại
+						onClick={retryLoading}>
+						Tải lại toàn bộ đề
 					</button>
 				</div>
 			)}
@@ -239,6 +352,7 @@ const ExamPdfViewer = ({ examId, title }) => {
 							width={width}
 							zoom={zoom}
 							scrollRoot={viewerRef}
+							onRetry={retryLoading}
 						/>
 					))}
 				</div>

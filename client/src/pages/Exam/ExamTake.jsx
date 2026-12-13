@@ -344,6 +344,11 @@ const ExamTake = () => {
 	const navigate = useNavigate();
 	const [exam, setExam] = useState(null);
 	const [answers, setAnswers] = useState([]);
+	const [examLoadError, setExamLoadError] = useState("");
+	const [examRetryKey, setExamRetryKey] = useState(0);
+	const [loadedExamRequest, setLoadedExamRequest] = useState(null);
+	const examRequestKey = `${id}:${examRetryKey}`;
+	const isExamRequestLoaded = loadedExamRequest === examRequestKey;
 	const [timeLeft, setTimeLeft] = useState(-1);
 	const [submitting, setSubmitting] = useState(false);
 	const [showLuckyModal, setShowLuckyModal] = useState(true);
@@ -379,21 +384,41 @@ const ExamTake = () => {
 	}, []);
 
 	useEffect(() => {
+		let cancelled = false;
+
 		const fetchExamDetails = async () => {
 			try {
 				const { data } = await axiosClient.get(`/exams/${id}/take`);
+				if (cancelled) return;
 				const draft = loadDraft(data);
 				draftKeyRef.current = draft.key;
+				kickedRef.current = false;
+				submittingRef.current = false;
 				setAnswers(draft.answers);
 				setExam(data);
+				setExamLoadError("");
+				setIsExamActive(false);
+				setSubmitting(false);
+				setShowLuckyModal(true);
 				setTimeLeft(data.remainingSeconds);
+				setLoadedExamRequest(examRequestKey);
 			} catch (error) {
-				toast.error(getErrorMessage(error, "Không thể tải đề thi"));
-				navigate("/exams");
+				if (!cancelled) {
+					setExamLoadError(getErrorMessage(error, "Không thể tải thông tin đề thi"));
+					setLoadedExamRequest(examRequestKey);
+				}
 			}
 		};
 		fetchExamDetails();
-	}, [id, navigate]);
+		return () => {
+			cancelled = true;
+		};
+	}, [id, examRetryKey, examRequestKey]);
+
+	const retryExamLoad = () => {
+		setExamLoadError("");
+		setExamRetryKey((key) => key + 1);
+	};
 
 	const clearDraft = () => {
 		if (draftKeyRef.current) localStorage.removeItem(draftKeyRef.current);
@@ -472,7 +497,7 @@ const ExamTake = () => {
 
 	// Giám sát chống thoát màn hình / chuyển tab / đóng trình duyệt khi đang làm bài
 	useEffect(() => {
-		if (!isExamActive || !exam) return undefined;
+		if (!isExamRequestLoaded || !isExamActive || !exam) return undefined;
 
 		const triggerKick = (reason) => {
 			if (kickedRef.current || submittingRef.current) return;
@@ -604,10 +629,10 @@ const ExamTake = () => {
 			window.removeEventListener("beforeprint", handleBeforePrint);
 			window.removeEventListener("pagehide", handlePageHide);
 		};
-	}, [isExamActive, exam]);
+	}, [isExamRequestLoaded, isExamActive, exam]);
 
 	useEffect(() => {
-		if (!exam) return undefined;
+		if (!isExamRequestLoaded || !exam) return undefined;
 		const deadline = Date.now() + exam.remainingSeconds * 1000;
 		const timerId = setInterval(() => {
 			const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -618,7 +643,7 @@ const ExamTake = () => {
 			}
 		}, 1000);
 		return () => clearInterval(timerId);
-	}, [exam]);
+	}, [isExamRequestLoaded, exam]);
 
 	const saveAnswers = (next) => {
 		setAnswers(next);
@@ -758,7 +783,22 @@ const ExamTake = () => {
 		user?.username ||
 		(user?._id ? `ID ${String(user._id).slice(-6)}` : "Học sinh");
 
-	if (!exam) return <LoadingState message="Đang tải đề thi..." />;
+	if (isExamRequestLoaded && examLoadError)
+		return (
+			<div className="tm-state" role="alert">
+				<p>{examLoadError}</p>
+				<div className="tm-actions">
+					<button type="button" className="tm-btn tm-btn--primary" onClick={retryExamLoad}>
+						Thử tải lại đề
+					</button>
+					<button type="button" className="tm-btn tm-btn--ghost" onClick={() => navigate("/exams")}>
+						Về danh sách đề
+					</button>
+				</div>
+			</div>
+		);
+
+	if (!isExamRequestLoaded || !exam) return <LoadingState message="Đang tải đề thi..." />;
 
 	if (exam.examType === "pdf") {
 		const sheet = exam.answerSheet || [];
