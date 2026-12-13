@@ -20,7 +20,12 @@ const AdminUsers = () => {
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(1);
 	const [page, setPage] = useState(1);
-	const [filters, setFilters] = useState({ search: "", role: "", status: "" });
+	const [filters, setFilters] = useState({
+		search: "",
+		role: "",
+		status: "",
+		grade: "",
+	});
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState("");
 	const [savingId, setSavingId] = useState(null);
@@ -58,7 +63,12 @@ const AdminUsers = () => {
 	}, [fetchUsers]);
 
 	const changeFilter = (key, value) => {
-		setFilters((previous) => ({ ...previous, [key]: value }));
+		setFilters((previous) => {
+			const next = { ...previous, [key]: value };
+			if (key === "grade" && value) next.role = "student";
+			if (key === "role" && value && value !== "student") next.grade = "";
+			return next;
+		});
 		setPage(1);
 	};
 
@@ -140,6 +150,20 @@ const AdminUsers = () => {
 						<option value="">Tất cả trạng thái</option>
 						<option value="active">Đang hoạt động</option>
 						<option value="locked">Đã khóa</option>
+					</select>
+				</label>
+				<label className="tm-field">
+					<span className="tm-label">Khối lớp</span>
+					<select
+						className="tm-input"
+						aria-label="Lọc theo khối lớp"
+						value={filters.grade}
+						onChange={(event) => changeFilter("grade", event.target.value)}>
+						<option value="">Tất cả khối lớp</option>
+						{GRADES.map((grade) => (
+							<option key={grade} value={grade}>Lớp {grade}</option>
+						))}
+						<option value="unassigned">Học sinh chưa gán lớp</option>
 					</select>
 				</label>
 			</section>

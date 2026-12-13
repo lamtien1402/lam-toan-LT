@@ -23,13 +23,19 @@ const findActiveAdmins = (exceptId) =>
 	});
 
 exports.listUsers = async (req, res) => {
-	const { search = "", role = "", status = "" } = req.query;
+	const { search = "", role = "", status = "", grade = "" } = req.query;
 	if (typeof search !== "string" || search.length > 100)
 		throw new HttpError(400, "Từ khóa tìm kiếm không hợp lệ");
 	if (role && !ROLES.includes(role))
 		throw new HttpError(400, "Vai trò không hợp lệ");
 	if (status && !["active", "locked"].includes(status))
 		throw new HttpError(400, "Trạng thái không hợp lệ");
+	if (grade === "unassigned") {
+		if (role && role !== "student")
+			throw new HttpError(400, "Bộ lọc chưa gán lớp chỉ áp dụng cho học sinh");
+	} else if (grade && !GRADES.includes(Number(grade))) {
+		throw new HttpError(400, "Khối lớp không hợp lệ");
+	}
 
 	const { page, limit, skip } = parsePagination(req.query, {
 		defaultLimit: DEFAULT_PAGE_SIZE,
@@ -37,6 +43,12 @@ exports.listUsers = async (req, res) => {
 	});
 	const filter = {};
 	if (role) filter.role = role;
+	if (grade === "unassigned") {
+		filter.role = "student";
+		filter.grade = null;
+	} else if (grade) {
+		filter.grade = Number(grade);
+	}
 	if (status === "active") filter.isActive = { $ne: false };
 	if (status === "locked") filter.isActive = false;
 	if (search.trim()) {
