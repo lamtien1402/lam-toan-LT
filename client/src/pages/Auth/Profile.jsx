@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "react-toastify";
 import FieldError from "../../components/FieldError";
+import PasswordInput from "../../components/PasswordInput";
 import { useAuth } from "../../context/AuthContext";
 import useFieldErrors from "../../hooks/useFieldErrors";
 import axiosClient from "../../services/axiosClient";
@@ -60,10 +61,9 @@ const Profile = () => {
 				className="tm-label">
 				{label}
 			</label>
-			<input
+			<PasswordInput
 				id={id}
 				{...fieldProps(key)}
-				type="password"
 				required
 				autoComplete={autoComplete}
 				className="tm-input"

@@ -3,6 +3,7 @@ import { toast } from "react-toastify";
 import { confirmDialog } from "../services/dialogs";
 import { getErrorMessage } from "../services/apiError";
 import axiosClient from "../services/axiosClient";
+import PasswordInput from "./PasswordInput";
 
 const MIN_SEARCH_LENGTH = 2;
 const MAX_BULK_RESET = 100;
@@ -252,10 +253,9 @@ const AdminPasswordReset = () => {
 						<div className="tm-form__pair">
 							<label className="tm-field" htmlFor="admin-new-password">
 								<span className="tm-label">Mật khẩu mới áp dụng cho tất cả tài khoản đã chọn</span>
-								<input
+								<PasswordInput
 									className="tm-input"
 									id="admin-new-password"
-									type="password"
 									autoComplete="new-password"
 									minLength={6}
 									maxLength={72}
@@ -267,10 +267,9 @@ const AdminPasswordReset = () => {
 							</label>
 							<label className="tm-field" htmlFor="admin-confirm-password">
 								<span className="tm-label">Nhập lại mật khẩu mới</span>
-								<input
+								<PasswordInput
 									className="tm-input"
 									id="admin-confirm-password"
-									type="password"
 									autoComplete="new-password"
 									minLength={6}
 									maxLength={72}

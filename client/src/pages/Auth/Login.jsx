@@ -5,12 +5,12 @@ import { AuthContext } from "../../context/AuthContext";
 import { toast } from "react-toastify";
 import AuthShell from "../../components/AuthShell";
 import FieldError from "../../components/FieldError";
+import PasswordInput from "../../components/PasswordInput";
 import useFieldErrors from "../../hooks/useFieldErrors";
 
 const Login = () => {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
-	const [showPassword, setShowPassword] = useState(false);
 	const { login } = useContext(AuthContext);
 	const navigate = useNavigate();
 	const { errors, setErrors, showErrors, clearOnChange, fieldProps } =
@@ -76,32 +76,15 @@ const Login = () => {
 						className="tm-label">
 						Mật khẩu
 					</label>
-					<div className="tm-password-input">
-						<input
-							id="login-password"
-							{...fieldProps("password")}
-							type={showPassword ? "text" : "password"}
-							autoComplete="current-password"
-							placeholder="Mật khẩu"
-							className="tm-input"
-							value={password}
-							onChange={(e) => setPassword(e.target.value)}
-							required
-						/>
-						<button
-							type="button"
-							className="tm-password-toggle"
-							aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-							aria-pressed={showPassword}
-							aria-controls="login-password"
-							onClick={() => setShowPassword((visible) => !visible)}>
-							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-								<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
-								<circle cx="12" cy="12" r="3" />
-								{!showPassword && <path d="m4 4 16 16" />}
-							</svg>
-						</button>
-					</div>
+					<PasswordInput
+						id="login-password"
+						{...fieldProps("password")}
+						autoComplete="current-password"
+						placeholder="Mật khẩu"
+						value={password}
+						onChange={(e) => setPassword(e.target.value)}
+						required
+					/>
 					<FieldError message={errors.password} />
 				</div>
 				<button
