@@ -1,4 +1,5 @@
 const User = require("../models/User");
+const bcrypt = require("bcryptjs");
 const { HttpError, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
 
@@ -60,25 +61,32 @@ exports.listUsers = async (req, res) => {
 	});
 };
 
-exports.lookupUserByEmail = async (req, res) => {
-	const email = String(req.query.email).trim().toLowerCase();
-	const user = await User.findOne({ email });
-	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản với email này");
-	res.json({ user: toSafeUser(user) });
+exports.suggestUsersByEmail = async (req, res) => {
+	const pattern = new RegExp(escapeRegex(String(req.query.search).trim()), "i");
+	const users = await User.find({ email: pattern })
+		.select("name email role elo isActive createdAt")
+		.sort({ email: 1 })
+		.limit(10);
+	res.json({ users: users.map(toSafeUser) });
 };
 
-exports.resetUserPassword = async (req, res) => {
-	const { newPassword } = req.body ?? {};
-	const user = await User.findById(req.params.id);
-	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản");
+exports.resetUsersPasswords = async (req, res) => {
+	const { userIds, newPassword } = req.body ?? {};
+	const uniqueIds = [...new Set(userIds.map(String))];
+	const users = await User.find({ _id: { $in: uniqueIds } })
+		.select("name email role elo isActive createdAt");
+	if (users.length !== uniqueIds.length)
+		throw new HttpError(404, "Không tìm thấy một hoặc nhiều tài khoản đã chọn");
 
-	user.password = newPassword;
-	user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-	await user.save();
-
+	const hashedPassword = await bcrypt.hash(newPassword, 10);
+	const result = await User.updateMany(
+		{ _id: { $in: uniqueIds } },
+		{ $set: { password: hashedPassword }, $inc: { tokenVersion: 1 } },
+	);
 	res.json({
 		message: "Đặt lại mật khẩu thành công. Các phiên đăng nhập cũ đã bị thu hồi.",
-		user: toSafeUser(user),
+		updatedCount: result.modifiedCount,
+		users: users.map(toSafeUser),
 	});
 };
 

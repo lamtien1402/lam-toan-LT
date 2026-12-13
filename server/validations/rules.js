@@ -46,14 +46,22 @@ exports.passwordRules = [
 	passwordRule("newPassword", "Mật khẩu mới phải từ 6 đến 72 ký tự"),
 ];
 
-exports.adminUserLookupRules = [
-	query("email", "Email không hợp lệ")
-		.isEmail()
-		.bail()
-		.customSanitizer(normalizeEmail),
+exports.adminEmailSuggestionsRules = [
+	query("search", "Nhập ít nhất 2 ký tự để tìm email")
+		.isString()
+		.trim()
+		.isLength({ min: 2, max: 254 }),
 ];
 
-exports.adminResetPasswordRules = [
+exports.adminBulkResetPasswordRules = [
+	body("userIds", "Chọn từ 1 đến 100 tài khoản")
+		.isArray({ min: 1, max: 100 })
+		.bail()
+		.custom((ids) => ids.every((id) => typeof id === "string"))
+		.withMessage("Danh sách tài khoản không hợp lệ")
+		.custom((ids) => new Set(ids).size === ids.length)
+		.withMessage("Không thể chọn trùng một tài khoản"),
+	body("userIds.*", "Mã tài khoản không hợp lệ").isMongoId(),
 	passwordRule("newPassword", "Mật khẩu mới phải từ 6 đến 72 ký tự"),
 ];
 
