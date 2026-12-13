@@ -555,6 +555,46 @@ body.tm-math-open {
 	min-width: 0;
 }
 
+.tm-password-input {
+	position: relative;
+}
+
+.tm-password-input > .tm-input {
+	padding-right: 3rem;
+}
+
+.tm-password-toggle {
+	position: absolute;
+	top: 50%;
+	right: 0.375rem;
+	display: grid;
+	width: 2.25rem;
+	height: 2.25rem;
+	place-items: center;
+	padding: 0;
+	color: var(--tm-muted);
+	background: transparent;
+	border: 0;
+	border-radius: 0.375rem;
+	transform: translateY(-50%);
+	cursor: pointer;
+}
+
+.tm-password-toggle:hover {
+	color: var(--tm-ink);
+	background: #edf1f4;
+}
+
+.tm-password-toggle:focus-visible {
+	outline: 2px solid var(--tm-board);
+	outline-offset: 2px;
+}
+
+.tm-password-toggle svg {
+	width: 1.25rem;
+	height: 1.25rem;
+}
+
 .tm-math-input {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
