@@ -8,7 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-import { canManage, GRADES } from "../../constants";
+import { canManage, GRADES, TEACHER_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 
 const MATERIALS_PER_PAGE = 12;
@@ -108,7 +108,7 @@ const MaterialList = () => {
 		<div className="tm-page">
 			<header className="tm-pagehead">
 				<h1 className="tm-title">Kho tài liệu Toán học ({total})</h1>
-				{["teacher", "admin"].includes(user?.role) && (
+				{TEACHER_ROLES.includes(user?.role) && (
 					<div className="tm-actions">
 						<Link
 							to="/materials/upload"
@@ -202,6 +202,20 @@ const MaterialList = () => {
 							<div className="tm-doc__actions">
 								<Link
 									to={`/materials/${mat._id}`}
+									onClick={(event) => {
+										if (
+											user?.role === "student" &&
+											mat.grade != null &&
+											Number(user.grade) !== Number(mat.grade)
+										) {
+											event.preventDefault();
+											toast.warning(
+												user.grade == null
+													? "Tài khoản của bạn chưa được admin gán khối lớp nên chưa thể đọc tài liệu."
+													: `Tài liệu này dành cho lớp ${mat.grade}; tài khoản của bạn thuộc lớp ${user.grade} nên không thể đọc tài liệu.`,
+											);
+										}
+									}}
 									className="tm-btn tm-btn--ghost">
 										Xem tài liệu
 								</Link>

@@ -4,16 +4,13 @@ import { confirmDialog } from "../services/dialogs";
 import { getErrorMessage } from "../services/apiError";
 import axiosClient from "../services/axiosClient";
 import PasswordInput from "./PasswordInput";
+import {
+	MAX_BULK_PASSWORD_RESET,
+	MIN_EMAIL_SEARCH_LENGTH,
+	ROLE_LABELS,
+} from "../constants";
 
-const MIN_SEARCH_LENGTH = 2;
-const MAX_BULK_RESET = 100;
 const EMPTY_PASSWORD_RESET = { newPassword: "", confirmPassword: "" };
-const ROLE_LABELS = {
-	guest: "Khách vãng lai",
-	student: "Học sinh",
-	teacher: "Giảng viên",
-	admin: "Admin",
-};
 
 const AdminPasswordReset = () => {
 	const [emailSearch, setEmailSearch] = useState("");
@@ -48,7 +45,7 @@ const AdminPasswordReset = () => {
 
 		const search = value.trim();
 		const sequence = ++searchSequence.current;
-		if (search.length < MIN_SEARCH_LENGTH) {
+		if (search.length < MIN_EMAIL_SEARCH_LENGTH) {
 			setSuggestions([]);
 			setSearching(false);
 			return;
@@ -74,8 +71,8 @@ const AdminPasswordReset = () => {
 
 	const addUser = (user) => {
 		if (selectedUsers.some((selected) => selected._id === user._id)) return;
-		if (selectedUsers.length >= MAX_BULK_RESET) {
-			setSearchError(`Mỗi lần chỉ có thể chọn tối đa ${MAX_BULK_RESET} tài khoản.`);
+		if (selectedUsers.length >= MAX_BULK_PASSWORD_RESET) {
+			setSearchError(`Mỗi lần chỉ có thể chọn tối đa ${MAX_BULK_PASSWORD_RESET} tài khoản.`);
 			return;
 		}
 
@@ -157,7 +154,7 @@ const AdminPasswordReset = () => {
 		<section className="tm-sheet tm-admin-reset" aria-labelledby="admin-reset-title">
 			<h2 className="tm-heading" id="admin-reset-title">Đặt lại mật khẩu</h2>
 			<p className="tm-subtitle">
-				Nhập ít nhất 2 ký tự để tìm email có chứa nội dung đó, sau đó chọn các tài khoản cần đặt lại.
+				Nhập ít nhất {MIN_EMAIL_SEARCH_LENGTH} ký tự để tìm email có chứa nội dung đó, sau đó chọn các tài khoản cần đặt lại.
 			</p>
 			<div className="tm-admin-reset__lookup">
 				<div className="tm-field">
@@ -171,7 +168,7 @@ const AdminPasswordReset = () => {
 						maxLength={254}
 						role="combobox"
 						aria-autocomplete="list"
-						aria-expanded={suggestionsOpen && emailSearch.trim().length >= MIN_SEARCH_LENGTH}
+						aria-expanded={suggestionsOpen && emailSearch.trim().length >= MIN_EMAIL_SEARCH_LENGTH}
 						aria-controls="admin-email-suggestions"
 						aria-activedescendant={
 							activeSuggestion >= 0
@@ -185,7 +182,7 @@ const AdminPasswordReset = () => {
 						onKeyDown={handleSearchKeyDown}
 						onFocus={() => setSuggestionsOpen(true)}
 					/>
-					{suggestionsOpen && emailSearch.trim().length >= MIN_SEARCH_LENGTH && (
+					{suggestionsOpen && emailSearch.trim().length >= MIN_EMAIL_SEARCH_LENGTH && (
 						<div className="tm-admin-reset__suggestions" id="admin-email-suggestions" role="listbox" aria-label="Gợi ý email">
 							{searching && <div className="tm-admin-reset__suggestion-state" role="status">Đang tìm email...</div>}
 							{!searching && searchError && <div className="tm-admin-reset__suggestion-state tm-admin-reset__error" role="alert">{searchError}</div>}
@@ -200,7 +197,7 @@ const AdminPasswordReset = () => {
 									type="button"
 									role="option"
 									aria-selected={activeSuggestion === index}
-									disabled={resetSaving || selectedUsers.length >= MAX_BULK_RESET}
+									disabled={resetSaving || selectedUsers.length >= MAX_BULK_PASSWORD_RESET}
 									onClick={() => addUser(user)}>
 									<strong>{user.email}</strong>
 									<span>{user.name} · {ROLE_LABELS[user.role] ?? user.role}{user.isActive ? "" : " · Đang khóa"}</span>
@@ -210,7 +207,7 @@ const AdminPasswordReset = () => {
 					)}
 					</div>
 				</div>
-				<p className="tm-admin-reset__lookup-hint">Tối đa {MAX_BULK_RESET} tài khoản trong một lần.</p>
+				<p className="tm-admin-reset__lookup-hint">Tối đa {MAX_BULK_PASSWORD_RESET} tài khoản trong một lần.</p>
 			</div>
 
 			{selectedUsers.length > 0 && (

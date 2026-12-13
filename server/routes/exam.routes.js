@@ -20,9 +20,10 @@ const {
 } = require("../validations/rules");
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const upload = require("../middlewares/upload.middleware");
+const { LEARNER_ROLES, TEACHER_ROLES } = require("../constants");
 
 const router = express.Router();
-const teacher = authorize("teacher", "admin");
+const teacher = authorize(...TEACHER_ROLES);
 
 router.post(
 	"/",
@@ -34,10 +35,10 @@ router.post(
 	createExam,
 );
 router.get("/", protect, getExams);
-router.post("/submit", protect, authorize("guest", "student"), submitRules, validate, submitExam);
-router.get("/:id/pdf", protect, authorize("guest", "student"), idParam(), validate, getExamPdfForStudent);
-router.get("/:id/take", protect, authorize("guest", "student"), idParam(), validate, getExamForStudent);
-router.delete("/:id/attempt", protect, authorize("guest", "student"), idParam(), validate, cancelAttempt);
+router.post("/submit", protect, authorize(...LEARNER_ROLES), submitRules, validate, submitExam);
+router.get("/:id/pdf", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamPdfForStudent);
+router.get("/:id/take", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamForStudent);
+router.delete("/:id/attempt", protect, authorize(...LEARNER_ROLES), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);
 router.put("/:id/toggle-status", protect, teacher, idParam(), validate, toggleExamStatus);
 router.put("/:id", protect, teacher, idParam(), examUpdateRules, validate, updateExam);

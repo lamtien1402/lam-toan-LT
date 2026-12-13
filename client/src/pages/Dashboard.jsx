@@ -4,6 +4,7 @@ import axiosClient from "../services/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import Icon from "../components/Icon";
 import LoadingState from "../components/LoadingState";
+import { TEACHER_ROLES } from "../constants";
 
 const Dashboard = () => {
 	const { user } = useAuth();
@@ -169,7 +170,7 @@ const Dashboard = () => {
 						/>
 					)}
 					<QuickLink to="/leaderboard" icon="leaderboard" label="Bảng xếp hạng Elo" />
-					{["teacher", "admin"].includes(user.role) && (
+					{TEACHER_ROLES.includes(user.role) && (
 						<QuickLink
 							to="/questions"
 							icon="create"

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { toast } from "react-toastify";
 import { useAuth } from "../../context/AuthContext";
 import { canManage, formatDate } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
@@ -12,6 +11,7 @@ const MaterialDetail = () => {
 	const navigate = useNavigate();
 	const { user } = useAuth();
 	const [material, setMaterial] = useState(null);
+	const [loadError, setLoadError] = useState("");
 
 	useEffect(() => {
 		if (user?.role === "guest") return;
@@ -25,8 +25,7 @@ const MaterialDetail = () => {
 				setMaterial(data);
 			})
 			.catch((error) => {
-				toast.error(getErrorMessage(error, "Không thể tải tài liệu"));
-				navigate("/materials");
+				setLoadError(getErrorMessage(error, "Không thể tải tài liệu"));
 			});
 	}, [id, navigate, user?.role]);
 
@@ -34,6 +33,16 @@ const MaterialDetail = () => {
 		return (
 			<div className="tm-state" role="alert">
 				Vai trò không thích hợp
+			</div>
+		);
+
+	if (loadError)
+		return (
+			<div className="tm-state" role="alert">
+				<p>{loadError}</p>
+				<button className="tm-btn tm-btn--ghost" onClick={() => navigate("/materials")}>
+					Về kho tài liệu
+				</button>
 			</div>
 		);
 

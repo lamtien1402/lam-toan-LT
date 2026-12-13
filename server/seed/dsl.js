@@ -1,4 +1,5 @@
 // Công cụ sinh câu hỏi: đáp án được tính bằng công thức, RNG cố định để seed lặp lại được
+const { MCQ_OPTIONS } = require("../constants");
 const raw = String.raw;
 
 const makeRng = (seed) => {
@@ -109,8 +110,6 @@ const Q = (grade, topic, difficulty, q, options, e) => {
 
 const text = (value) => (typeof value === "number" ? M(value) : value);
 
-const LABELS = ["A", "B", "C", "D"];
-
 // Bỏ hệ số 1 thừa (1x -> x) và đặt số âm trong ngoặc khi đứng sau phép toán
 const tidy = (value) =>
 	value
@@ -123,8 +122,8 @@ const finalize = (template, q, correct, wrong, e, r) => {
 	texts.splice(position, 0, correct);
 	return {
 		content: tidy(q),
-		options: texts.map((value, i) => ({ label: LABELS[i], text: tidy(value) })),
-		correctAnswer: LABELS[position],
+		options: texts.map((value, i) => ({ label: MCQ_OPTIONS[i], text: tidy(value) })),
+		correctAnswer: MCQ_OPTIONS[position],
 		explanation: tidy(e),
 		topic: template.topic,
 		grade: template.grade,

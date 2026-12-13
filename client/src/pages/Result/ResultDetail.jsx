@@ -3,13 +3,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import { useAuth } from "../../context/AuthContext";
-import { formatDate, formatDuration } from "../../constants";
+import {
+	formatDate,
+	formatDuration,
+	MCQ_OPTIONS,
+	MIN_SCORE_FOR_ANSWERS,
+} from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
-
-const MCQ_OPTIONS = ["A", "B", "C", "D"];
-const MIN_SCORE_FOR_ANSWERS = 9;
 
 const parseShortChars = (str = "") => {
 	const cleaned = String(str ?? "").slice(0, 4).split("");

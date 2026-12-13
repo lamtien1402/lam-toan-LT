@@ -7,7 +7,9 @@ const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
 const User = require("../models/User");
 const { getEloAward } = require("../utils/elo");
+const assertGradeAccess = require("../utils/gradeAccess");
 const escapeRegex = require("../utils/escapeRegex");
+const { LEARNER_ROLES, MCQ_OPTIONS, TF_OPTIONS } = require("../constants");
 const {
 	HttpError,
 	assertOwner,
@@ -54,6 +56,49 @@ const sameQuestions = (exam, ids) =>
 	exam.questions.length === ids.length &&
 	exam.questions.every((id, index) => String(id) === ids[index]);
 
+const normalizePdfAnswerKey = (items) => {
+	if (!Array.isArray(items) || items.length === 0)
+		throw new HttpError(400, "Vui lòng thiết lập ít nhất 1 câu hỏi và đáp án");
+
+	return items.map((item) => {
+		const number = Number(item?.number);
+		const type = item?.type;
+		const answer = String(item?.correctAnswer ?? "").trim();
+		if (!Number.isInteger(number) || number < 1)
+			throw new HttpError(400, "Số thứ tự câu hỏi trong bảng đáp án không hợp lệ");
+
+		if (type === "mcq" && !MCQ_OPTIONS.includes(answer))
+			throw new HttpError(
+				400,
+				`Vui lòng chọn đáp án A, B, C hoặc D cho Câu ${number}`,
+			);
+		if (type === "tf") {
+			const parts = answer.split(",");
+			if (parts.length !== 4 || parts.some((part) => !TF_OPTIONS.includes(part)))
+				throw new HttpError(
+					400,
+					`Vui lòng chọn Đúng hoặc Sai cho đủ 4 ý của Câu ${number}`,
+				);
+		}
+		if (type === "short" && !answer)
+			throw new HttpError(400, `Vui lòng nhập đáp án cho Câu ${number}`);
+		if (!["mcq", "tf", "short"].includes(type))
+			throw new HttpError(400, `Loại câu hỏi của Câu ${number} không hợp lệ`);
+
+		return {
+			number,
+			type,
+			correctAnswer: type === "short" ? answer.slice(0, 4) : answer,
+			points:
+				item.points !== undefined && item.points !== null
+					? Math.max(0, Number(item.points))
+					: type === "short"
+						? 0.5
+						: 0.25,
+		};
+	});
+};
+
 // [Giáo viên] Tạo bài thi mới (Hỗ trợ cả đề ngân hàng câu hỏi và đề upload PDF)
 exports.createExam = async (req, res) => {
 	const {
@@ -79,24 +124,7 @@ exports.createExam = async (req, res) => {
 			throw new HttpError(400, "Dữ liệu bảng đáp án không hợp lệ");
 		}
 
-		if (!Array.isArray(parsedAnswers) || parsedAnswers.length === 0) {
-			throw new HttpError(400, "Vui lòng thiết lập ít nhất 1 câu hỏi và đáp án");
-		}
-
-		const normalizedAnswers = parsedAnswers.map((item) => ({
-			number: Number(item.number),
-			type: item.type,
-			correctAnswer:
-				item.type === "short"
-					? String(item.correctAnswer).trim().slice(0, 4)
-					: String(item.correctAnswer).trim(),
-			points:
-				item.points !== undefined && item.points !== null
-					? Math.max(0, Number(item.points))
-					: item.type === "short"
-						? 0.5
-						: 0.25,
-		}));
+		const normalizedAnswers = normalizePdfAnswerKey(parsedAnswers);
 
 		const pdfUrl = req.file.path?.startsWith("http")
 			? req.file.path
@@ -136,7 +164,14 @@ exports.getExamForStudent = async (req, res) => {
 		path: "questions",
 		select: "content options topic grade difficulty",
 	});
-	if (!exam || !exam.isActive)
+	if (!exam)
+		return res.status(404).json({ message: "Không tìm thấy đề thi" });
+	assertGradeAccess(req.user, exam.grade, {
+		resourceName: "Đề thi này",
+		action: "làm bài thi",
+		requireGrade: true,
+	});
+	if (!exam.isActive)
 		return res
 			.status(404)
 			.json({ message: "Bài thi không tồn tại hoặc đã đóng" });
@@ -230,12 +265,17 @@ exports.getExamForStudent = async (req, res) => {
 };
 
 exports.getExamPdfForStudent = async (req, res) => {
-	if (!["guest", "student"].includes(req.user.role))
+	if (!LEARNER_ROLES.includes(req.user.role))
 		throw new HttpError(403, "Bạn không có quyền xem đề thi này");
 
-	const exam = await Exam.findById(req.params.id).select("examType pdfUrl");
+	const exam = await Exam.findById(req.params.id).select("examType pdfUrl grade");
 	if (!exam || exam.examType !== "pdf" || !exam.pdfUrl)
 		throw new HttpError(404, "Không tìm thấy file đề thi");
+	assertGradeAccess(req.user, exam.grade, {
+		resourceName: "Đề thi này",
+		action: "làm bài thi",
+		requireGrade: true,
+	});
 
 	const attempt = await ExamAttempt.findOne({
 		student: req.user._id,
@@ -372,6 +412,11 @@ exports.submitExam = async (req, res) => {
 	const { examId } = req.body;
 	const exam = await Exam.findById(examId).populate("questions");
 	if (!exam) return res.status(404).json({ message: "Bài thi không tồn tại" });
+	assertGradeAccess(req.user, exam.grade, {
+		resourceName: "Đề thi này",
+		action: "nộp bài thi",
+		requireGrade: true,
+	});
 
 	const isPdf = exam.examType === "pdf";
 	const totalQuestions = isPdf ? exam.answerKey.length : exam.questions.length;
@@ -675,21 +720,8 @@ exports.updateExam = async (req, res) => {
 		}
 	}
 
-	if (exam.examType === "pdf" && Array.isArray(answerKey)) {
-		exam.answerKey = answerKey.map((item) => ({
-			number: Number(item.number),
-			type: item.type,
-			correctAnswer:
-				item.type === "short"
-					? String(item.correctAnswer).trim().slice(0, 4)
-					: String(item.correctAnswer).trim(),
-			points:
-				item.points !== undefined && item.points !== null
-					? Math.max(0, Number(item.points))
-					: item.type === "short"
-						? 0.5
-						: 0.25,
-		}));
+	if (exam.examType === "pdf" && answerKey !== undefined) {
+		exam.answerKey = normalizePdfAnswerKey(answerKey);
 	}
 
 	exam.set(definedOnly({ title, description, grade, duration, maxAttempts }));

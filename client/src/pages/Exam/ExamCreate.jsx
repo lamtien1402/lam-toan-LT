@@ -3,13 +3,17 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import LoadingState from "../../components/LoadingState";
-import { canManage, DIFFICULTY_LABELS, GRADES } from "../../constants";
+import {
+	canManage,
+	DIFFICULTY_LABELS,
+	GRADES,
+	MCQ_OPTIONS,
+	TF_OPTIONS,
+	TF_SUB_LABELS,
+} from "../../constants";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-
-const MCQ_OPTIONS = ["A", "B", "C", "D"];
-const TF_SUB_LABELS = ["a", "b", "c", "d"];
 
 // Chuyển chuỗi đáp án ngắn sang mảng đúng 4 ô ký tự
 const parseShortChars = (str = "") => {
@@ -29,7 +33,8 @@ const buildInitialRows = (mcqCount, tfCount, shortCount, existing = []) => {
 		rows.push({
 			number: num,
 			type: "mcq",
-			correctAnswer: prev?.type === "mcq" && prev.correctAnswer ? prev.correctAnswer : "A",
+			correctAnswer:
+				prev?.type === "mcq" ? (prev.correctAnswer ?? "") : "",
 			points: prev?.points !== undefined ? prev.points : 0.25,
 		});
 		num++;
@@ -41,8 +46,7 @@ const buildInitialRows = (mcqCount, tfCount, shortCount, existing = []) => {
 		rows.push({
 			number: num,
 			type: "tf",
-			correctAnswer:
-				prev?.type === "tf" && prev.correctAnswer ? prev.correctAnswer : "Đ,Đ,Đ,Đ",
+			correctAnswer: prev?.type === "tf" ? (prev.correctAnswer ?? "") : "",
 			points: prev?.points !== undefined ? prev.points : 0.25,
 		});
 		num++;
@@ -131,9 +135,7 @@ const ExamCreate = () => {
 						savedKey.map((item) => ({
 							number: Number(item.number),
 							type: item.type,
-							correctAnswer:
-								item.correctAnswer ??
-								(item.type === "tf" ? "Đ,Đ,Đ,Đ" : item.type === "mcq" ? "A" : ""),
+							correctAnswer: item.correctAnswer ?? "",
 							points:
 								item.points !== undefined && item.points !== null
 									? Number(item.points)
@@ -198,8 +200,8 @@ const ExamCreate = () => {
 		setAnswerKey((prev) =>
 			prev.map((row) => {
 				if (row.number !== number) return row;
-				const parts = (row.correctAnswer || "Đ,Đ,Đ,Đ").split(",");
-				while (parts.length < 4) parts.push("Đ");
+				const parts = (row.correctAnswer || "").split(",");
+				while (parts.length < 4) parts.push("");
 				parts[subIndex] = choice;
 				return { ...row, correctAnswer: parts.join(",") };
 			}),
@@ -274,6 +276,22 @@ const ExamCreate = () => {
 		if (examType === "pdf") {
 			if (answerKey.length === 0) {
 				toast.error("Vui lòng thiết lập ít nhất 1 câu hỏi");
+				return;
+			}
+			const unanswered = answerKey.find((question) => {
+				if (question.type === "mcq")
+					return !MCQ_OPTIONS.includes(question.correctAnswer);
+				if (question.type === "tf") {
+					const parts = String(question.correctAnswer || "").split(",");
+					return (
+						parts.length !== 4 ||
+						parts.some((part) => !TF_OPTIONS.includes(part))
+					);
+				}
+				return false;
+			});
+			if (unanswered) {
+				toast.error(`Vui lòng chọn đáp án đúng cho Câu ${unanswered.number}`);
 				return;
 			}
 			const emptyShort = answerKey.find(
@@ -713,7 +731,8 @@ const ExamCreate = () => {
 										gap: "0.65rem",
 									}}>
 									{tfRows.map((item) => {
-										const parts = (item.correctAnswer || "Đ,Đ,Đ,Đ").split(",");
+										const parts = (item.correctAnswer || "").split(",");
+										while (parts.length < 4) parts.push("");
 										return (
 											<div
 												key={item.number}

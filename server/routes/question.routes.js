@@ -10,10 +10,11 @@ const {
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validator.middleware");
 const { questionRules, idParam } = require("../validations/rules");
+const { TEACHER_ROLES } = require("../constants");
 const router = express.Router();
 
 // Chỉ giáo viên và admin được thao tác với ngân hàng câu hỏi
-router.use(protect, authorize("teacher", "admin"));
+router.use(protect, authorize(...TEACHER_ROLES));
 router.post("/", questionRules, validate, createQuestion);
 router.get("/", getQuestions);
 router.get("/topics", getTopics);

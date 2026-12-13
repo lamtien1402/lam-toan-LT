@@ -6,13 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import useFieldErrors from "../../hooks/useFieldErrors";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
-
-const ROLE_LABELS = {
-	guest: "Khách vãng lai",
-	student: "Học sinh",
-	teacher: "Giáo viên",
-	admin: "Quản trị viên",
-};
+import { ROLE_LABELS } from "../../constants";
 
 const EMPTY_PASSWORDS = { currentPassword: "", newPassword: "", confirm: "" };
 

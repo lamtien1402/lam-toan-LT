@@ -2,6 +2,7 @@ const { validationResult } = require("express-validator");
 const Material = require("../models/Material");
 const escapeRegex = require("../utils/escapeRegex");
 const { removeStoredFile } = require("../utils/materialStorage");
+const assertGradeAccess = require("../utils/gradeAccess");
 const {
 	HttpError,
 	assertOwner,
@@ -122,6 +123,10 @@ exports.getMaterialById = async (req, res) => {
 	);
 	if (!material)
 		return res.status(404).json({ message: "Không tìm thấy tài liệu" });
+	assertGradeAccess(req.user, material.grade, {
+		resourceName: "Tài liệu này",
+		action: "đọc tài liệu",
+	});
 	res.json(material);
 };
 

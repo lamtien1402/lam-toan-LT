@@ -3,6 +3,12 @@ const Exam = require("../models/Exam");
 const User = require("../models/User");
 const { HttpError, assertOwner } = require("../utils/http");
 const { getEloAward } = require("../utils/elo");
+const assertGradeAccess = require("../utils/gradeAccess");
+const {
+	LEARNER_ROLES,
+	MIN_SCORE_FOR_ANSWERS,
+	TF_SUB_LABELS,
+} = require("../constants");
 
 const PASS_SCORE = 5;
 const SCORE_BUCKETS = [
@@ -31,8 +37,11 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 	if (String(result.student) !== String(req.user._id)) {
 		throw new HttpError(403, "Bạn không có quyền xem bài làm này");
 	}
-	if (result.score < 9) {
-		throw new HttpError(403, "Cần đạt từ 9 điểm mới được mở đáp án");
+	if (result.score < MIN_SCORE_FOR_ANSWERS) {
+		throw new HttpError(
+			403,
+			`Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm mới được mở đáp án`,
+		);
 	}
 	if (req.user.role !== "student" || result.isTrial) {
 		return res.json({ locked: false, eloAdjustment: 0 });
@@ -314,13 +323,18 @@ exports.getResultDetail = async (req, res) => {
 		});
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
 
-	if (["student", "guest"].includes(req.user.role)) {
+	if (LEARNER_ROLES.includes(req.user.role)) {
 		if (String(result.student?._id) !== String(req.user._id))
 			throw new HttpError(403, "Bạn không có quyền xem bài làm này");
 	} else {
 		assertOwner(result.exam?.createdBy, req.user);
 	}
 	if (!result.exam) throw new HttpError(404, "Đề thi đã bị xóa");
+	assertGradeAccess(req.user, result.exam.grade, {
+		resourceName: "Đề thi này",
+		action: "xem lại bài thi",
+		requireGrade: true,
+	});
 
 	const isPdf = result.exam.examType === "pdf";
 
@@ -342,8 +356,6 @@ exports.getResultDetail = async (req, res) => {
 			short: { correct: 0, total: 0, earnedPoints: 0, maxPoints: 0 },
 		};
 
-		const SUB_LABELS = ["a", "b", "c", "d"];
-
 		const review = (result.exam.answerKey || []).map((item) => {
 			const chosen = selectedByNum.get(item.number) ?? null;
 			const unitPoints =
@@ -363,7 +375,7 @@ exports.getResultDetail = async (req, res) => {
 					const isSubRight = Boolean(userVal && userVal === correctVal);
 					if (isSubRight) matchedSub += 1;
 					return {
-						label: SUB_LABELS[idx] || String(idx + 1),
+						label: TF_SUB_LABELS[idx] || String(idx + 1),
 						selected: userVal,
 						correct: correctVal,
 						isCorrect: isSubRight,

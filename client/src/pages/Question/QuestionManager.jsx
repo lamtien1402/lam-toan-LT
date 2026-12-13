@@ -16,9 +16,11 @@ import {
 	DIFFICULTY_LABELS,
 	DIFFICULTY_OPTIONS,
 	GRADES,
+	MCQ_OPTIONS,
+	DEFAULT_PAGE_SIZE,
 } from "../../constants";
 
-const EMPTY_OPTIONS = ["A", "B", "C", "D"].map((label) => ({ label, text: "" }));
+const EMPTY_OPTIONS = MCQ_OPTIONS.map((label) => ({ label, text: "" }));
 
 const EMPTY_FORM = {
 	content: "",
@@ -29,8 +31,6 @@ const EMPTY_FORM = {
 	options: EMPTY_OPTIONS,
 	correctAnswer: "A",
 };
-
-const QUESTIONS_PER_PAGE = 20;
 
 const QuestionManager = () => {
 	const { user } = useAuth();
@@ -63,7 +63,7 @@ const QuestionManager = () => {
 			const params = new URLSearchParams({
 				...appliedFilters,
 				page,
-				limit: QUESTIONS_PER_PAGE,
+				limit: DEFAULT_PAGE_SIZE,
 			});
 			const { data } = await axiosClient.get(`/questions?${params}`);
 			// Vừa xóa hết câu của trang cuối thì lùi về trang trước

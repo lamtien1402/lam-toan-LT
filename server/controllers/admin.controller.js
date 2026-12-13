@@ -2,14 +2,14 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const { HttpError, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
-
-const ROLES = ["guest", "student", "teacher", "admin"];
+const { DEFAULT_PAGE_SIZE, GRADES, ROLES } = require("../constants");
 
 const toSafeUser = (user) => ({
 	_id: user._id,
 	name: user.name,
 	email: user.email,
 	role: user.role,
+	grade: user.grade ?? null,
 	elo: user.elo ?? 1000,
 	isActive: user.isActive !== false,
 	createdAt: user.createdAt,
@@ -32,7 +32,7 @@ exports.listUsers = async (req, res) => {
 		throw new HttpError(400, "Trạng thái không hợp lệ");
 
 	const { page, limit, skip } = parsePagination(req.query, {
-		defaultLimit: 20,
+		defaultLimit: DEFAULT_PAGE_SIZE,
 		maxLimit: 100,
 	});
 	const filter = {};
@@ -46,7 +46,7 @@ exports.listUsers = async (req, res) => {
 
 	const [users, total] = await Promise.all([
 		User.find(filter)
-			.select("name email role elo isActive createdAt")
+			.select("name email role grade elo isActive createdAt")
 			.sort({ createdAt: -1, _id: -1 })
 			.skip(skip)
 			.limit(limit),
@@ -122,6 +122,21 @@ exports.updateStatus = async (req, res) => {
 			throw new HttpError(409, "Hệ thống phải có ít nhất một admin đang hoạt động");
 	}
 	user.isActive = isActive;
+	await user.save();
+	res.json({ user: toSafeUser(user) });
+};
+
+exports.updateGrade = async (req, res) => {
+	const { grade } = req.body ?? {};
+	if (grade !== null && !GRADES.includes(grade))
+		throw new HttpError(400, "Khối lớp phải từ lớp 6 đến lớp 12");
+
+	const user = await User.findById(req.params.id);
+	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản");
+	if (user.role !== "student")
+		throw new HttpError(409, "Chỉ có thể gán khối lớp cho tài khoản học sinh");
+
+	user.grade = grade;
 	await user.save();
 	res.json({ user: toSafeUser(user) });
 };

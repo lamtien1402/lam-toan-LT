@@ -4,11 +4,17 @@ const multer = require("multer");
 const { CloudinaryStorage } = require("multer-storage-cloudinary");
 const cloudinary = require("cloudinary").v2;
 const { HttpError } = require("../utils/http");
+const {
+	ALLOWED_MATERIAL_EXTENSIONS,
+	MAX_UPLOAD_SIZE_BYTES,
+	WORD_MATERIAL_EXTENSIONS,
+} = require("../constants");
 require("dotenv").config({ quiet: true });
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
-const WORD_EXTENSIONS = [".doc", ".docx"];
-const ALLOWED_EXTENSIONS = [".pdf", ...WORD_EXTENSIONS, ".jpg", ".jpeg", ".png"];
+const WORD_EXTENSIONS = WORD_MATERIAL_EXTENSIONS.map((extension) => `.${extension}`);
+const ALLOWED_EXTENSIONS = ALLOWED_MATERIAL_EXTENSIONS.map(
+	(extension) => `.${extension}`,
+);
 
 // Cấu hình Cloudinary
 cloudinary.config({
@@ -49,7 +55,7 @@ const fileFilter = (req, file, callback) => {
 const upload = multer({
 	storage,
 	fileFilter,
-	limits: { fileSize: MAX_FILE_SIZE },
+	limits: { fileSize: MAX_UPLOAD_SIZE_BYTES },
 });
 
 module.exports = upload;

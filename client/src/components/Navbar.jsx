@@ -2,13 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import Icon from "./Icon";
 import Logo from "./Logo";
-
-const ROLE_LABELS = {
-	guest: "Khách vãng lai",
-	student: "Học sinh",
-	teacher: "Giáo viên",
-	admin: "Quản trị viên",
-};
+import { ROLE_LABELS, TEACHER_ROLES } from "../constants";
 
 // Tên tiếng Việt: lấy chữ cái đầu của tên riêng (từ cuối cùng)
 const getInitial = (name) =>
@@ -56,7 +50,7 @@ const Navbar = ({ user, onLogout }) => {
 		</li>
 	);
 
-	const canTeach = user?.role === "teacher" || user?.role === "admin";
+	const canTeach = TEACHER_ROLES.includes(user?.role);
 
 	return (
 		<>

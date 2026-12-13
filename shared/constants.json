@@ -1,0 +1,26 @@
+{
+	"roles": ["guest", "student", "teacher", "admin"],
+	"roleGroups": {
+		"teachers": ["teacher", "admin"],
+		"students": ["student"],
+		"learners": ["guest", "student"],
+		"admins": ["admin"]
+	},
+	"roleLabels": {
+		"guest": "Khách vãng lai",
+		"student": "Học sinh",
+		"teacher": "Giáo viên",
+		"admin": "Quản trị viên"
+	},
+	"grades": [12, 11, 10, 9, 8, 7, 6],
+	"mcqOptions": ["A", "B", "C", "D"],
+	"tfOptions": ["Đ", "S"],
+	"tfSubLabels": ["a", "b", "c", "d"],
+	"defaultPageSize": 20,
+	"minEmailSearchLength": 2,
+	"maxBulkPasswordReset": 100,
+	"maxUploadSizeBytes": 20971520,
+	"allowedMaterialExtensions": ["pdf", "doc", "docx", "jpg", "jpeg", "png"],
+	"wordMaterialExtensions": ["doc", "docx"],
+	"minScoreForAnswers": 9
+}

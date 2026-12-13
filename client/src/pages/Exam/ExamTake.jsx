@@ -8,11 +8,9 @@ import { getErrorMessage } from "../../services/apiError";
 import LoadingState from "../../components/LoadingState";
 import axiosClient from "../../services/axiosClient";
 import { useAuth } from "../../context/AuthContext";
+import { MCQ_OPTIONS, TF_OPTIONS, TF_SUB_LABELS } from "../../constants";
 
 const ExamPdfViewer = lazy(() => import("../../components/ExamPdfViewer"));
-
-const MCQ_OPTIONS = ["A", "B", "C", "D"];
-const TF_SUB_LABELS = ["a", "b", "c", "d"];
 
 const parseShortChars = (str = "") => {
 	const cleaned = String(str).slice(0, 4).split("");
@@ -1042,7 +1040,7 @@ const ExamTake = () => {
 														}}>
 														<span>Ý {sub})</span>
 														<div style={{ display: "flex", gap: "0.3rem" }}>
-															{["Đ", "S"].map((choice) => {
+															{TF_OPTIONS.map((choice) => {
 																const active = parts[idx] === choice;
 																return (
 																	<button

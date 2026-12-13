@@ -8,14 +8,11 @@ import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
 import AdminPasswordReset from "../../components/AdminPasswordReset";
-
-const PAGE_SIZE = 20;
-const ROLE_LABELS = {
-	guest: "Khách vãng lai",
-	student: "Học sinh",
-	teacher: "Giảng viên",
-	admin: "Admin",
-};
+import {
+	DEFAULT_PAGE_SIZE,
+	GRADES,
+	ROLE_OPTIONS,
+} from "../../constants";
 
 const AdminUsers = () => {
 	const { user: currentUser } = useAuth();
@@ -33,7 +30,11 @@ const AdminUsers = () => {
 		setLoading(true);
 		setLoadError("");
 		try {
-			const params = new URLSearchParams({ ...appliedFilters, page, limit: PAGE_SIZE });
+			const params = new URLSearchParams({
+				...appliedFilters,
+				page,
+				limit: DEFAULT_PAGE_SIZE,
+			});
 			const { data } = await axiosClient.get(`/admin/users?${params}`);
 			if (data.users.length === 0 && page > 1) {
 				setPage(page - 1);
@@ -62,7 +63,16 @@ const AdminUsers = () => {
 	};
 
 	const updateUser = async (target, field, value) => {
-		const action = field === "role" ? "đổi vai trò" : value ? "mở khóa" : "khóa";
+		const action =
+			field === "role"
+				? "đổi vai trò"
+				: field === "grade"
+					? value === null
+						? "xóa khối lớp"
+						: `gán lớp ${value}`
+					: value
+						? "mở khóa"
+						: "khóa";
 		if (
 			field === "isActive" &&
 			!value &&
@@ -76,8 +86,13 @@ const AdminUsers = () => {
 			return;
 		setSavingId(target._id);
 		try {
-			const path = field === "role" ? "role" : "status";
-			const body = field === "role" ? { role: value } : { isActive: value };
+			const path = field === "role" ? "role" : field === "grade" ? "grade" : "status";
+			const body =
+				field === "role"
+					? { role: value }
+					: field === "grade"
+						? { grade: value }
+						: { isActive: value };
 			await axiosClient.patch(`/admin/users/${target._id}/${path}`, body);
 			await fetchUsers();
 			toast.success(`Đã ${action} tài khoản ${target.email}`);
@@ -94,7 +109,7 @@ const AdminUsers = () => {
 			<header className="tm-pagehead">
 				<div>
 					<h1 className="tm-title">Quản lý tài khoản</h1>
-					<p className="tm-subtitle">Tìm kiếm, phân quyền và kiểm soát trạng thái tài khoản.</p>
+					<p className="tm-subtitle">Tìm kiếm, phân quyền, gán khối lớp cho học sinh và kiểm soát trạng thái tài khoản.</p>
 				</div>
 				<span className="tm-tag">{total} tài khoản</span>
 			</header>
@@ -113,10 +128,9 @@ const AdminUsers = () => {
 					<select className="tm-input" value={filters.role}
 						onChange={(event) => changeFilter("role", event.target.value)}>
 						<option value="">Tất cả vai trò</option>
-						<option value="guest">Khách vãng lai</option>
-						<option value="student">Học sinh</option>
-						<option value="teacher">Giảng viên</option>
-						<option value="admin">Admin</option>
+						{ROLE_OPTIONS.map(({ value, label }) => (
+							<option key={value} value={value}>{label}</option>
+						))}
 					</select>
 				</label>
 				<label className="tm-field">
@@ -143,7 +157,7 @@ const AdminUsers = () => {
 				<div className="tm-tablewrap" tabIndex="0" aria-label="Danh sách tài khoản">
 					<table className="tm-table">
 						<thead>
-							<tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+							<tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Khối lớp</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
 						</thead>
 						<tbody>
 							{users.map((item) => {
@@ -157,8 +171,31 @@ const AdminUsers = () => {
 											<select className="tm-input" aria-label={`Vai trò của ${item.email}`}
 												value={item.role} disabled={busy || isSelf}
 												onChange={(event) => updateUser(item, "role", event.target.value)}>
-												{Object.entries(ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+												{ROLE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
 												</select>
+										</td>
+										<td>
+											{item.role === "student" ? (
+												<select
+													className="tm-input"
+													aria-label={`Khối lớp của ${item.email}`}
+													value={item.grade ?? ""}
+													disabled={busy}
+													onChange={(event) =>
+														updateUser(
+															item,
+															"grade",
+															event.target.value ? Number(event.target.value) : null,
+														)
+													}>
+													<option value="">Chưa gán</option>
+													{GRADES.map((grade) => (
+														<option key={grade} value={grade}>Lớp {grade}</option>
+													))}
+												</select>
+											) : (
+												<span className="tm-meta">—</span>
+											)}
 										</td>
 										<td><span className={`tm-badge${item.isActive ? " tm-badge--open" : ""}`}>{item.isActive ? "Hoạt động" : "Đã khóa"}</span></td>
 										<td>{item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN") : "—"}</td>

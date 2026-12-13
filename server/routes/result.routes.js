@@ -9,14 +9,19 @@ const {
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validator.middleware");
 const { idParam } = require("../validations/rules");
+const {
+	LEARNER_ROLES,
+	STUDENT_ROLES,
+	TEACHER_ROLES,
+} = require("../constants");
 const router = express.Router();
 
-router.get("/my-results", protect, authorize("student"), getMyResults);
+router.get("/my-results", protect, authorize(...STUDENT_ROLES), getMyResults);
 router.get("/leaderboard", protect, getLeaderboard);
 router.post(
 	"/:id/reveal-answers",
 	protect,
-	authorize("student", "guest"),
+	authorize(...LEARNER_ROLES),
 	idParam(),
 	validate,
 	lockEloByRevealingAnswers,
@@ -24,7 +29,7 @@ router.post(
 router.get(
 	"/exam/:examId",
 	protect,
-	authorize("teacher", "admin"),
+	authorize(...TEACHER_ROLES),
 	idParam("examId"),
 	validate,
 	getExamResults,

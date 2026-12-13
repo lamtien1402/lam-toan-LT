@@ -5,10 +5,17 @@ import FieldError from "../../components/FieldError";
 import useFieldErrors from "../../hooks/useFieldErrors";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-import { GRADES } from "../../constants";
+import {
+	ALLOWED_MATERIAL_EXTENSIONS,
+	GRADES,
+	MAX_UPLOAD_SIZE_BYTES,
+	MAX_UPLOAD_SIZE_MB,
+} from "../../constants";
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
-const ALLOWED_FILE = /\.(pdf|docx?|jpe?g|png)$/i;
+const ALLOWED_FILE = new RegExp(
+	`\\.(${ALLOWED_MATERIAL_EXTENSIONS.join("|")})$`,
+	"i",
+);
 
 const MaterialUpload = () => {
 	const navigate = useNavigate();
@@ -34,8 +41,8 @@ const MaterialUpload = () => {
 			return setErrors({
 				file: "Chỉ chấp nhận file PDF, Word hoặc ảnh JPG/PNG",
 			});
-		if (file.size > MAX_FILE_SIZE)
-			return setErrors({ file: "File vượt quá dung lượng cho phép (20MB)" });
+		if (file.size > MAX_UPLOAD_SIZE_BYTES)
+			return setErrors({ file: `File vượt quá dung lượng cho phép (${MAX_UPLOAD_SIZE_MB}MB)` });
 		setErrors({});
 
 		const data = new FormData();
@@ -162,7 +169,7 @@ const MaterialUpload = () => {
 					<label
 						htmlFor="material-file"
 						className="tm-label">
-						File đính kèm (PDF, Word, tối đa 20MB)
+						File đính kèm (PDF, Word, tối đa {MAX_UPLOAD_SIZE_MB}MB)
 					</label>
 					<input
 						id="material-file"

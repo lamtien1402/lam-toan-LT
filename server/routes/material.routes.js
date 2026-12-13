@@ -18,10 +18,11 @@ const {
 	idParam,
 } = require("../validations/rules");
 const { protect, authorize } = require("../middlewares/auth.middleware");
+const { TEACHER_ROLES } = require("../constants");
 const upload = require("../middlewares/upload.middleware");
 const router = express.Router();
 
-const teacher = authorize("teacher", "admin");
+const teacher = authorize(...TEACHER_ROLES);
 
 router.post(
 	"/upload",

@@ -1,6 +1,11 @@
 const { body, check, param, query } = require("express-validator");
+const {
+	GRADES,
+	MCQ_OPTIONS,
+	MIN_EMAIL_SEARCH_LENGTH,
+	MAX_BULK_PASSWORD_RESET,
+} = require("../constants");
 
-const OPTION_LABELS = ["A", "B", "C", "D"];
 const gradeOptions = { min: 1, max: 12 };
 
 const normalizeEmail = (value) => String(value).trim().toLowerCase();
@@ -47,15 +52,15 @@ exports.passwordRules = [
 ];
 
 exports.adminEmailSuggestionsRules = [
-	query("search", "Nhập ít nhất 2 ký tự để tìm email")
+	query("search", `Nhập ít nhất ${MIN_EMAIL_SEARCH_LENGTH} ký tự để tìm email`)
 		.isString()
 		.trim()
-		.isLength({ min: 2, max: 254 }),
+		.isLength({ min: MIN_EMAIL_SEARCH_LENGTH, max: 254 }),
 ];
 
 exports.adminBulkResetPasswordRules = [
-	body("userIds", "Chọn từ 1 đến 100 tài khoản")
-		.isArray({ min: 1, max: 100 })
+	body("userIds", `Chọn từ 1 đến ${MAX_BULK_PASSWORD_RESET} tài khoản`)
+		.isArray({ min: 1, max: MAX_BULK_PASSWORD_RESET })
 		.bail()
 		.custom((ids) => ids.every((id) => typeof id === "string"))
 		.withMessage("Danh sách tài khoản không hợp lệ")
@@ -63,6 +68,11 @@ exports.adminBulkResetPasswordRules = [
 		.withMessage("Không thể chọn trùng một tài khoản"),
 	body("userIds.*", "Mã tài khoản không hợp lệ").isMongoId(),
 	passwordRule("newPassword", "Mật khẩu mới phải từ 6 đến 72 ký tự"),
+];
+
+exports.adminGradeRules = [
+	body("grade", "Khối lớp phải thuộc lớp 6 đến lớp 12 hoặc để trống")
+		.custom((value) => value === null || GRADES.includes(value)),
 ];
 
 exports.questionRules = [
@@ -74,7 +84,7 @@ exports.questionRules = [
 		.isArray({ min: 4, max: 4 })
 		.bail()
 		.custom((options) =>
-			options.every((option, i) => option?.label === OPTION_LABELS[i]),
+			options.every((option, i) => option?.label === MCQ_OPTIONS[i]),
 		)
 		.withMessage("Nhãn đáp án phải lần lượt là A, B, C, D"),
 	body("options.*.text", "Nội dung đáp án không được để trống")
@@ -82,7 +92,7 @@ exports.questionRules = [
 		.trim()
 		.notEmpty(),
 	body("correctAnswer", "Đáp án đúng phải là A, B, C hoặc D").isIn(
-		OPTION_LABELS,
+		MCQ_OPTIONS,
 	),
 	body("grade", "Khối lớp phải từ 1 đến 12").isInt(gradeOptions).toInt(),
 	body("topic", "Chuyên đề không được để trống").isString().trim().notEmpty(),

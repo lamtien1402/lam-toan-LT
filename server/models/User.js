@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const { ROLES, GRADES } = require("../constants");
 
 const userSchema = new mongoose.Schema(
 	{
@@ -9,9 +10,10 @@ const userSchema = new mongoose.Schema(
 		tokenVersion: { type: Number, default: 0 },
 		role: {
 			type: String,
-			enum: ["guest", "student", "teacher", "admin"],
+			enum: ROLES,
 			default: "guest",
 		},
+		grade: { type: Number, enum: GRADES, default: null },
 		elo: { type: Number, default: 1000, min: 0 },
 		guestTrialAt: { type: Date, default: null },
 		guestTrialExam: { type: mongoose.Schema.Types.ObjectId, ref: "Exam", default: null },

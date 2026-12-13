@@ -13,6 +13,7 @@ const Material = require("../models/Material");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
 const { LOCAL_DIR, LOCAL_PREFIX } = require("../utils/materialStorage");
+const { GRADES } = require("../constants");
 
 require("./questions/grade6-7");
 require("./questions/grade8-9");
@@ -24,7 +25,6 @@ const { writePdf } = require("./pdf");
 const MOCK_DOMAIN = "mock.toanmath.vn";
 const MOCK_PASSWORD = "Mock@123";
 const SERVER_URL = process.env.SERVER_URL?.replace(/\/+$/, "");
-const GRADES = [6, 7, 8, 9, 10, 11, 12];
 const DAY = 24 * 60 * 60 * 1000;
 const TEACHER_COUNT = 10;
 const STUDENT_COUNT = 150;

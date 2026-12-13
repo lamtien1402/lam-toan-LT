@@ -14,6 +14,7 @@ const toAuthResponse = (user) => ({
 	name: user.name,
 	email: user.email,
 	role: user.role,
+	grade: user.grade ?? null,
 	elo: user.elo ?? 1000,
 	guestTrialAt: user.guestTrialAt ?? null,
 	token: generateToken(user),

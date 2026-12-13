@@ -80,6 +80,23 @@ const ExamList = () => {
 		setFilters({ ...filters, [key]: e.target.value });
 
 	const renderStudentAction = (exam) => {
+		const wrongGrade =
+			user?.grade == null || Number(user.grade) !== Number(exam.grade);
+		if (wrongGrade)
+			return (
+				<button
+					type="button"
+					className="tm-btn tm-btn--ghost"
+					onClick={() =>
+						toast.warning(
+							user?.grade == null
+								? "Tài khoản của bạn chưa được admin gán khối lớp nên chưa thể làm bài thi."
+								: `Đề thi này dành cho lớp ${exam.grade}; tài khoản của bạn thuộc lớp ${user.grade} nên không thể làm bài thi.`,
+						)
+					}>
+					Khác khối lớp
+				</button>
+			);
 		if (!exam.isActive)
 			return (
 				<button type="button" disabled className="tm-btn tm-btn--ghost">

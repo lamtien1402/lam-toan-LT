@@ -2,6 +2,12 @@ import { Component, lazy, Suspense } from "react";
 import { Link, Route, BrowserRouter as Router, Routes } from "react-router-dom";
 import LoadingState from "./components/LoadingState";
 import ProtectedRoute from "./components/ProtectedRoute";
+import {
+	ADMIN_ROLES,
+	LEARNER_ROLES,
+	STUDENT_ROLES,
+	TEACHER_ROLES,
+} from "./constants";
 
 const Layout = lazy(() => import("./components/Layout"));
 const Login = lazy(() => import("./pages/Auth/Login"));
@@ -24,19 +30,14 @@ const AdminUsers = lazy(() => import("./pages/Admin/AdminUsers"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
 const SubjectComingSoon = lazy(() => import("./pages/SubjectComingSoon"));
 
-const TEACHERS = ["teacher", "admin"];
-const STUDENTS = ["student"];
-const LEARNERS = ["guest", "student"];
-const ADMINS = ["admin"];
-
 const teacherOnly = (element) => (
-	<ProtectedRoute allowedRoles={TEACHERS}>{element}</ProtectedRoute>
+	<ProtectedRoute allowedRoles={TEACHER_ROLES}>{element}</ProtectedRoute>
 );
 const studentOnly = (element) => (
-	<ProtectedRoute allowedRoles={STUDENTS}>{element}</ProtectedRoute>
+	<ProtectedRoute allowedRoles={STUDENT_ROLES}>{element}</ProtectedRoute>
 );
 const adminOnly = (element) => (
-	<ProtectedRoute allowedRoles={ADMINS}>{element}</ProtectedRoute>
+	<ProtectedRoute allowedRoles={ADMIN_ROLES}>{element}</ProtectedRoute>
 );
 
 const NotFound = () => (
@@ -166,7 +167,7 @@ function App() {
 					<Route
 						path="exams/:id/take"
 						element={(
-							<ProtectedRoute allowedRoles={LEARNERS}>
+							<ProtectedRoute allowedRoles={LEARNER_ROLES}>
 								<ExamTake />
 							</ProtectedRoute>
 						)}
