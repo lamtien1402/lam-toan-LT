@@ -16,6 +16,10 @@ const protect = async (req, res, next) => {
 			return res.status(401).json({
 				message: "Không được phép truy cập, tài khoản không tồn tại",
 			});
+		if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0))
+			return res.status(401).json({
+				message: "Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.",
+			});
 		if (user.isActive === false)
 			return res.status(403).json({
 				code: "ACCOUNT_LOCKED",

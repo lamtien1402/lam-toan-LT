@@ -1929,6 +1929,71 @@ textarea.tm-input {
 	cursor: not-allowed;
 }
 
+.tm-admin-reset {
+	margin-bottom: 1.25rem;
+}
+
+.tm-admin-reset__lookup {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: 0.75rem;
+	margin-bottom: 0.75rem;
+}
+
+.tm-admin-reset__details {
+	display: grid;
+	gap: 0.875rem;
+	padding-top: 0.5rem;
+}
+
+.tm-admin-reset__target {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.75rem;
+	padding: 0.875rem;
+	color: var(--tm-ink);
+	background: #f8fafc;
+	border: 1px solid var(--tm-line);
+	border-radius: 0.5rem;
+}
+
+.tm-admin-reset__target > strong {
+	flex-basis: 100%;
+}
+
+.tm-admin-reset__warning,
+.tm-admin-reset__error {
+	color: #b42318;
+}
+
+.tm-admin-reset__note {
+	margin: 0;
+	font-size: 0.875rem;
+	color: var(--tm-muted);
+}
+
+.tm-admin-reset__error {
+	margin: 0.625rem 0 0;
+}
+
+.tm-admin-reset .tm-form__pair {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 640px) {
+	.tm-admin-reset .tm-form__pair {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 639.98px) {
+	.tm-admin-reset__lookup {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 /* Nhóm nút thao tác */
 .tm-actions {
 	display: flex;

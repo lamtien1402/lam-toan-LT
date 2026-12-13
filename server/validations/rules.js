@@ -1,4 +1,4 @@
-const { body, check, param } = require("express-validator");
+const { body, check, param, query } = require("express-validator");
 
 const OPTION_LABELS = ["A", "B", "C", "D"];
 const gradeOptions = { min: 1, max: 12 };
@@ -43,6 +43,17 @@ exports.passwordRules = [
 	body("currentPassword", "Vui lòng nhập mật khẩu hiện tại")
 		.isString()
 		.notEmpty(),
+	passwordRule("newPassword", "Mật khẩu mới phải từ 6 đến 72 ký tự"),
+];
+
+exports.adminUserLookupRules = [
+	query("email", "Email không hợp lệ")
+		.isEmail()
+		.bail()
+		.customSanitizer(normalizeEmail),
+];
+
+exports.adminResetPasswordRules = [
 	passwordRule("newPassword", "Mật khẩu mới phải từ 6 đến 72 ký tự"),
 ];
 

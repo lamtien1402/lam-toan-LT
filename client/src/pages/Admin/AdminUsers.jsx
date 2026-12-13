@@ -9,6 +9,7 @@ import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
 
 const PAGE_SIZE = 20;
+const EMPTY_PASSWORD_RESET = { newPassword: "", confirmPassword: "" };
 const ROLE_LABELS = {
 	guest: "Khách vãng lai",
 	student: "Học sinh",
@@ -26,6 +27,13 @@ const AdminUsers = () => {
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState("");
 	const [savingId, setSavingId] = useState(null);
+	const [lookupEmail, setLookupEmail] = useState("");
+	const [lookupLoading, setLookupLoading] = useState(false);
+	const [lookupError, setLookupError] = useState("");
+	const [resetTarget, setResetTarget] = useState(null);
+	const [resetPasswords, setResetPasswords] = useState(EMPTY_PASSWORD_RESET);
+	const [resetError, setResetError] = useState("");
+	const [resetSaving, setResetSaving] = useState(false);
 	const appliedFilters = useDebounced(filters);
 
 	const fetchUsers = useCallback(async () => {
@@ -88,6 +96,58 @@ const AdminUsers = () => {
 		}
 	};
 
+	const lookupUserForPasswordReset = async (event) => {
+		event.preventDefault();
+		setLookupLoading(true);
+		setLookupError("");
+		setResetError("");
+		setResetTarget(null);
+		setResetPasswords(EMPTY_PASSWORD_RESET);
+		try {
+			const { data } = await axiosClient.get("/admin/users/lookup", {
+				params: { email: lookupEmail.trim() },
+			});
+			setResetTarget(data.user);
+		} catch (error) {
+			setLookupError(getErrorMessage(error, "Không thể tra cứu tài khoản"));
+		} finally {
+			setLookupLoading(false);
+		}
+	};
+
+	const submitPasswordReset = async (event) => {
+		event.preventDefault();
+		setResetError("");
+		if (resetPasswords.newPassword !== resetPasswords.confirmPassword) {
+			setResetError("Mật khẩu nhập lại chưa khớp.");
+			return;
+		}
+
+		const confirmed = await confirmDialog({
+			title: "Đặt lại mật khẩu?",
+			text: `Đặt mật khẩu mới cho ${resetTarget.name} (${resetTarget.email})? Các phiên đăng nhập cũ sẽ bị đăng xuất.`,
+			confirmText: "Đặt lại mật khẩu",
+			danger: true,
+		});
+		if (!confirmed) return;
+
+		setResetSaving(true);
+		try {
+			await axiosClient.patch(
+				`/admin/users/${resetTarget._id}/password`,
+				{ newPassword: resetPasswords.newPassword },
+			);
+			toast.success(`Đã đặt lại mật khẩu cho ${resetTarget.name} (${resetTarget.email}).`);
+			setLookupEmail("");
+			setResetTarget(null);
+			setResetPasswords(EMPTY_PASSWORD_RESET);
+		} catch (error) {
+			setResetError(getErrorMessage(error, "Không thể đặt lại mật khẩu"));
+		} finally {
+			setResetSaving(false);
+		}
+	};
+
 	return (
 		<div className="tm-page">
 			<header className="tm-pagehead">
@@ -97,6 +157,94 @@ const AdminUsers = () => {
 				</div>
 				<span className="tm-tag">{total} tài khoản</span>
 			</header>
+
+			<section className="tm-sheet tm-admin-reset" aria-labelledby="admin-reset-title">
+				<h2 className="tm-heading" id="admin-reset-title">Đặt lại mật khẩu</h2>
+				<p className="tm-subtitle">
+					Tra cứu bằng email chính xác để xác nhận đúng tài khoản trước khi đổi mật khẩu.
+				</p>
+				<form className="tm-admin-reset__lookup" onSubmit={lookupUserForPasswordReset}>
+					<label className="tm-field" htmlFor="admin-reset-email">
+						<span className="tm-label">Email tài khoản</span>
+						<input
+							className="tm-input"
+							id="admin-reset-email"
+							type="email"
+							autoComplete="off"
+							maxLength={254}
+							disabled={lookupLoading}
+							required
+							value={lookupEmail}
+							placeholder="Nhập email người dùng"
+							onChange={(event) => {
+								setLookupEmail(event.target.value);
+								setResetTarget(null);
+								setLookupError("");
+								setResetError("");
+								setResetPasswords(EMPTY_PASSWORD_RESET);
+							}}
+						/>
+					</label>
+					<button className="tm-btn tm-btn--primary" type="submit" disabled={lookupLoading || !lookupEmail.trim()}>
+						{lookupLoading ? "Đang tra cứu..." : "Tra cứu tài khoản"}
+					</button>
+				</form>
+				{lookupError && <p className="tm-admin-reset__error" role="alert">{lookupError}</p>}
+
+				{resetTarget && (
+					<div className="tm-admin-reset__details">
+						<div className="tm-admin-reset__target" aria-live="polite">
+							<strong>{resetTarget.name}</strong>
+							<span>{resetTarget.email}</span>
+							<span className="tm-tag">{ROLE_LABELS[resetTarget.role] ?? resetTarget.role}</span>
+							{!resetTarget.isActive && (
+								<span className="tm-admin-reset__warning">
+									Tài khoản đang bị khóa; đặt lại mật khẩu không tự mở khóa tài khoản.
+								</span>
+							)}
+						</div>
+						<form className="tm-form" onSubmit={submitPasswordReset}>
+							<div className="tm-form__pair">
+								<label className="tm-field" htmlFor="admin-new-password">
+									<span className="tm-label">Mật khẩu mới</span>
+									<input
+										className="tm-input"
+										id="admin-new-password"
+										type="password"
+										autoComplete="new-password"
+										minLength={6}
+										maxLength={72}
+										required
+										value={resetPasswords.newPassword}
+										onChange={(event) => setResetPasswords((previous) => ({ ...previous, newPassword: event.target.value }))}
+									/>
+								</label>
+								<label className="tm-field" htmlFor="admin-confirm-password">
+									<span className="tm-label">Nhập lại mật khẩu mới</span>
+									<input
+										className="tm-input"
+										id="admin-confirm-password"
+										type="password"
+										autoComplete="new-password"
+										minLength={6}
+										maxLength={72}
+										required
+										value={resetPasswords.confirmPassword}
+										onChange={(event) => setResetPasswords((previous) => ({ ...previous, confirmPassword: event.target.value }))}
+									/>
+								</label>
+							</div>
+							<p className="tm-admin-reset__note">
+								Mật khẩu phải từ 6 đến 72 ký tự. Đặt lại mật khẩu sẽ đăng xuất các phiên cũ của tài khoản.
+							</p>
+							{resetError && <p className="tm-admin-reset__error" role="alert">{resetError}</p>}
+							<button className="tm-btn tm-btn--primary" type="submit" disabled={resetSaving}>
+								{resetSaving ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
+							</button>
+						</form>
+					</div>
+				)}
+			</section>
 
 			<section className="tm-filters tm-filters--four" aria-label="Lọc tài khoản">
 				<label className="tm-field">

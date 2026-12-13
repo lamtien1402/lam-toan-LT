@@ -60,6 +60,28 @@ exports.listUsers = async (req, res) => {
 	});
 };
 
+exports.lookupUserByEmail = async (req, res) => {
+	const email = String(req.query.email).trim().toLowerCase();
+	const user = await User.findOne({ email });
+	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản với email này");
+	res.json({ user: toSafeUser(user) });
+};
+
+exports.resetUserPassword = async (req, res) => {
+	const { newPassword } = req.body ?? {};
+	const user = await User.findById(req.params.id);
+	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản");
+
+	user.password = newPassword;
+	user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+	await user.save();
+
+	res.json({
+		message: "Đặt lại mật khẩu thành công. Các phiên đăng nhập cũ đã bị thu hồi.",
+		user: toSafeUser(user),
+	});
+};
+
 exports.updateRole = async (req, res) => {
 	const { role } = req.body ?? {};
 	if (!ROLES.includes(role)) throw new HttpError(400, "Vai trò không hợp lệ");

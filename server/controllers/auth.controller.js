@@ -1,8 +1,12 @@
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
 
-const generateToken = (id) => {
-	return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "60d" });
+const generateToken = (user) => {
+	return jwt.sign(
+		{ id: user._id, tokenVersion: user.tokenVersion ?? 0 },
+		process.env.JWT_SECRET,
+		{ expiresIn: "60d" },
+	);
 };
 
 const toAuthResponse = (user) => ({
@@ -12,7 +16,7 @@ const toAuthResponse = (user) => ({
 	role: user.role,
 	elo: user.elo ?? 1000,
 	guestTrialAt: user.guestTrialAt ?? null,
-	token: generateToken(user._id),
+	token: generateToken(user),
 });
 
 // Cùng định dạng với lỗi của express-validator để client hiện đúng dưới ô nhập
