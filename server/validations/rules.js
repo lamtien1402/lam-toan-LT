@@ -13,6 +13,18 @@ const normalizeEmail = (value) => String(value).trim().toLowerCase();
 const passwordRule = (field, message) =>
 	body(field, message).isString().isLength({ min: 6, max: 72 });
 
+const isValidQuestionImage = (value) => {
+	if (value === undefined || value === null || value === "") return true;
+	if (typeof value !== "string") return false;
+	const trimmed = value.trim();
+	if (!trimmed) return true;
+	return (
+		/^data:image\/(png|jpeg|jpg|gif|webp|bmp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(
+			trimmed,
+		) || /^https?:\/\/\S+$/i.test(trimmed)
+	);
+};
+
 exports.idParam = (name = "id") => [
 	param(name, "Mã định danh không hợp lệ").isMongoId(),
 ];
@@ -80,6 +92,9 @@ exports.questionRules = [
 		.isString()
 		.trim()
 		.notEmpty(),
+	body("image", "Hình ảnh kèm theo không hợp lệ")
+		.optional({ nullable: true })
+		.custom(isValidQuestionImage),
 	body("options", "Phải có đúng 4 đáp án")
 		.isArray({ min: 4, max: 4 })
 		.bail()

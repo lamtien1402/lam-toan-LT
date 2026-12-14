@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const questionSchema = new mongoose.Schema(
 	{
 		content: { type: String, required: true }, // Có thể chứa mã LaTeX
+		image: { type: String, default: "" }, // URL hoặc data URL (base64) hình đính kèm
 		options: [
 			{
 				label: { type: String, required: true }, // A, B, C, D

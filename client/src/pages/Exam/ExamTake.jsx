@@ -20,8 +20,13 @@ const parseShortChars = (str = "") => {
 
 const ExamCaptureOverlay = ({ label, title }) =>
 	createPortal(
-		<div className="tm-exam-capture-block" role="alert" aria-live="assertive">
-			<div className="tm-exam-capture-block__marks" aria-hidden="true">
+		<div
+			className="tm-exam-capture-block"
+			role="alert"
+			aria-live="assertive">
+			<div
+				className="tm-exam-capture-block__marks"
+				aria-hidden="true">
 				{Array.from({ length: 15 }, (_, index) => (
 					<span key={index}>
 						{label} · Không chia sẻ · {title}
@@ -89,7 +94,6 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 	const [closing, setClosing] = useState(false);
 
 	const handleConfident = async () => {
-		// Bật toàn màn hình ngay trong sự kiện click của người dùng
 		await requestExamFullscreen();
 		setClosing(true);
 		setTimeout(() => {
@@ -404,7 +408,9 @@ const ExamTake = () => {
 				setLoadedExamRequest(examRequestKey);
 			} catch (error) {
 				if (!cancelled) {
-					setExamLoadError(getErrorMessage(error, "Không thể tải thông tin đề thi"));
+					setExamLoadError(
+						getErrorMessage(error, "Không thể tải thông tin đề thi"),
+					);
 					setLoadedExamRequest(examRequestKey);
 				}
 			}
@@ -432,7 +438,9 @@ const ExamTake = () => {
 		} catch {
 			// Bỏ qua nếu phiên tạm đã được xóa
 		}
-		toast.info("Chuẩn bị nháp và ngồi thẳng lưng nhé, sẵn sàng thì vào thi lại!");
+		toast.info(
+			"Chuẩn bị nháp và ngồi thẳng lưng nhé, sẵn sàng thì vào thi lại!",
+		);
 		navigate("/exams");
 	};
 
@@ -453,7 +461,10 @@ const ExamTake = () => {
 			if (data.eloAward) {
 				setUser((currentUser) =>
 					currentUser
-						? { ...currentUser, elo: (currentUser.elo ?? 1000) + data.eloAward }
+						? {
+								...currentUser,
+								elo: (currentUser.elo ?? 1000) + data.eloAward,
+							}
 						: currentUser,
 				);
 			}
@@ -476,7 +487,9 @@ const ExamTake = () => {
 			await exitExamFullscreen();
 			if (violationReason) {
 				clearDraft();
-				toast.error("Bạn đã thoát khỏi màn hình làm bài nên bị hủy phiên thi!");
+				toast.error(
+					"Bạn đã thoát khỏi màn hình làm bài nên bị hủy phiên thi!",
+				);
 				navigate("/exams", { replace: true });
 				return;
 			}
@@ -495,7 +508,6 @@ const ExamTake = () => {
 		submitRef.current = submit;
 	});
 
-	// Giám sát chống thoát màn hình / chuyển tab / đóng trình duyệt khi đang làm bài
 	useEffect(() => {
 		if (!isExamRequestLoaded || !isExamActive || !exam) return undefined;
 
@@ -505,21 +517,18 @@ const ExamTake = () => {
 			submitRef.current?.(reason);
 		};
 
-		// 1. Bắt sự kiện thoát toàn màn hình (nhấn Esc hoặc nút thu nhỏ trên trình duyệt)
 		const handleFullscreenChange = () => {
 			if (!document.fullscreenElement) {
 				triggerKick("Thoát chế độ toàn màn hình");
 			}
 		};
 
-		// 2. Bắt sự kiện chuyển sang tab khác hoặc thu nhỏ cửa sổ Google Chrome
 		const handleVisibilityChange = () => {
 			if (document.hidden) {
 				triggerKick("Chuyển tab hoặc thu nhỏ trình duyệt");
 			}
 		};
 
-		// 3. Bắt sự kiện bấm nút Back trên trình duyệt
 		const handleScreenshotShortcut = (event) => {
 			const key = String(event.key || "").toLowerCase();
 			const hasSystemModifier =
@@ -571,7 +580,6 @@ const ExamTake = () => {
 			triggerKick("Bấm nút quay lại của trình duyệt");
 		};
 
-		// 4. Cảnh báo khi bấm dấu X đóng tab/cửa sổ trình duyệt + gửi nộp bài khẩn
 		const handleBeforeUnload = (e) => {
 			if (!submittingRef.current && !kickedRef.current) {
 				e.preventDefault();
@@ -658,7 +666,7 @@ const ExamTake = () => {
 		const isPdf = exam.examType === "pdf";
 		const totalCount = isPdf
 			? (exam.answerSheet?.length ?? 0)
-			: exam.questions.length;
+			: (exam.questions?.length ?? 0);
 		const completedCount = isPdf
 			? (exam.answerSheet || []).filter((q) => {
 					const val =
@@ -682,7 +690,6 @@ const ExamTake = () => {
 				icon: "question",
 			}))
 		) {
-			// Đảm bảo vẫn giữ toàn màn hình nếu học sinh chọn làm tiếp
 			await requestExamFullscreen();
 			return;
 		}
@@ -705,7 +712,9 @@ const ExamTake = () => {
 	const handleSelectPdfMcq = (questionNumber, label) => {
 		const current = answers.find((answer) => answer.questionNumber === questionNumber);
 		if (current?.selectedOption === label) {
-			saveAnswers(answers.filter((answer) => answer.questionNumber !== questionNumber));
+			saveAnswers(
+				answers.filter((answer) => answer.questionNumber !== questionNumber),
+			);
 			return;
 		}
 		const next = [
@@ -785,20 +794,29 @@ const ExamTake = () => {
 
 	if (isExamRequestLoaded && examLoadError)
 		return (
-			<div className="tm-state" role="alert">
+			<div
+				className="tm-state"
+				role="alert">
 				<p>{examLoadError}</p>
 				<div className="tm-actions">
-					<button type="button" className="tm-btn tm-btn--primary" onClick={retryExamLoad}>
+					<button
+						type="button"
+						className="tm-btn tm-btn--primary"
+						onClick={retryExamLoad}>
 						Thử tải lại đề
 					</button>
-					<button type="button" className="tm-btn tm-btn--ghost" onClick={() => navigate("/exams")}>
+					<button
+						type="button"
+						className="tm-btn tm-btn--ghost"
+						onClick={() => navigate("/exams")}>
 						Về danh sách đề
 					</button>
 				</div>
 			</div>
 		);
 
-	if (!isExamRequestLoaded || !exam) return <LoadingState message="Đang tải đề thi..." />;
+	if (!isExamRequestLoaded || !exam)
+		return <LoadingState message="Đang tải đề thi..." />;
 
 	if (exam.examType === "pdf") {
 		const sheet = exam.answerSheet || [];
@@ -841,7 +859,10 @@ const ExamTake = () => {
 					/>
 				)}
 				{captureAttemptDetected && (
-					<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
+					<ExamCaptureOverlay
+						label={watermarkLabel}
+						title={exam.title}
+					/>
 				)}
 
 				<header
@@ -947,418 +968,414 @@ const ExamTake = () => {
 					</div>
 
 					{showAnswerSheet && (
-					<aside
-						id="exam-answer-sheet"
-						style={{
-							background: "#ffffff",
-							borderRadius: "8px",
-							overflowY: "auto",
-							padding: "0.75rem",
-							boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-						}}>
-						<h2
+						<aside
+							id="exam-answer-sheet"
 							style={{
-								fontSize: "1rem",
-								fontWeight: 700,
-								margin: "0 0 0.65rem",
-								color: "#0f172a",
+								background: "#ffffff",
+								borderRadius: "8px",
+								overflowY: "auto",
+								padding: "0.75rem",
+								boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
 							}}>
-							Phiếu trả lời
-						</h2>
+							<h2
+								style={{
+									fontSize: "1rem",
+									fontWeight: 700,
+									margin: "0 0 0.65rem",
+									color: "#0f172a",
+								}}>
+								Phiếu trả lời
+							</h2>
 
-						{mcqSheet.length > 0 && (
-							<div style={{ marginBottom: "1rem" }}>
-								<div
-									style={{
-										fontSize: "0.85rem",
-										fontWeight: 700,
-										color: "#164e3f",
-										marginBottom: "0.45rem",
-									}}>
-									Phần I. Trắc nghiệm 4 lựa chọn
-								</div>
-								<div
-									style={{
-										display: "grid",
-										gridTemplateColumns: "1fr 1fr",
-										gap: "0.4rem",
-									}}>
-									{mcqSheet.map((item) => {
-										const chosen = selectedPdfOf(item.number);
-										return (
-											<div
-												key={item.number}
-												style={{
-													display: "flex",
-													alignItems: "center",
-													justifyContent: "space-between",
-													padding: "0.32rem 0.45rem",
-													border: chosen
-														? "1px solid #164e3f"
-														: "1px solid #e2e8f0",
-													borderRadius: "6px",
-													background: chosen ? "#f0fdf4" : "#fff",
-													fontSize: "0.84rem",
-												}}>
-												<strong>Câu {item.number}:</strong>
-												<div style={{ display: "flex", gap: "0.18rem" }}>
-													{MCQ_OPTIONS.map((opt) => {
-														const active = chosen === opt;
-														return (
-															<button
-																key={opt}
-																type="button"
-																onClick={() =>
-																	handleSelectPdfMcq(item.number, opt)
-																}
-																style={{
-																	width: "24px",
-																	height: "24px",
-																	borderRadius: "50%",
-																	border: active
-																		? "1px solid #164e3f"
-																		: "1px solid #cbd5e1",
-																	background: active ? "#164e3f" : "#fff",
-																	color: active ? "#fff" : "#1e293b",
-																	fontSize: "0.78rem",
-																	fontWeight: 600,
-																	padding: 0,
-																	cursor: "pointer",
-																}}>
-																{opt}
-															</button>
-														);
-													})}
-												</div>
-											</div>
-										);
-									})}
-								</div>
-							</div>
-						)}
-
-						{tfSheet.length > 0 && (
-							<div style={{ marginBottom: "1rem" }}>
-								<div
-									style={{
-										fontSize: "0.85rem",
-										fontWeight: 700,
-										color: "#164e3f",
-										marginBottom: "0.45rem",
-									}}>
-									Phần II. Câu hỏi Đúng / Sai
-								</div>
-								<div
-									style={{
-										display: "flex",
-										flexDirection: "column",
-										gap: "0.5rem",
-									}}>
-									{tfSheet.map((item) => {
-										const parts = selectedPdfOf(item.number).split(",");
-										return (
-											<div
-												key={item.number}
-												style={{
-													padding: "0.5rem 0.65rem",
-													border: "1px solid #e2e8f0",
-													borderRadius: "8px",
-													background: "#fff",
-													fontSize: "0.88rem",
-												}}>
-												<div style={{ fontWeight: 700, marginBottom: "0.3rem" }}>
-													Câu {item.number}
-												</div>
-												{TF_SUB_LABELS.map((sub, idx) => (
-													<div
-														key={sub}
-														style={{
-															display: "flex",
-															alignItems: "center",
-															justifyContent: "space-between",
-															padding: "0.18rem 0",
-														}}>
-														<span>Ý {sub})</span>
-														<div style={{ display: "flex", gap: "0.3rem" }}>
-															{TF_OPTIONS.map((choice) => {
-																const active = parts[idx] === choice;
-																return (
-																	<button
-																		key={choice}
-																		type="button"
-																		onClick={() =>
-																			handleSelectPdfTf(
-																				item.number,
-																				idx,
-																				choice,
-																			)
-																		}
-																		style={{
-																			padding: "0.12rem 0.5rem",
-																			borderRadius: "5px",
-																			border: active
-																				? "1px solid #164e3f"
-																				: "1px solid #cbd5e1",
-																			background: active
-																				? choice === "Đ"
-																					? "#164e3f"
-																					: "#b91c1c"
-																				: "#f8fafc",
-																			color: active ? "#fff" : "#1e293b",
-																			fontSize: "0.82rem",
-																			fontWeight: 600,
-																			cursor: "pointer",
-																		}}>
-																		{choice === "Đ" ? "Đúng" : "Sai"}
-																	</button>
-																);
-															})}
-														</div>
+							{mcqSheet.length > 0 && (
+								<div style={{ marginBottom: "1rem" }}>
+									<div
+										style={{
+											fontSize: "0.85rem",
+											fontWeight: 700,
+											color: "#164e3f",
+											marginBottom: "0.45rem",
+										}}>
+										Phần I. Trắc nghiệm 4 lựa chọn
+									</div>
+									<div
+										style={{
+											display: "grid",
+											gridTemplateColumns: "1fr 1fr",
+											gap: "0.4rem",
+										}}>
+										{mcqSheet.map((item) => {
+											const chosen = selectedPdfOf(item.number);
+											return (
+												<div
+													key={item.number}
+													style={{
+														display: "flex",
+														alignItems: "center",
+														justifyContent: "space-between",
+														padding: "0.32rem 0.45rem",
+														border: chosen
+															? "1px solid #164e3f"
+															: "1px solid #e2e8f0",
+														borderRadius: "6px",
+														background: chosen ? "#f0fdf4" : "#fff",
+														fontSize: "0.84rem",
+													}}>
+													<strong>Câu {item.number}:</strong>
+													<div style={{ display: "flex", gap: "0.18rem" }}>
+														{MCQ_OPTIONS.map((opt) => {
+															const active = chosen === opt;
+															return (
+																<button
+																	key={opt}
+																	type="button"
+																	onClick={() =>
+																		handleSelectPdfMcq(item.number, opt)
+																	}
+																	style={{
+																		width: "24px",
+																		height: "24px",
+																		borderRadius: "50%",
+																		border: active
+																			? "1px solid #164e3f"
+																			: "1px solid #cbd5e1",
+																		background: active ? "#164e3f" : "#fff",
+																		color: active ? "#fff" : "#1e293b",
+																		fontSize: "0.78rem",
+																		fontWeight: 600,
+																		padding: 0,
+																		cursor: "pointer",
+																	}}>
+																	{opt}
+																</button>
+															);
+														})}
 													</div>
-												))}
-											</div>
-										);
-									})}
+												</div>
+											);
+										})}
+									</div>
 								</div>
-							</div>
-						)}
+							)}
 
-						{shortSheet.length > 0 && (
-							<div>
-								<div
-									style={{
-										fontSize: "0.85rem",
-										fontWeight: 700,
-										color: "#164e3f",
-										marginBottom: "0.25rem",
-									}}>
-									Phần III. Câu hỏi Trả lời ngắn
-								</div>
-								<p
-									style={{
-										fontSize: "0.78rem",
-										color: "#64748b",
-										margin: "0 0 0.5rem",
-									}}>
-									Điền tối đa 4 ký tự vào 4 ô (VD: <code>-2,5</code>).
-								</p>
-								<div
-									style={{
-										display: "flex",
-										flexDirection: "column",
-										gap: "0.45rem",
-									}}>
-									{shortSheet.map((item) => {
-										const rawVal = selectedPdfOf(item.number);
-										const chars = parseShortChars(rawVal);
-										const hasValue = Boolean(rawVal.trim());
-										return (
-											<div
-												key={item.number}
-												style={{
-													display: "flex",
-													alignItems: "center",
-													justifyContent: "space-between",
-													padding: "0.45rem 0.65rem",
-													border: hasValue
-														? "1px solid #164e3f"
-														: "1px solid #e2e8f0",
-													borderRadius: "8px",
-													background: hasValue ? "#f0fdf4" : "#fff",
-													fontSize: "0.88rem",
-												}}>
-												<strong>Câu {item.number}:</strong>
-												<div style={{ display: "flex", gap: "0.3rem" }}>
-													{[0, 1, 2, 3].map((boxIdx) => (
-														<input
-															key={boxIdx}
-															ref={(el) => {
-																shortInputRefs.current[
-																	`${item.number}-${boxIdx}`
-																] = el;
-															}}
-															type="text"
-															maxLength={1}
-															aria-label={`Câu ${item.number} ô ${boxIdx + 1}`}
-															value={chars[boxIdx]}
-															onChange={(e) =>
-																handleShortCharChange(
-																	item.number,
-																	boxIdx,
-																	e.target.value,
-																)
-															}
-															onKeyDown={(e) =>
-																handleShortKeyDown(item.number, boxIdx, e)
-															}
+							{tfSheet.length > 0 && (
+								<div style={{ marginBottom: "1rem" }}>
+									<div
+										style={{
+											fontSize: "0.85rem",
+											fontWeight: 700,
+											color: "#164e3f",
+											marginBottom: "0.45rem",
+										}}>
+										Phần II. Câu hỏi Đúng / Sai
+									</div>
+									<div
+										style={{
+											display: "flex",
+											flexDirection: "column",
+											gap: "0.5rem",
+										}}>
+										{tfSheet.map((item) => {
+											const parts = selectedPdfOf(item.number).split(",");
+											return (
+												<div
+													key={item.number}
+													style={{
+														padding: "0.5rem 0.65rem",
+														border: "1px solid #e2e8f0",
+														borderRadius: "8px",
+														background: "#fff",
+														fontSize: "0.88rem",
+													}}>
+													<div
+														style={{
+															fontWeight: 700,
+															marginBottom: "0.3rem",
+														}}>
+														Câu {item.number}
+													</div>
+													{TF_SUB_LABELS.map((sub, idx) => (
+														<div
+															key={sub}
 															style={{
-																width: "32px",
-																height: "34px",
-																textAlign: "center",
-																fontSize: "1rem",
-																fontWeight: 700,
-																borderRadius: "6px",
-																border: chars[boxIdx]
-																	? "2px solid #164e3f"
-																	: "1.5px solid #cbd5e1",
-																background: "#ffffff",
-																color: "#0f172a",
-																userSelect: "text",
-															}}
-														/>
+																display: "flex",
+																alignItems: "center",
+																justifyContent: "space-between",
+																padding: "0.18rem 0",
+															}}>
+															<span>Ý {sub})</span>
+															<div style={{ display: "flex", gap: "0.3rem" }}>
+																{TF_OPTIONS.map((choice) => {
+																	const active = parts[idx] === choice;
+																	return (
+																		<button
+																			key={choice}
+																			type="button"
+																			onClick={() =>
+																				handleSelectPdfTf(
+																					item.number,
+																					idx,
+																					choice,
+																				)
+																			}
+																			style={{
+																				padding: "0.12rem 0.5rem",
+																				borderRadius: "5px",
+																				border: active
+																					? "1px solid #164e3f"
+																					: "1px solid #cbd5e1",
+																				background: active ? "#164e3f" : "#fff",
+																				color: active ? "#fff" : "#1e293b",
+																				fontSize: "0.78rem",
+																				fontWeight: 600,
+																				cursor: "pointer",
+																			}}>
+																			{choice}
+																		</button>
+																	);
+																})}
+															</div>
+														</div>
 													))}
 												</div>
-											</div>
-										);
-									})}
+											);
+										})}
+									</div>
 								</div>
-							</div>
-						)}
+							)}
 
-						<button
-							onClick={handleSubmitClick}
-							disabled={submitting}
-							className="tm-btn tm-btn--primary tm-btn--block"
-							style={{ marginTop: "1rem" }}>
-							{submitting ? "Đang nộp bài..." : "Nộp bài"}
-						</button>
-					</aside>
+							{shortSheet.length > 0 && (
+								<div>
+									<div
+										style={{
+											fontSize: "0.85rem",
+											fontWeight: 700,
+											color: "#164e3f",
+											marginBottom: "0.45rem",
+										}}>
+										Phần III. Trả lời ngắn
+									</div>
+									<div
+										style={{
+											display: "flex",
+											flexDirection: "column",
+											gap: "0.5rem",
+										}}>
+										{shortSheet.map((item) => {
+											const chars = parseShortChars(selectedPdfOf(item.number));
+											return (
+												<div
+													key={item.number}
+													style={{
+														padding: "0.45rem 0.6rem",
+														border: "1px solid #e2e8f0",
+														borderRadius: "8px",
+														background: "#fff",
+														display: "flex",
+														alignItems: "center",
+														justifyContent: "space-between",
+														gap: "0.5rem",
+														fontSize: "0.86rem",
+													}}>
+													<strong>Câu {item.number}:</strong>
+													<div style={{ display: "flex", gap: "0.25rem" }}>
+														{chars.map((ch, idx) => (
+															<input
+																key={idx}
+																ref={(el) => {
+																	shortInputRefs.current[
+																		`${item.number}-${idx}`
+																	] = el;
+																}}
+																type="text"
+																maxLength={1}
+																value={ch}
+																onChange={(e) =>
+																	handleShortCharChange(
+																		item.number,
+																		idx,
+																		e.target.value,
+																	)
+																}
+																onKeyDown={(e) =>
+																	handleShortKeyDown(item.number, idx, e)
+																}
+																style={{
+																	width: "28px",
+																	height: "30px",
+																	textAlign: "center",
+																	fontWeight: 700,
+																	border: "1px solid #cbd5e1",
+																	borderRadius: "5px",
+																}}
+															/>
+														))}
+													</div>
+												</div>
+											);
+										})}
+									</div>
+								</div>
+							)}
+						</aside>
 					)}
 				</div>
 			</div>
 		);
 	}
 
-	const selectedOf = (questionId) =>
-		answers.find((a) => a.questionId === questionId)?.selectedOption;
+	const bankQuestions = exam.questions || [];
+	const selectedAnswerOf = (qId) =>
+		answers.find((a) => a.questionId === qId)?.selectedOption || "";
 
 	return (
 		<div
-			className={`tm-exam${showAnswerSheet ? "" : " tm-exam--answer-hidden"}`}
-			onContextMenu={blockExamContentExport}
+			className="tm-page"
+			onContextMenu={(e) => e.preventDefault()}
 			onCopy={blockExamContentExport}
 			onCut={blockExamContentExport}
-			onDragStart={blockExamContentExport}>
+			onDragStart={blockExamContentExport}
+			style={{ userSelect: "none" }}>
 			{showLuckyModal && (
 				<LuckyStartModal
 					onStart={handleStartExam}
 					onWait={handleWaitExit}
 				/>
 			)}
-
 			{captureAttemptDetected && (
-				<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
+				<ExamCaptureOverlay
+					label={watermarkLabel}
+					title={exam.title}
+				/>
 			)}
 
-			<div className="tm-exam__paper">
-				<div className="tm-exam__heading">
+			<header className="tm-pagehead">
+				<div>
 					<h1 className="tm-title">{exam.title}</h1>
-					{answerSheetToggle}
+					<p className="tm-meta">
+						<span className="tm-tag">Lớp {exam.grade}</span>
+						<span>{exam.duration} phút</span>
+						<span>
+							Đã làm: <strong>{answers.length}</strong>/{bankQuestions.length} câu
+						</span>
+					</p>
 				</div>
-
-				{exam.questions.map((q, index) => (
-					<article
-						key={q._id}
-						id={`question-${q._id}`}
-						className="tm-q tm-q--exam">
-						<h2 className="tm-q__content">
-							<span className="tm-q__number">Câu {index + 1}</span>
-							<MathText>{q.content}</MathText>
-						</h2>
-						<div className="tm-choices">
-							{q.options.map((opt) => (
-								<label
-									key={opt.label}
-									className={
-										selectedOf(q._id) === opt.label
-											? "tm-choice tm-choice--selected"
-											: "tm-choice"
-									}>
-									<input
-										type="radio"
-										name={`q-${q._id}`}
-										className="tm-choice__input"
-									onClick={(event) => {
-										if (selectedOf(q._id) === opt.label) {
-											event.preventDefault();
-											handleSelect(q._id, opt.label);
-										}
-									}}
-									onChange={() => handleSelect(q._id, opt.label)}
-										checked={selectedOf(q._id) === opt.label}
-									/>
-									<span className="tm-bubble">{opt.label}</span>
-									<span className="tm-choice__text">
-										<MathText>{opt.text}</MathText>
-									</span>
-								</label>
-							))}
-						</div>
-					</article>
-				))}
-
-				<button
-					onClick={handleSubmitClick}
-					disabled={submitting}
-					className="tm-btn tm-btn--primary tm-btn--block tm-exam__submit-end">
-					{submitting ? "Đang nộp bài..." : "Nộp bài"}
-				</button>
-			</div>
-
-			{showAnswerSheet && (
-			<aside className="tm-sheet-answer" id="exam-answer-sheet">
-				<div className="tm-sheet-answer__top">
+				<div className="tm-actions">
 					<div
-						className={
-							timeLeft <= 300
-								? "tm-timer tm-timer--urgent"
-								: "tm-timer"
-						}
+						className={`tm-timer${timeLeft <= 300 ? " tm-timer--urgent" : ""}`}
 						role="timer">
-						<span className="tm-timer__label">Thời gian</span>
 						<span className="tm-timer__value">
 							{Math.floor(timeLeft / 60)}:
 							{(timeLeft % 60).toString().padStart(2, "0")}
 						</span>
 					</div>
-					<p className="tm-sheet-answer__progress">
-						Đã làm {answers.length}/{exam.questions.length} câu
-					</p>
+					<button
+						type="button"
+						onClick={handleSubmitClick}
+						disabled={submitting}
+						className="tm-btn tm-btn--primary">
+						{submitting ? "Đang nộp..." : "Nộp bài"}
+					</button>
 				</div>
+			</header>
 
-				<div className="tm-sheet-answer__grid">
-					{exam.questions.map((q, index) => (
-						<button
-							key={q._id}
-							type="button"
-							className={
-								selectedOf(q._id)
-									? "tm-cell tm-cell--done"
-									: "tm-cell"
-							}
-							aria-label={`Đến câu ${index + 1}${selectedOf(q._id) ? ", đã trả lời" : ""}`}
-							onClick={() => scrollToQuestion(q._id)}>
-							{index + 1}
-						</button>
-					))}
-				</div>
+			<section className="tm-stack">
+				{bankQuestions.map((q, index) => {
+					const qId = q._id || index;
+					const chosen = selectedAnswerOf(qId);
+					const questionImage = q.image || q.imageUrl || q.img;
 
-				<button
-					onClick={handleSubmitClick}
-					disabled={submitting}
-					className="tm-btn tm-btn--primary tm-btn--block tm-exam__submit-side">
-					{submitting ? "Đang nộp bài..." : "Nộp bài"}
-				</button>
-			</aside>
-			)}
+					return (
+						<article
+							key={qId}
+							id={`question-${index + 1}`}
+							className="tm-q"
+							style={{
+								borderColor: chosen ? "#86efac" : undefined,
+							}}>
+							<div className="tm-q__head">
+								<div className="tm-q__content">
+									<strong>Câu {index + 1}. </strong>
+									<MathText>{q.content}</MathText>
+									{questionImage && (
+										<div
+											className="tm-q__media"
+											style={{ marginTop: "0.75rem" }}>
+											<img
+												src={questionImage}
+												alt={`Hình minh họa câu ${index + 1}`}
+												className="tm-q__image"
+												draggable={false}
+												style={{
+													maxWidth: "100%",
+													maxHeight: "360px",
+													objectFit: "contain",
+													borderRadius: "8px",
+												}}
+											/>
+										</div>
+									)}
+								</div>
+							</div>
+
+							<div className="tm-answers">
+								{(q.options || []).map((opt) => {
+									const isSelected = chosen === opt.label;
+									return (
+										<button
+											key={opt.label}
+											type="button"
+											onClick={() => handleSelect(qId, opt.label)}
+											aria-pressed={isSelected}
+											className={
+												isSelected
+													? "tm-answer tm-answer--selected tm-answer--correct"
+													: "tm-answer"
+											}
+											style={{
+												textAlign: "left",
+												width: "100%",
+												cursor: "pointer",
+												border: isSelected
+													? "1.5px solid #164e3f"
+													: "1px solid #cbd5e1",
+												background: isSelected ? "#f0fdf4" : "#ffffff",
+												color: isSelected ? "#14532d" : "#0f172a",
+												fontWeight: isSelected ? 600 : 400,
+												boxShadow: isSelected
+													? "0 0 0 2px rgba(22, 78, 63, 0.14)"
+													: "none",
+												transition: "all 0.15s ease",
+											}}>
+											<span
+												className={
+													isSelected
+														? "tm-bubble tm-bubble--active"
+														: "tm-bubble"
+												}
+												style={{
+													background: isSelected ? "#164e3f" : "#f1f5f9",
+													color: isSelected ? "#ffffff" : "#1e293b",
+													border: isSelected
+														? "1px solid #164e3f"
+														: "1px solid #cbd5e1",
+													fontWeight: 700,
+												}}>
+												{opt.label}
+											</span>
+											<span>
+												<MathText>{opt.text}</MathText>
+											</span>
+										</button>
+									);
+								})}
+							</div>
+						</article>
+					);
+				})}
+			</section>
 		</div>
 	);
-};
-
-const scrollToQuestion = (questionId) => {
-	document
-		.getElementById(`question-${questionId}`)
-		?.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
 export default ExamTake;

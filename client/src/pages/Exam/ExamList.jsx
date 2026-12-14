@@ -9,6 +9,75 @@ import axiosClient from "../../services/axiosClient";
 import { canManage, GRADES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 
+const EXAM_CATEGORY_FILTERS = [
+	{ value: "", label: "Tất cả thể loại đề" },
+	{ value: "gk1", label: "GK1" },
+	{ value: "ck1", label: "CK1" },
+	{ value: "gk2", label: "GK2" },
+	{ value: "ck2", label: "CK2" },
+	{ value: "chapter", label: "Đề theo chương" },
+	{ value: "topic", label: "Đề theo chuyên đề" },
+	{ value: "vsat", label: "Đề VSAT" },
+];
+
+const normalizeText = (str = "") =>
+	str
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/đ/g, "d");
+
+const detectExamCategory = (exam) => {
+	if (exam?.category) return exam.category;
+
+	const text = normalizeText(`${exam?.title || ""} ${exam?.description || ""}`);
+	if (/\bvsat\b/.test(text)) return "vsat";
+	if (/\b(cuoi ki 1|cuoi ky 1|ck1)\b/.test(text)) return "ck1";
+	if (/\b(giua ki 1|giua ky 1|gk1)\b/.test(text)) return "gk1";
+	if (/\b(cuoi ki 2|cuoi ky 2|ck2)\b/.test(text)) return "ck2";
+	if (/\b(giua ki 2|giua ky 2|gk2)\b/.test(text)) return "gk2";
+	if (/\b(theo chuong|chuong [0-9ivx]+)\b/.test(text)) return "chapter";
+	if (/\b(chuyen de|on theo chuyen de|toan thuc te)\b/.test(text)) return "topic";
+
+	return "";
+};
+
+const getExamStructureText = (exam) => {
+	let mcq = 0;
+	let tf = 0;
+	let shortAns = 0;
+
+	if (Array.isArray(exam?.answerKey) && exam.answerKey.length > 0) {
+		for (const item of exam.answerKey) {
+			if (item.type === "mcq") mcq++;
+			else if (item.type === "tf") tf++;
+			else if (item.type === "short") shortAns++;
+		}
+	} else if (
+		exam?.mcqCount != null ||
+		exam?.tfCount != null ||
+		exam?.shortCount != null
+	) {
+		mcq = Number(exam.mcqCount) || 0;
+		tf = Number(exam.tfCount) || 0;
+		shortAns = Number(exam.shortCount) || 0;
+	} else if (Array.isArray(exam?.questions) && exam.questions.length > 0) {
+		for (const q of exam.questions) {
+			const t = q?.type || q?.questionType;
+			if (t === "mcq") mcq++;
+			else if (t === "tf") tf++;
+			else if (t === "short") shortAns++;
+		}
+	}
+
+	const parts = [];
+	if (mcq > 0) parts.push(`Phần I: Trắc nghiệm ${mcq} câu`);
+	if (tf > 0) parts.push(`Phần II: Đúng / Sai ${tf} câu`);
+	if (shortAns > 0) parts.push(`Phần III: Trả lời ngắn ${shortAns} câu`);
+
+	return parts.join(" · ");
+};
+
 const ExamList = () => {
 	const [exams, setExams] = useState([]);
 	const [loading, setLoading] = useState(true);
@@ -21,6 +90,7 @@ const ExamList = () => {
 	const [filters, setFilters] = useState({
 		search: "",
 		grade: "",
+		category: "",
 		sort: "-createdAt",
 		mine: "",
 	});
@@ -31,10 +101,10 @@ const ExamList = () => {
 		try {
 			const params = new URLSearchParams();
 			Object.entries(appliedFilters).forEach(([key, value]) => {
-				if (value) params.append(key, value);
+				if (value && key !== "category") params.append(key, value);
 			});
 			const { data } = await axiosClient.get(`/exams?${params.toString()}`);
-			setExams(data);
+			setExams(Array.isArray(data) ? data : data.exams || []);
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi tải danh sách đề thi"));
 		} finally {
@@ -46,6 +116,10 @@ const ExamList = () => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchExams();
 	}, [fetchExams]);
+
+	const visibleExams = appliedFilters.category
+		? exams.filter((exam) => detectExamCategory(exam) === appliedFilters.category)
+		: exams;
 
 	const toggleStatus = async (exam) => {
 		try {
@@ -199,7 +273,8 @@ const ExamList = () => {
 					isLearner
 						? "tm-filters tm-filters--exam"
 						: "tm-filters tm-filters--four"
-				}>
+				}
+				style={{ flexWrap: "wrap" }}>
 				<input
 					type="text"
 					aria-label="Tìm kiếm tên đề thi"
@@ -219,6 +294,19 @@ const ExamList = () => {
 							key={g}
 							value={g}>
 							Lớp {g}
+						</option>
+					))}
+				</select>
+				<select
+					aria-label="Lọc theo thể loại đề"
+					className="tm-input"
+					value={filters.category}
+					onChange={setFilter("category")}>
+					{EXAM_CATEGORY_FILTERS.map((opt) => (
+						<option
+							key={opt.value}
+							value={opt.value}>
+							{opt.label}
 						</option>
 					))}
 				</select>
@@ -249,68 +337,82 @@ const ExamList = () => {
 
 			{loading ? (
 				<LoadingState message="Đang tải danh sách đề thi..." />
-			) : exams.length === 0 ? (
+			) : visibleExams.length === 0 ? (
 				<p className="tm-state">
 					Chưa có đề thi nào trong danh mục này.
 				</p>
 			) : (
 				<ul className="tm-rows">
-					{exams.map((exam) => (
-						<li
-							key={exam._id}
-							className="tm-row">
-							<div className="tm-row__main">
-								<h2 className="tm-row__title">
+					{visibleExams.map((exam) => {
+						const structureText = getExamStructureText(exam);
+						return (
+							<li
+								key={exam._id}
+								className="tm-row">
+								<div className="tm-row__main">
+									<h2 className="tm-row__title">
 										{isLearner ? (
-										exam.title
-									) : (
-										<Link
-											to={`/exams/${exam._id}`}
-											className="tm-row__link">
-											{exam.title}
-										</Link>
+											exam.title
+										) : (
+											<Link
+												to={`/exams/${exam._id}`}
+												className="tm-row__link">
+												{exam.title}
+											</Link>
+										)}
+									</h2>
+									{exam.description && (
+										<p className="tm-row__description">{exam.description}</p>
 									)}
-								</h2>
-								{exam.description && (
-									<p className="tm-row__description">{exam.description}</p>
-								)}
-								<div className="tm-meta">
-									<span className="tm-tag">Lớp {exam.grade}</span>
-									<span>{exam.duration} phút</span>
-									<span>{exam.questionCount} câu</span>
-									{exam.maxAttempts > 0 && (
-										<span>Tối đa {exam.maxAttempts} lượt</span>
+									{structureText && (
+										<p
+											className="tm-meta"
+											style={{
+												margin: "0.25rem 0 0",
+												fontSize: "0.85rem",
+												color: "#334155",
+											}}>
+											{structureText}
+										</p>
 									)}
+									<div className="tm-meta">
+										<span className="tm-tag">Lớp {exam.grade}</span>
+										<span>{exam.duration} phút</span>
+										<span>{exam.questionCount} câu</span>
+										{exam.maxAttempts > 0 && (
+											<span>Tối đa {exam.maxAttempts} lượt</span>
+										)}
 										{isStudent && exam.attemptCount > 0 && (
-										<span>
-											Đã làm {exam.attemptCount} lần, cao nhất{" "}
-											<strong>{exam.bestScore}</strong> điểm
-										</span>
-									)}
+											<span>
+												Đã làm {exam.attemptCount} lần, cao nhất{" "}
+												<strong>{exam.bestScore}</strong> điểm
+											</span>
+										)}
 										{!isLearner && exam.createdBy?.name && (
-										<span>{exam.createdBy.name}</span>
-									)}
-									<span
-										className={
-											exam.isActive
-												? "tm-badge tm-badge--open"
-												: "tm-badge"
-										}>
-										{exam.isActive
-											? "Đang mở"
-											: isLearner
-												? "Chưa mở"
-												: "Đã đóng"}
-									</span>
+											<span>{exam.createdBy.name}</span>
+										)}
+										<span
+											className={
+												exam.isActive
+													? "tm-badge tm-badge--open"
+													: "tm-badge"
+											}>
+											{exam.isActive
+												? "Đang mở"
+												: isLearner
+													? "Chưa mở"
+													: "Đã đóng"}
+										</span>
+									</div>
 								</div>
-							</div>
-							{isGuest
-								? renderGuestAction(exam)
-								: isStudent
-									? renderStudentAction(exam)
-									: renderTeacherActions(exam)}
-						</li>
-					))}
+								{isGuest
+									? renderGuestAction(exam)
+									: isStudent
+										? renderStudentAction(exam)
+										: renderTeacherActions(exam)}
+							</li>
+						);
+					})}
 				</ul>
 			)}
 		</div>

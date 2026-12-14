@@ -15,6 +15,7 @@ const MAX_RANDOM = 50;
 
 const pickFields = ({
 	content,
+	image,
 	options,
 	correctAnswer,
 	explanation,
@@ -23,6 +24,9 @@ const pickFields = ({
 	difficulty,
 }) => ({
 	content,
+	...(image !== undefined
+		? { image: typeof image === "string" ? image.trim() : "" }
+		: {}),
 	options,
 	correctAnswer,
 	explanation,

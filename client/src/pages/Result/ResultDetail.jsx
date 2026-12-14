@@ -364,6 +364,41 @@ const ResultDetail = () => {
 		return null;
 	};
 
+	const renderScoreBadgeTile = (label = "Tổng điểm") => (
+		<div
+			className="tm-tile"
+			style={{
+				border: "2px solid #dc2626",
+				background: "linear-gradient(160deg, #fff5f5 0%, #fee2e2 100%)",
+				boxShadow: "0 8px 20px -6px rgba(220, 38, 38, 0.25)",
+			}}>
+			<span
+				className="tm-tile__label"
+				style={{ color: "#991b1b", fontWeight: 700 }}>
+				{label}
+			</span>
+			<span
+				className="tm-tile__value"
+				style={{
+					width: "76px",
+					height: "76px",
+					margin: "0.35rem auto 0",
+					borderRadius: "50%",
+					border: "3px solid #dc2626",
+					background: "#ffffff",
+					color: "#dc2626",
+					fontSize: "1.65rem",
+					fontWeight: 800,
+					display: "inline-flex",
+					alignItems: "center",
+					justifyContent: "center",
+					boxShadow: "0 0 0 4px rgba(220, 38, 38, 0.14)",
+				}}>
+				{result.score}
+			</span>
+		</div>
+	);
+
 	const isPdf = result.exam.examType === "pdf";
 
 	// =========================================================
@@ -426,38 +461,7 @@ const ResultDetail = () => {
 				{renderAnswerNotice()}
 
 				<section className="tm-tiles">
-					<div
-						className="tm-tile"
-						style={{
-							border: "2px solid #dc2626",
-							background: "linear-gradient(160deg, #fff5f5 0%, #fee2e2 100%)",
-							boxShadow: "0 8px 20px -6px rgba(220, 38, 38, 0.25)",
-						}}>
-						<span
-							className="tm-tile__label"
-							style={{ color: "#991b1b", fontWeight: 700 }}>
-							Tổng điểm
-						</span>
-						<span
-							className="tm-tile__value"
-							style={{
-								width: "76px",
-								height: "76px",
-								margin: "0.35rem auto 0",
-								borderRadius: "50%",
-								border: "3px solid #dc2626",
-								background: "#ffffff",
-								color: "#dc2626",
-								fontSize: "1.65rem",
-								fontWeight: 800,
-								display: "inline-flex",
-								alignItems: "center",
-								justifyContent: "center",
-								boxShadow: "0 0 0 4px rgba(220, 38, 38, 0.14)",
-							}}>
-							{result.score}
-						</span>
-					</div>
+					{renderScoreBadgeTile("Tổng điểm")}
 
 					{mcqStats.total > 0 && (
 						<div className="tm-tile">
@@ -638,7 +642,7 @@ const ResultDetail = () => {
 												{!effectiveHideAnswers && (
 													<>
 														{" "}
-														• Đáp án: <strong>{item.correctAnswer}</strong>
+- Đáp án: <strong>{item.correctAnswer}</strong>
 													</>
 												)}
 											</div>
@@ -954,8 +958,17 @@ const ResultDetail = () => {
 	}
 
 	// =========================================================
-	// GIAO DIỆN KẾT QUẢ ĐỀ NGÂN HÀNG CÂU HỎI CŨ
+	// GIAO DIỆN KẾT QUẢ ĐỀ NGÂN HÀNG CÂU HỎI (ĐỒNG BỘ VỚI ĐỀ PDF)
 	// =========================================================
+	const bankReview = result.review || [];
+	const totalQuestions = result.totalQuestions ?? bankReview.length;
+	const correctCount =
+		result.correctCount ?? bankReview.filter((item) => item.isCorrect).length;
+	const wrongCount = bankReview.filter(
+		(item) => item.selectedOption && !item.isCorrect,
+	).length;
+	const blankCount = bankReview.filter((item) => !item.selectedOption).length;
+
 	return (
 		<div className="tm-page">
 			{reportModal.open && (
@@ -982,27 +995,200 @@ const ResultDetail = () => {
 			{renderAnswerNotice()}
 
 			<section className="tm-tiles">
-				<div className="tm-tile">
-					<span className="tm-tile__label">Điểm số</span>
-					<span className="tm-tile__value">{result.score}</span>
-				</div>
+				{renderScoreBadgeTile("Tổng điểm")}
+
 				<div className="tm-tile">
 					<span className="tm-tile__label">Số câu đúng</span>
 					<span className="tm-tile__value">
-						{result.correctCount}/{result.totalQuestions}
+						{correctCount}/{totalQuestions} câu
+					</span>
+					<span className="tm-meta" style={{ marginTop: "0.25rem" }}>
+						{!effectiveHideAnswers
+							? `Sai: ${wrongCount} • Bỏ trống: ${blankCount}`
+							: `Đã làm: ${totalQuestions - blankCount}/${totalQuestions} câu`}
 					</span>
 				</div>
 			</section>
 
+			<section className="tm-sheet tm-stack">
+				<div
+					style={{
+						display: "flex",
+						justifyContent: "space-between",
+						alignItems: "center",
+						borderBottom: "1px solid #e2e8f0",
+						paddingBottom: "0.6rem",
+					}}>
+					<h2 className="tm-heading" style={{ margin: 0 }}>
+						Bảng đối chiếu đáp án từng câu
+					</h2>
+					<strong>
+						Đúng {correctCount}/{totalQuestions} câu
+					</strong>
+				</div>
+
+				<div
+					style={{
+						display: "grid",
+						gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+						gap: "0.65rem",
+					}}>
+					{bankReview.map((item, index) => {
+						const questionNum = item.number ?? index + 1;
+						const status = statusOf(item);
+						const showWrong = !effectiveHideAnswers && !item.isCorrect;
+
+						return (
+							<a
+								key={item._id || questionNum}
+								href={`#result-q-${questionNum}`}
+								style={{
+									textDecoration: "none",
+									color: "inherit",
+									padding: "0.6rem 0.75rem",
+									border: "1px solid #d7e3dc",
+									borderRadius: "8px",
+									background: "#fff",
+									display: "block",
+								}}>
+								<div
+									style={{
+										display: "flex",
+										justifyContent: "space-between",
+										alignItems: "center",
+										marginBottom: "0.45rem",
+										gap: "0.35rem",
+									}}>
+									<strong>Câu {questionNum}</strong>
+									<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+										{!effectiveHideAnswers && (
+											<span className={`tm-verdict tm-verdict--${status.key}`}>
+												{status.label}
+											</span>
+										)}
+										{isStudent && (
+											<button
+												type="button"
+												title={`Báo lỗi Câu ${questionNum}`}
+												onClick={(e) => {
+													e.preventDefault();
+													e.stopPropagation();
+													setReportModal({
+														open: true,
+														questionNumber: questionNum,
+													});
+												}}
+												style={{
+													border: "none",
+													background: "transparent",
+													cursor: "pointer",
+													fontSize: "0.85rem",
+													padding: "0 2px",
+												}}>
+												🚩
+											</button>
+										)}
+									</div>
+								</div>
+
+								<div style={{ display: "flex", gap: "0.3rem" }}>
+									{MCQ_OPTIONS.map((opt) => {
+										const isRightOpt =
+											!effectiveHideAnswers && opt === item.correctAnswer;
+										const isWrongChosen =
+											showWrong && opt === item.selectedOption;
+										const isChosenNeutral =
+											effectiveHideAnswers && opt === item.selectedOption;
+
+										let bg = "#f8fafc";
+										let color = "#334155";
+										let border = "1px solid #cbd5e1";
+
+										if (isRightOpt) {
+											bg = "#166534";
+											color = "#fff";
+											border = "1px solid #166534";
+										} else if (isWrongChosen) {
+											bg = "#b91c1c";
+											color = "#fff";
+											border = "1px solid #b91c1c";
+										} else if (isChosenNeutral) {
+											bg = "#e2e8f0";
+											color = "#0f172a";
+											border = "1px solid #94a3b8";
+										}
+
+										return (
+											<span
+												key={opt}
+												style={{
+													width: "28px",
+													height: "28px",
+													borderRadius: "50%",
+													display: "inline-flex",
+													alignItems: "center",
+													justifyContent: "center",
+													fontWeight: 600,
+													fontSize: "0.82rem",
+													background: bg,
+													color,
+													border,
+												}}>
+												{opt}
+											</span>
+										);
+									})}
+								</div>
+
+								<div
+									className="tm-meta"
+									style={{ marginTop: "0.4rem", fontSize: "0.82rem" }}>
+									Chọn: <strong>{item.selectedOption || "Trống"}</strong>
+									{!effectiveHideAnswers && (
+										<>
+											{" "}
+- Đáp án: <strong>{item.correctAnswer}</strong>
+										</>
+									)}
+								</div>
+							</a>
+						);
+					})}
+				</div>
+			</section>
+
 			<section className="tm-stack">
-				{result.review.map((item, index) => {
+				{bankReview.map((item, index) => {
+					const questionNum = item.number ?? index + 1;
 					const status = statusOf(item);
+					const questionImage = item.image || item.imageUrl || item.img;
+
 					return (
-						<article key={item._id} className="tm-q">
+						<article
+							key={item._id || questionNum}
+							id={`result-q-${questionNum}`}
+							className="tm-q">
 							<div className="tm-q__head">
 								<div className="tm-q__content">
-									<strong>Câu {index + 1}. </strong>
+									<strong>Câu {questionNum}. </strong>
 									<MathText>{item.content}</MathText>
+									{questionImage && (
+										<div
+											className="tm-q__media"
+											style={{ marginTop: "0.65rem" }}>
+											<img
+												src={questionImage}
+												alt={`Hình minh họa câu ${questionNum}`}
+												className="tm-q__image"
+												style={{
+													maxWidth: "100%",
+													maxHeight: "340px",
+													objectFit: "contain",
+													borderRadius: "8px",
+												}}
+											/>
+										</div>
+									)}
 								</div>
 								<div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
 									{!effectiveHideAnswers && (
@@ -1013,11 +1199,11 @@ const ResultDetail = () => {
 									{isStudent && (
 										<button
 											type="button"
-											title={`Báo lỗi Câu ${index + 1}`}
+											title={`Báo lỗi Câu ${questionNum}`}
 											onClick={() =>
 												setReportModal({
 													open: true,
-													questionNumber: index + 1,
+													questionNumber: questionNum,
 												})
 											}
 											className="tm-btn tm-btn--ghost"
@@ -1028,7 +1214,7 @@ const ResultDetail = () => {
 								</div>
 							</div>
 							<div className="tm-answers">
-								{item.options.map((opt) => (
+								{(item.options || []).map((opt) => (
 									<div
 										key={opt.label}
 										className={optionClass(item, opt.label)}>

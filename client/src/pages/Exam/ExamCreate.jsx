@@ -15,6 +15,17 @@ import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 
+const EXAM_CATEGORY_OPTIONS = [
+	{ value: "", label: "-- Chọn thể loại đề --" },
+	{ value: "gk1", label: "GK1" },
+	{ value: "ck1", label: "CK1" },
+	{ value: "gk2", label: "GK2" },
+	{ value: "ck2", label: "CK2" },
+	{ value: "chapter", label: "Đề theo chương" },
+	{ value: "topic", label: "Đề theo chuyên đề" },
+	{ value: "vsat", label: "Đề VSAT" },
+];
+
 // Chuyển chuỗi đáp án ngắn sang mảng đúng 4 ô ký tự
 const parseShortChars = (str = "") => {
 	const cleaned = String(str).slice(0, 4).split("");
@@ -23,48 +34,48 @@ const parseShortChars = (str = "") => {
 };
 
 const buildInitialRows = (mcqCount, tfCount, shortCount, existing = []) => {
-	const existingMap = new Map(existing.map((item) => [Number(item.number), item]));
+	const existingMcq = existing.filter((item) => item.type === "mcq");
+	const existingTf = existing.filter((item) => item.type === "tf");
+	const existingShort = existing.filter((item) => item.type === "short");
 	const rows = [];
-	let num = 1;
 
-	// Phần I: Trắc nghiệm 4 lựa chọn
+	// Phần I: Trắc nghiệm 4 lựa chọn (mặc định Câu 1 -> mcqCount)
 	for (let i = 0; i < mcqCount; i++) {
-		const prev = existingMap.get(num);
+		const prev = existingMcq[i];
 		rows.push({
-			number: num,
+			id: prev?.id || `mcq-${i + 1}`,
+			number: prev?.number ?? i + 1,
 			type: "mcq",
-			correctAnswer:
-				prev?.type === "mcq" ? (prev.correctAnswer ?? "") : "",
+			correctAnswer: prev?.correctAnswer ?? "",
 			points: prev?.points !== undefined ? prev.points : 0.25,
 		});
-		num++;
 	}
 
-	// Phần II: Đúng / Sai (4 ý)
+	// Phần II: Đúng / Sai (mặc định bắt đầu lại từ Câu 1 -> tfCount)
 	for (let i = 0; i < tfCount; i++) {
-		const prev = existingMap.get(num);
+		const prev = existingTf[i];
 		rows.push({
-			number: num,
+			id: prev?.id || `tf-${i + 1}`,
+			number: prev?.number ?? i + 1,
 			type: "tf",
-			correctAnswer: prev?.type === "tf" ? (prev.correctAnswer ?? "") : "",
+			correctAnswer: prev?.correctAnswer ?? "",
 			points: prev?.points !== undefined ? prev.points : 0.25,
 		});
-		num++;
 	}
 
-	// Phần III: Trả lời ngắn (4 ô điền ký tự)
+	// Phần III: Trả lời ngắn (mặc định bắt đầu lại từ Câu 1 -> shortCount)
 	for (let i = 0; i < shortCount; i++) {
-		const prev = existingMap.get(num);
+		const prev = existingShort[i];
 		rows.push({
-			number: num,
+			id: prev?.id || `short-${i + 1}`,
+			number: prev?.number ?? i + 1,
 			type: "short",
 			correctAnswer:
-				prev?.type === "short" && prev.correctAnswer !== undefined
+				prev?.correctAnswer !== undefined
 					? String(prev.correctAnswer).slice(0, 4)
 					: "",
 			points: prev?.points !== undefined ? prev.points : 0.5,
 		});
-		num++;
 	}
 
 	return rows;
@@ -83,6 +94,7 @@ const ExamCreate = () => {
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
 	const [grade, setGrade] = useState(12);
+	const [category, setCategory] = useState("");
 	const [duration, setDuration] = useState(90);
 	const [maxAttempts, setMaxAttempts] = useState(0);
 	const [examType, setExamType] = useState("pdf");
@@ -94,6 +106,9 @@ const ExamCreate = () => {
 	const [tfCount, setTfCount] = useState(4);
 	const [shortCount, setShortCount] = useState(6);
 	const [answerKey, setAnswerKey] = useState(() => buildInitialRows(12, 4, 6));
+
+	// Lưu id câu đang được bấm sửa số câu
+	const [editingRowId, setEditingRowId] = useState(null);
 
 	// Ref để tự động nhảy con trỏ giữa 4 ô ký tự
 	const shortInputRefs = useRef({});
@@ -118,6 +133,7 @@ const ExamCreate = () => {
 				setTitle(data.title || "");
 				setDescription(data.description || "");
 				setGrade(data.grade || 12);
+				setCategory(data.category || "");
 				setDuration(data.duration || 90);
 				setMaxAttempts(data.maxAttempts ?? 0);
 				setExamType(data.examType || "bank");
@@ -132,7 +148,8 @@ const ExamCreate = () => {
 					setTfCount(tfs);
 					setShortCount(shorts);
 					setAnswerKey(
-						savedKey.map((item) => ({
+						savedKey.map((item, idx) => ({
+							id: `${item.type}-${idx + 1}`,
 							number: Number(item.number),
 							type: item.type,
 							correctAnswer: item.correctAnswer ?? "",
@@ -190,16 +207,28 @@ const ExamCreate = () => {
 		setAnswerKey((prev) => buildInitialRows(m, t, s, prev));
 	};
 
-	const updateRow = (number, patch) => {
+	const updateRow = (rowId, patch) => {
 		setAnswerKey((prev) =>
-			prev.map((row) => (row.number === number ? { ...row, ...patch } : row)),
+			prev.map((row) => (row.id === rowId ? { ...row, ...patch } : row)),
 		);
 	};
 
-	const updateTfPart = (number, subIndex, choice) => {
+	// Đánh số lại hàng loạt cho 1 phần (startFrom = 1 hoặc nối tiếp phần trước)
+	const renumberSection = (type, startFrom = 1) => {
+		let counter = startFrom;
 		setAnswerKey((prev) =>
 			prev.map((row) => {
-				if (row.number !== number) return row;
+				if (row.type !== type) return row;
+				const nextNum = counter++;
+				return { ...row, number: nextNum };
+			}),
+		);
+	};
+
+	const updateTfPart = (rowId, subIndex, choice) => {
+		setAnswerKey((prev) =>
+			prev.map((row) => {
+				if (row.id !== rowId) return row;
 				const parts = (row.correctAnswer || "").split(",");
 				while (parts.length < 4) parts.push("");
 				parts[subIndex] = choice;
@@ -209,43 +238,41 @@ const ExamCreate = () => {
 	};
 
 	// Xử lý nhập từng ký tự vào 1 trong 4 ô của câu Trả lời ngắn
-	const handleShortCharChange = (number, boxIndex, rawVal) => {
-		// Chỉ lấy ký tự cuối cùng vừa gõ (1 ký tự/ô)
+	const handleShortCharChange = (rowId, boxIndex, rawVal) => {
 		const char = rawVal.slice(-1);
 		setAnswerKey((prev) =>
 			prev.map((row) => {
-				if (row.number !== number) return row;
+				if (row.id !== rowId) return row;
 				const chars = parseShortChars(row.correctAnswer);
 				chars[boxIndex] = char;
 				return { ...row, correctAnswer: chars.join("") };
 			}),
 		);
 
-		// Tự động nhảy sang ô tiếp theo nếu có nhập ký tự
 		if (char && boxIndex < 3) {
-			shortInputRefs.current[`${number}-${boxIndex + 1}`]?.focus();
+			shortInputRefs.current[`${rowId}-${boxIndex + 1}`]?.focus();
 		}
 	};
 
 	// Hỗ trợ phím Backspace lùi về ô trước & phím mũi tên trái/phải
-	const handleShortKeyDown = (number, boxIndex, e) => {
+	const handleShortKeyDown = (rowId, boxIndex, e) => {
 		if (e.key === "Backspace" && !e.currentTarget.value && boxIndex > 0) {
-			shortInputRefs.current[`${number}-${boxIndex - 1}`]?.focus();
+			shortInputRefs.current[`${rowId}-${boxIndex - 1}`]?.focus();
 		} else if (e.key === "ArrowLeft" && boxIndex > 0) {
-			shortInputRefs.current[`${number}-${boxIndex - 1}`]?.focus();
+			shortInputRefs.current[`${rowId}-${boxIndex - 1}`]?.focus();
 		} else if (e.key === "ArrowRight" && boxIndex < 3) {
-			shortInputRefs.current[`${number}-${boxIndex + 1}`]?.focus();
+			shortInputRefs.current[`${rowId}-${boxIndex + 1}`]?.focus();
 		}
 	};
 
 	// Hỗ trợ dán (Paste) chuỗi 4 ký tự liền lúc (VD: "-2,5" hoặc "1234")
-	const handleShortPaste = (number, e) => {
+	const handleShortPaste = (rowId, e) => {
 		e.preventDefault();
 		const pasted = (e.clipboardData.getData("text") || "").trim().slice(0, 4);
 		if (!pasted) return;
-		updateRow(number, { correctAnswer: pasted });
+		updateRow(rowId, { correctAnswer: pasted });
 		const targetIdx = Math.min(3, pasted.length - 1);
-		shortInputRefs.current[`${number}-${targetIdx}`]?.focus();
+		shortInputRefs.current[`${rowId}-${targetIdx}`]?.focus();
 	};
 
 	const applyBulkPoints = (type, value) => {
@@ -266,6 +293,80 @@ const ExamCreate = () => {
 		return sum + (item.type === "tf" ? pts * 4 : pts);
 	}, 0);
 
+	// Component nhỏ hiển thị tiêu đề "Câu X ✎" và cho phép click sửa số câu
+	const renderEditableQuestionNumber = (item) => {
+		const isEditing = editingRowId === item.id;
+		if (isEditing) {
+			return (
+				<div style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+					<strong style={{ fontSize: "0.9rem" }}>Câu</strong>
+					<input
+						type="number"
+						min={1}
+						max={500}
+						autoFocus
+						defaultValue={item.number}
+						onBlur={(e) => {
+							const nextNum = Math.max(1, Number(e.target.value) || 1);
+							updateRow(item.id, { number: nextNum });
+							setEditingRowId(null);
+						}}
+						onKeyDown={(e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								const nextNum = Math.max(1, Number(e.currentTarget.value) || 1);
+								updateRow(item.id, { number: nextNum });
+								setEditingRowId(null);
+							} else if (e.key === "Escape") {
+								setEditingRowId(null);
+							}
+						}}
+						style={{
+							width: "54px",
+							padding: "0.15rem 0.35rem",
+							borderRadius: "6px",
+							border: "1.5px solid #164e3f",
+							fontWeight: 700,
+							fontSize: "0.9rem",
+						}}
+					/>
+				</div>
+			);
+		}
+
+		return (
+			<button
+				type="button"
+				title="Nhấn để sửa số câu"
+				onClick={() => setEditingRowId(item.id)}
+				style={{
+					display: "inline-flex",
+					alignItems: "center",
+					gap: "0.3rem",
+					padding: "0.15rem 0.4rem",
+					marginLeft: "-0.4rem",
+					borderRadius: "6px",
+					border: "1px dashed transparent",
+					background: "transparent",
+					cursor: "pointer",
+					fontWeight: 700,
+					fontSize: "0.95rem",
+					color: "#0f172a",
+				}}
+				onMouseEnter={(e) => {
+					e.currentTarget.style.borderColor = "#94a3b8";
+					e.currentTarget.style.background = "#f8fafc";
+				}}
+				onMouseLeave={(e) => {
+					e.currentTarget.style.borderColor = "transparent";
+					e.currentTarget.style.background = "transparent";
+				}}>
+				<span>Câu {item.number}</span>
+				<span style={{ fontSize: "0.75rem", color: "#64748b" }}>✎</span>
+			</button>
+		);
+	};
+
 	const handleSubmit = async (e) => {
 		e.preventDefault();
 		if (!title.trim()) {
@@ -278,6 +379,24 @@ const ExamCreate = () => {
 				toast.error("Vui lòng thiết lập ít nhất 1 câu hỏi");
 				return;
 			}
+
+			// Kiểm tra trùng số câu trong cùng 1 phần
+			const seenByPart = new Set();
+			for (const q of answerKey) {
+				const key = `${q.type}-${q.number}`;
+				if (seenByPart.has(key)) {
+					const partName =
+						q.type === "mcq"
+							? "Phần I"
+							: q.type === "tf"
+								? "Phần II"
+								: "Phần III";
+					toast.error(`Bị trùng số Câu ${q.number} ở ${partName}. Vui lòng kiểm tra lại!`);
+					return;
+				}
+				seenByPart.add(key);
+			}
+
 			const unanswered = answerKey.find((question) => {
 				if (question.type === "mcq")
 					return !MCQ_OPTIONS.includes(question.correctAnswer);
@@ -291,9 +410,12 @@ const ExamCreate = () => {
 				return false;
 			});
 			if (unanswered) {
-				toast.error(`Vui lòng chọn đáp án đúng cho Câu ${unanswered.number}`);
+				const partLabel =
+					unanswered.type === "mcq" ? "Phần I" : "Phần II";
+				toast.error(`Vui lòng chọn đáp án đúng cho Câu ${unanswered.number} (${partLabel})`);
 				return;
 			}
+
 			const emptyShort = answerKey.find(
 				(q) => q.type === "short" && !String(q.correctAnswer || "").trim(),
 			);
@@ -320,6 +442,7 @@ const ExamCreate = () => {
 					title: title.trim(),
 					description: description.trim(),
 					grade: Number(grade),
+					category: category || "",
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
 				};
@@ -352,6 +475,7 @@ const ExamCreate = () => {
 				formData.append("title", title.trim());
 				formData.append("description", description.trim());
 				formData.append("grade", Number(grade));
+				formData.append("category", category || "");
 				formData.append("duration", Number(duration));
 				formData.append("maxAttempts", Number(maxAttempts) || 0);
 				formData.append("examType", "pdf");
@@ -373,6 +497,7 @@ const ExamCreate = () => {
 					title: title.trim(),
 					description: description.trim(),
 					grade: Number(grade),
+					category: category || "",
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
 					examType: "bank",
@@ -445,10 +570,10 @@ const ExamCreate = () => {
 							<select
 								className="tm-input"
 								value={grade}
-				onChange={(e) => {
-					setGrade(Number(e.target.value));
-					if (examType === "bank") setBankLoading(true);
-				}}>
+								onChange={(e) => {
+									setGrade(Number(e.target.value));
+									if (examType === "bank") setBankLoading(true);
+								}}>
 								{GRADES.map((g) => (
 									<option key={g} value={g}>
 										Lớp {g}
@@ -457,6 +582,22 @@ const ExamCreate = () => {
 							</select>
 						</label>
 
+						<label className="tm-field">
+							<span className="tm-label">Thể loại đề</span>
+							<select
+								className="tm-input"
+								value={category}
+								onChange={(e) => setCategory(e.target.value)}>
+								{EXAM_CATEGORY_OPTIONS.map((opt) => (
+									<option key={opt.value} value={opt.value}>
+										{opt.label}
+									</option>
+								))}
+							</select>
+						</label>
+					</div>
+
+					<div className="tm-filters tm-filters--four">
 						<label className="tm-field">
 							<span className="tm-label">Thời gian (phút)</span>
 							<input
@@ -467,19 +608,6 @@ const ExamCreate = () => {
 								required
 								value={duration}
 								onChange={(e) => setDuration(Number(e.target.value))}
-							/>
-						</label>
-					</div>
-
-					<div className="tm-filters tm-filters--four">
-						<label className="tm-field" style={{ gridColumn: "span 2" }}>
-							<span className="tm-label">Mô tả / Ghi chú</span>
-							<input
-								type="text"
-								className="tm-input"
-								value={description}
-								onChange={(e) => setDescription(e.target.value)}
-								placeholder="Ghi chú thêm cho học sinh..."
 							/>
 						</label>
 
@@ -496,21 +624,34 @@ const ExamCreate = () => {
 						</label>
 
 						{!isEdit && (
-							<label className="tm-field">
+							<label className="tm-field" style={{ gridColumn: "span 2" }}>
 								<span className="tm-label">Hình thức đề</span>
 								<select
 									className="tm-input"
 									value={examType}
-					onChange={(e) => {
-						const nextType = e.target.value;
-						setExamType(nextType);
-						setBankLoading(nextType === "bank");
-					}}>
+									onChange={(e) => {
+										const nextType = e.target.value;
+										setExamType(nextType);
+										setBankLoading(nextType === "bank");
+									}}>
 									<option value="pdf">Đề file PDF + Bảng đáp án</option>
 									<option value="bank">Chọn từ Ngân hàng câu hỏi</option>
 								</select>
 							</label>
 						)}
+					</div>
+
+					<div className="tm-filters tm-filters--four">
+						<label className="tm-field" style={{ gridColumn: "span 4" }}>
+							<span className="tm-label">Mô tả / Ghi chú</span>
+							<input
+								type="text"
+								className="tm-input"
+								value={description}
+								onChange={(e) => setDescription(e.target.value)}
+								placeholder="Ghi chú thêm cho học sinh..."
+							/>
+						</label>
 					</div>
 				</section>
 
@@ -643,9 +784,34 @@ const ExamCreate = () => {
 						{/* PHẦN I: TRẮC NGHIỆM */}
 						{mcqRows.length > 0 && (
 							<div>
-								<h3 className="tm-label" style={{ marginBottom: "0.5rem" }}>
-									Phần I. Trắc nghiệm 4 lựa chọn (Chỉnh đáp án & điểm từng câu)
-								</h3>
+								<div
+									style={{
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "space-between",
+										gap: "0.5rem",
+										marginBottom: "0.5rem",
+										flexWrap: "wrap",
+									}}>
+									<h3 className="tm-label" style={{ marginBottom: 0 }}>
+										Phần I. Trắc nghiệm 4 lựa chọn (Nhấn vào số câu để sửa)
+									</h3>
+									<button
+										type="button"
+										onClick={() => renumberSection("mcq", 1)}
+										style={{
+											padding: "0.2rem 0.6rem",
+											fontSize: "0.8rem",
+											borderRadius: "6px",
+											border: "1px solid #cbd5e1",
+											background: "#f8fafc",
+											color: "#1e293b",
+											fontWeight: 600,
+											cursor: "pointer",
+										}}>
+										Đánh lại từ Câu 1
+									</button>
+								</div>
 								<div
 									style={{
 										display: "grid",
@@ -654,7 +820,7 @@ const ExamCreate = () => {
 									}}>
 									{mcqRows.map((item) => (
 										<div
-											key={item.number}
+											key={item.id}
 											style={{
 												display: "flex",
 												alignItems: "center",
@@ -665,7 +831,7 @@ const ExamCreate = () => {
 												borderRadius: "8px",
 												background: "#fff",
 											}}>
-											<strong>Câu {item.number}</strong>
+											{renderEditableQuestionNumber(item)}
 											<div style={{ display: "flex", gap: "0.2rem" }}>
 												{MCQ_OPTIONS.map((opt) => {
 													const active = item.correctAnswer === opt;
@@ -674,7 +840,7 @@ const ExamCreate = () => {
 															key={opt}
 															type="button"
 															onClick={() =>
-																updateRow(item.number, { correctAnswer: opt })
+																updateRow(item.id, { correctAnswer: opt })
 															}
 															style={{
 																width: "26px",
@@ -700,7 +866,7 @@ const ExamCreate = () => {
 												aria-label={`Điểm câu ${item.number}`}
 												value={item.points}
 												onChange={(e) =>
-													updateRow(item.number, {
+													updateRow(item.id, {
 														points: Math.max(0, Number(e.target.value)),
 													})
 												}
@@ -721,9 +887,51 @@ const ExamCreate = () => {
 						{/* PHẦN II: ĐÚNG / SAI */}
 						{tfRows.length > 0 && (
 							<div>
-								<h3 className="tm-label" style={{ marginBottom: "0.5rem" }}>
-									Phần II. Câu hỏi Đúng / Sai (Điểm tính trên mỗi ý đúng)
-								</h3>
+								<div
+									style={{
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "space-between",
+										gap: "0.5rem",
+										marginBottom: "0.5rem",
+										flexWrap: "wrap",
+									}}>
+									<h3 className="tm-label" style={{ marginBottom: 0 }}>
+										Phần II. Câu hỏi Đúng / Sai (Điểm tính trên mỗi ý đúng)
+									</h3>
+									<div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+										<button
+											type="button"
+											onClick={() => renumberSection("tf", 1)}
+											style={{
+												padding: "0.2rem 0.6rem",
+												fontSize: "0.8rem",
+												borderRadius: "6px",
+												border: "1px solid #164e3f",
+												background: "#f0fdf4",
+												color: "#164e3f",
+												fontWeight: 600,
+												cursor: "pointer",
+											}}>
+											Đánh lại từ Câu 1
+										</button>
+										<button
+											type="button"
+											onClick={() => renumberSection("tf", mcqRows.length + 1)}
+											style={{
+												padding: "0.2rem 0.6rem",
+												fontSize: "0.8rem",
+												borderRadius: "6px",
+												border: "1px solid #cbd5e1",
+												background: "#f8fafc",
+												color: "#1e293b",
+												fontWeight: 600,
+												cursor: "pointer",
+											}}>
+											Nối tiếp Phần I (Câu {mcqRows.length + 1})
+										</button>
+									</div>
+								</div>
 								<div
 									style={{
 										display: "grid",
@@ -735,7 +943,7 @@ const ExamCreate = () => {
 										while (parts.length < 4) parts.push("");
 										return (
 											<div
-												key={item.number}
+												key={item.id}
 												style={{
 													padding: "0.65rem 0.75rem",
 													border: "1px solid #d7e3dc",
@@ -749,7 +957,7 @@ const ExamCreate = () => {
 														justifyContent: "space-between",
 														marginBottom: "0.45rem",
 													}}>
-													<strong>Câu {item.number}</strong>
+													{renderEditableQuestionNumber(item)}
 													<label
 														style={{
 															display: "flex",
@@ -764,7 +972,7 @@ const ExamCreate = () => {
 															min={0}
 															value={item.points}
 															onChange={(e) =>
-																updateRow(item.number, {
+																updateRow(item.id, {
 																	points: Math.max(0, Number(e.target.value)),
 																})
 															}
@@ -797,7 +1005,7 @@ const ExamCreate = () => {
 																		key={choice}
 																		type="button"
 																		onClick={() =>
-																			updateTfPart(item.number, idx, choice)
+																			updateTfPart(item.id, idx, choice)
 																		}
 																		style={{
 																			padding: "0.15rem 0.55rem",
@@ -831,9 +1039,53 @@ const ExamCreate = () => {
 						{/* PHẦN III: TRẢ LỜI NGẮN (4 Ô KÝ TỰ) */}
 						{shortRows.length > 0 && (
 							<div>
-								<h3 className="tm-label" style={{ marginBottom: "0.25rem" }}>
-									Phần III. Câu hỏi Trả lời ngắn (4 ô ký tự — mỗi ô 1 ký tự: số, dấu trừ "-", dấu phẩy ",")
-								</h3>
+								<div
+									style={{
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "space-between",
+										gap: "0.5rem",
+										marginBottom: "0.25rem",
+										flexWrap: "wrap",
+									}}>
+									<h3 className="tm-label" style={{ marginBottom: 0 }}>
+										Phần III. Câu hỏi Trả lời ngắn (4 ô ký tự — mỗi ô 1 ký tự: số, dấu trừ "-", dấu phẩy ",")
+									</h3>
+									<div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+										<button
+											type="button"
+											onClick={() => renumberSection("short", 1)}
+											style={{
+												padding: "0.2rem 0.6rem",
+												fontSize: "0.8rem",
+												borderRadius: "6px",
+												border: "1px solid #164e3f",
+												background: "#f0fdf4",
+												color: "#164e3f",
+												fontWeight: 600,
+												cursor: "pointer",
+											}}>
+											Đánh lại từ Câu 1
+										</button>
+										<button
+											type="button"
+											onClick={() =>
+												renumberSection("short", mcqRows.length + tfRows.length + 1)
+											}
+											style={{
+												padding: "0.2rem 0.6rem",
+												fontSize: "0.8rem",
+												borderRadius: "6px",
+												border: "1px solid #cbd5e1",
+												background: "#f8fafc",
+												color: "#1e293b",
+												fontWeight: 600,
+												cursor: "pointer",
+											}}>
+											Nối tiếp Phần II (Câu {mcqRows.length + tfRows.length + 1})
+										</button>
+									</div>
+								</div>
 								<p className="tm-meta" style={{ marginTop: 0, marginBottom: "0.6rem" }}>
 									Ví dụ: Nếu đáp án là <strong>-2,5</strong> thì điền lần lượt 4 ô là{" "}
 									<code>[-] [2] [,] [5]</code>. Nếu ít hơn 4 ký tự (VD: <strong>18</strong>), điền 2 ô đầu{" "}
@@ -850,7 +1102,7 @@ const ExamCreate = () => {
 										const chars = parseShortChars(item.correctAnswer);
 										return (
 											<div
-												key={item.number}
+												key={item.id}
 												style={{
 													display: "flex",
 													alignItems: "center",
@@ -861,7 +1113,7 @@ const ExamCreate = () => {
 													borderRadius: "8px",
 													background: "#fff",
 												}}>
-												<strong>Câu {item.number}</strong>
+												{renderEditableQuestionNumber(item)}
 
 												{/* 4 ô điền ký tự */}
 												<div
@@ -874,7 +1126,7 @@ const ExamCreate = () => {
 														<input
 															key={boxIdx}
 															ref={(el) => {
-																shortInputRefs.current[`${item.number}-${boxIdx}`] = el;
+																shortInputRefs.current[`${item.id}-${boxIdx}`] = el;
 															}}
 															type="text"
 															maxLength={1}
@@ -882,15 +1134,15 @@ const ExamCreate = () => {
 															value={chars[boxIdx]}
 															onChange={(e) =>
 																handleShortCharChange(
-																	item.number,
+																	item.id,
 																	boxIdx,
 																	e.target.value,
 																)
 															}
 															onKeyDown={(e) =>
-																handleShortKeyDown(item.number, boxIdx, e)
+																handleShortKeyDown(item.id, boxIdx, e)
 															}
-															onPaste={(e) => handleShortPaste(item.number, e)}
+															onPaste={(e) => handleShortPaste(item.id, e)}
 															style={{
 																width: "32px",
 																height: "36px",
@@ -916,7 +1168,7 @@ const ExamCreate = () => {
 													aria-label={`Điểm câu ${item.number}`}
 													value={item.points}
 													onChange={(e) =>
-														updateRow(item.number, {
+														updateRow(item.id, {
 															points: Math.max(0, Number(e.target.value)),
 														})
 													}
@@ -968,36 +1220,38 @@ const ExamCreate = () => {
 								<LoadingState message="Đang tải câu hỏi..." />
 							) : filteredBank.length === 0 ? (
 								<p className="tm-state">Không có câu hỏi phù hợp.</p>
-							) : filteredBank.map((q) => {
-								const checked = selectedQuestions.includes(q._id);
-								return (
-									<label
-										key={q._id}
-										style={{
-											display: "flex",
-											alignItems: "flex-start",
-											gap: "0.65rem",
-											padding: "0.65rem",
-											border: checked ? "1px solid #164e3f" : "1px solid #e2e8f0",
-											borderRadius: "8px",
-											background: checked ? "#f0fdf4" : "#fff",
-											cursor: "pointer",
-										}}>
-										<input
-											type="checkbox"
-											checked={checked}
-											onChange={() => toggleBankQuestion(q._id)}
-										/>
-										<div style={{ flex: 1 }}>
-											<MathText>{q.content}</MathText>
-											<div className="tm-meta" style={{ marginTop: "0.25rem" }}>
-												<span className="tm-tag">{q.topic}</span>
-												<span>{DIFFICULTY_LABELS[q.difficulty]}</span>
+							) : (
+								filteredBank.map((q) => {
+									const checked = selectedQuestions.includes(q._id);
+									return (
+										<label
+											key={q._id}
+											style={{
+												display: "flex",
+												alignItems: "flex-start",
+												gap: "0.65rem",
+												padding: "0.65rem",
+												border: checked ? "1px solid #164e3f" : "1px solid #e2e8f0",
+												borderRadius: "8px",
+												background: checked ? "#f0fdf4" : "#fff",
+												cursor: "pointer",
+											}}>
+											<input
+												type="checkbox"
+												checked={checked}
+												onChange={() => toggleBankQuestion(q._id)}
+											/>
+											<div style={{ flex: 1 }}>
+												<MathText>{q.content}</MathText>
+												<div className="tm-meta" style={{ marginTop: "0.25rem" }}>
+													<span className="tm-tag">{q.topic}</span>
+													<span>{DIFFICULTY_LABELS[q.difficulty]}</span>
+												</div>
 											</div>
-										</div>
-									</label>
-								);
-							})}
+										</label>
+									);
+								})
+							)}
 						</div>
 					</section>
 				)}

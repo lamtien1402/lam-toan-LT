@@ -24,6 +24,8 @@ const EMPTY_OPTIONS = MCQ_OPTIONS.map((label) => ({ label, text: "" }));
 
 const EMPTY_FORM = {
 	content: "",
+	image: "", // URL hoặc data URL (base64)
+	imageFile: null, // Chỉ giữ tham chiếu file để hiển thị tên khi xem trước
 	explanation: "",
 	topic: "",
 	grade: 12,
@@ -31,6 +33,8 @@ const EMPTY_FORM = {
 	options: EMPTY_OPTIONS,
 	correctAnswer: "A",
 };
+
+const getQuestionImage = (q) => q?.image || q?.imageUrl || q?.img || "";
 
 const QuestionManager = () => {
 	const { user } = useAuth();
@@ -66,7 +70,6 @@ const QuestionManager = () => {
 				limit: DEFAULT_PAGE_SIZE,
 			});
 			const { data } = await axiosClient.get(`/questions?${params}`);
-			// Vừa xóa hết câu của trang cuối thì lùi về trang trước
 			if (data.questions.length === 0 && page > 1) {
 				setPage(page - 1);
 				return;
@@ -82,7 +85,6 @@ const QuestionManager = () => {
 	}, [appliedFilters, page]);
 
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchQuestions();
 	}, [fetchQuestions]);
 
@@ -102,41 +104,121 @@ const QuestionManager = () => {
 		}));
 	};
 
+	const applyImageFile = (file) => {
+		if (!file) return;
+		if (!file.type.startsWith("image/")) {
+			toast.error("Vui lòng chọn hoặc dán tệp hình ảnh hợp lệ");
+			return;
+		}
+
+		const reader = new FileReader();
+		reader.onload = () => {
+			setFormData((previous) => ({
+				...previous,
+				image: typeof reader.result === "string" ? reader.result : "",
+				imageFile: file,
+			}));
+			clearError("image");
+		};
+		reader.readAsDataURL(file);
+	};
+
+	const handleImageFileChange = (e) => {
+		const file = e.target.files?.[0];
+		applyImageFile(file);
+	};
+
+	const handleImagePaste = (e) => {
+		const items = e.clipboardData?.items;
+		if (!items) return;
+
+		for (const item of items) {
+			if (item.type && item.type.startsWith("image/")) {
+				const file = item.getAsFile();
+				if (file) {
+					e.preventDefault();
+					applyImageFile(file);
+					toast.info("Đã dán hình kèm theo");
+					break;
+				}
+			}
+		}
+	};
+
+	const handleRemoveImage = () => {
+		setFormData((previous) => ({
+			...previous,
+			image: "",
+			imageFile: null,
+		}));
+		const fileInput = document.getElementById("question-image-file");
+		if (fileInput) fileInput.value = "";
+	};
+
 	const resetForm = () => {
 		setErrors({});
 		setEditingId(null);
-		setFormData({
-			...formData,
-			content: "",
-			explanation: "",
-			options: EMPTY_OPTIONS,
-		});
+		setFormData((previous) => ({
+			...EMPTY_FORM,
+			topic: previous.topic ?? "",
+			grade: previous.grade,
+			difficulty: previous.difficulty,
+			options: EMPTY_OPTIONS.map((opt) => ({ ...opt })),
+		}));
+		const fileInput = document.getElementById("question-image-file");
+		if (fileInput) fileInput.value = "";
 	};
 
 	const startEdit = (question) => {
 		setErrors({});
 		setEditingId(question._id);
 		setFormData({
-			content: question.content,
+			content: question.content ?? "",
+			image: getQuestionImage(question),
+			imageFile: null,
 			explanation: question.explanation ?? "",
-			topic: question.topic,
-			grade: question.grade,
-			difficulty: question.difficulty,
+			topic: question.topic ?? "",
+			grade: Number(question.grade) || 12,
+			difficulty: question.difficulty ?? "easy",
 			options: question.options.map(({ label, text }) => ({ label, text })),
-			correctAnswer: question.correctAnswer,
+			correctAnswer: question.correctAnswer ?? "A",
 		});
 		window.scrollTo({ top: 0, behavior: "smooth" });
 	};
+
+	const buildPayload = () => ({
+		content: (formData.content || "").trim(),
+		image: (formData.image || "").trim(),
+		explanation: (formData.explanation || "").trim(),
+		topic: (formData.topic || "").trim(),
+		grade: Number(formData.grade),
+		difficulty: formData.difficulty,
+		options: formData.options.map((opt) => ({
+			label: opt.label,
+			text: (opt.text || "").trim(),
+		})),
+		correctAnswer: formData.correctAnswer,
+	});
 
 	const handleSubmit = async (e) => {
 		e.preventDefault();
 		setErrors({});
 		try {
-			if (editingId) await axiosClient.put(`/questions/${editingId}`, formData);
-			else await axiosClient.post("/questions", formData);
+			const payload = buildPayload();
+
+			if (editingId) {
+				await axiosClient.put(`/questions/${editingId}`, payload);
+			} else {
+				await axiosClient.post("/questions", payload);
+			}
+
 			toast.success(editingId ? "Đã cập nhật câu hỏi" : "Thêm câu hỏi thành công");
 			resetForm();
-			fetchQuestions();
+			if (!editingId && page !== 1) {
+				setPage(1);
+			} else {
+				fetchQuestions();
+			}
 		} catch (error) {
 			if (!showErrors(error))
 				toast.error(getErrorMessage(error, "Không thể lưu câu hỏi"));
@@ -177,6 +259,7 @@ const QuestionManager = () => {
 					<h2 className="tm-heading">
 						{editingId ? "Sửa câu hỏi" : "Thêm câu hỏi mới"}
 					</h2>
+
 					<div className="tm-field">
 						<label
 							htmlFor="question-content"
@@ -207,20 +290,81 @@ const QuestionManager = () => {
 						)}
 					</div>
 
+					{/* Ô Hình kèm theo: hỗ trợ chọn file + copy dán (Ctrl+V) + link ảnh */}
+					<div
+						className="tm-field"
+						onPaste={handleImagePaste}>
+						<label
+							htmlFor="question-image-paste"
+							className="tm-label">
+							Hình kèm theo (không bắt buộc)
+						</label>
+
+						<div className="tm-paste-box">
+							<input
+								id="question-image-paste"
+								{...fieldProps("image")}
+								type="text"
+								placeholder="Click vào đây rồi nhấn Ctrl+V để dán ảnh, hoặc dán link ảnh..."
+								className="tm-input"
+								value={formData.image.startsWith("data:") ? "" : formData.image}
+								onChange={(e) =>
+									setFormData((previous) => ({
+										...previous,
+										image: e.target.value,
+										imageFile: null,
+									}))
+								}
+							/>
+							<div className="tm-file-row">
+								<input
+									id="question-image-file"
+									type="file"
+									accept="image/*"
+									className="tm-input"
+									onChange={handleImageFileChange}
+								/>
+								{formData.image && (
+									<button
+										type="button"
+										className="tm-btn tm-btn--ghost"
+										onClick={handleRemoveImage}>
+										Gỡ hình
+									</button>
+								)}
+							</div>
+						</div>
+
+						<FieldError message={errors.image} />
+
+						{formData.image && (
+							<div className="tm-preview tm-preview--editor">
+								<span className="tm-preview__label">
+									Xem trước hình kèm theo
+									{formData.imageFile ? ` (${formData.imageFile.name})` : ""}
+								</span>
+								<img
+									src={formData.image}
+									alt="Hình kèm theo câu hỏi"
+									className="tm-q__image-preview"
+								/>
+							</div>
+						)}
+					</div>
+
 					<div className="tm-form__pair">
 						<div className="tm-field">
 							<label
 								htmlFor="question-topic"
 								className="tm-label">
-								Chuyên đề
+								Chuyên đề (không bắt buộc)
 							</label>
 							<input
 								id="question-topic"
 								{...fieldProps("topic")}
 								type="text"
 								list="question-topics"
-								placeholder="Chuyên đề"
-								required
+								placeholder="Chuyên đề (không bắt buộc)"
 								className="tm-input"
 								value={formData.topic}
 								onChange={(e) =>
@@ -248,7 +392,7 @@ const QuestionManager = () => {
 								className="tm-input"
 								value={formData.grade}
 								onChange={(e) =>
-									setFormData({ ...formData, grade: e.target.value })
+									setFormData({ ...formData, grade: Number(e.target.value) })
 								}>
 								{GRADES.map((g) => (
 									<option
@@ -450,56 +594,98 @@ const QuestionManager = () => {
 
 					{loading ? (
 						<LoadingState message="Đang tải danh sách câu hỏi..." />
-					) : questions.map((q) => (
-						<article
-							key={q._id}
-							className="tm-q">
-							<div className="tm-q__head">
-								<div className="tm-q__content">
-									<MathText>{q.content}</MathText>
-								</div>
-								{canManage(user, q.createdBy) && (
-									<div className="tm-actions">
-										<button
-											type="button"
-											onClick={() => startEdit(q)}
-											className="tm-action">
-											Sửa
-										</button>
-										<button
-											type="button"
-											onClick={() => handleDelete(q._id)}
-											className="tm-danger">
-											Xóa
-										</button>
+					) : (
+						questions.map((q) => {
+							const attachedImage = getQuestionImage(q);
+							return (
+								<article
+									key={q._id}
+									className="tm-q">
+									<div className="tm-q__head">
+										<div className="tm-q__content">
+											<MathText>{q.content}</MathText>
+										</div>
+										{canManage(user, q.createdBy) && (
+											<div className="tm-actions">
+												<button
+													type="button"
+													onClick={() => startEdit(q)}
+													className="tm-action">
+													Sửa
+												</button>
+												<button
+													type="button"
+													onClick={() => handleDelete(q._id)}
+													className="tm-danger">
+													Xóa
+												</button>
+											</div>
+										)}
 									</div>
-								)}
-							</div>
-							<div className="tm-answers">
-								{q.options.map((opt) => (
-									<div
-										key={opt.label}
-										className={
-											q.correctAnswer === opt.label
-												? "tm-answer tm-answer--correct"
-												: "tm-answer"
-										}>
-										<span className="tm-bubble">{opt.label}</span>
-										<span>
-											<MathText>{opt.text}</MathText>
+
+									<div className="tm-answers">
+										{q.options.map((opt) => (
+											<div
+												key={opt.label}
+												className={
+													q.correctAnswer === opt.label
+														? "tm-answer tm-answer--correct"
+														: "tm-answer"
+												}>
+												<span className="tm-bubble">{opt.label}</span>
+												<span>
+													<MathText>{opt.text}</MathText>
+												</span>
+											</div>
+										))}
+									</div>
+
+									{attachedImage && (
+										<div
+											className="tm-q__attached-image"
+											style={{
+												marginTop: "0.75rem",
+												padding: "0.65rem 0.8rem",
+												border: "1px solid #d7e3dc",
+												borderRadius: "8px",
+												background: "#f8fafc",
+											}}>
+											<div
+												style={{
+													fontSize: "0.82rem",
+													fontWeight: 700,
+													color: "#164e3f",
+													marginBottom: "0.45rem",
+												}}>
+												Hình ảnh kèm theo
+											</div>
+											<img
+												src={attachedImage}
+												alt="Hình ảnh kèm theo câu hỏi"
+												className="tm-q__image"
+												style={{
+													display: "block",
+													maxWidth: "100%",
+													maxHeight: "320px",
+													objectFit: "contain",
+													borderRadius: "6px",
+													background: "#ffffff",
+												}}
+											/>
+										</div>
+									)}
+
+									<div className="tm-meta">
+										<span className="tm-tag">Lớp {q.grade}</span>
+										{q.topic && <span className="tm-tag">{q.topic}</span>}
+										<span className={`tm-level tm-level--${q.difficulty}`}>
+											{DIFFICULTY_LABELS[q.difficulty] ?? q.difficulty}
 										</span>
 									</div>
-								))}
-							</div>
-							<div className="tm-meta">
-								<span className="tm-tag">Lớp {q.grade}</span>
-								<span className="tm-tag">{q.topic}</span>
-								<span className={`tm-level tm-level--${q.difficulty}`}>
-									{DIFFICULTY_LABELS[q.difficulty] ?? q.difficulty}
-								</span>
-							</div>
-						</article>
-					))}
+								</article>
+							);
+						})
+					)}
 					{!loading && questions.length === 0 && (
 						<p className="tm-state">Không có câu hỏi phù hợp.</p>
 					)}
