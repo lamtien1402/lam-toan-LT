@@ -22,5 +22,5 @@
 	"maxUploadSizeBytes": 20971520,
 	"allowedMaterialExtensions": ["pdf", "doc", "docx", "jpg", "jpeg", "png"],
 	"wordMaterialExtensions": ["doc", "docx"],
-	"minScoreForAnswers": 9
+	"minScoreForAnswers": 8
 }
