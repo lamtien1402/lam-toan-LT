@@ -998,12 +998,7 @@ const ExamTake = () => {
 										}}>
 										Phần I. Trắc nghiệm 4 lựa chọn
 									</div>
-									<div
-										style={{
-											display: "grid",
-											gridTemplateColumns: "1fr 1fr",
-											gap: "0.4rem",
-										}}>
+									<div className="tm-exam-pdf__answer-grid">
 										{mcqSheet.map((item) => {
 											const chosen = selectedPdfOf(item.number);
 											return (

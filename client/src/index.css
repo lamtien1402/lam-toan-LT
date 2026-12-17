@@ -1284,6 +1284,12 @@ textarea.tm-input {
 	grid-template-columns: minmax(0, 1fr) 365px;
 }
 
+.tm-exam-pdf__answer-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.4rem;
+}
+
 .tm-exam-pdf__layout--answer-hidden {
 	grid-template-columns: minmax(0, 1fr);
 }
@@ -1470,8 +1476,8 @@ textarea.tm-input {
 
 	.tm-exam-pdf__layout {
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: minmax(12rem, 38vh) minmax(0, 1fr);
-		overflow-y: auto;
+		grid-template-rows: minmax(0, 1fr) minmax(0, 33vh);
+		overflow: hidden;
 	}
 
 	.tm-exam-pdf__layout > :first-child {
@@ -1481,11 +1487,22 @@ textarea.tm-input {
 
 	.tm-exam-pdf__layout > aside {
 		min-height: 0;
+		overscroll-behavior-y: contain;
+	}
+
+	.tm-exam-pdf__answer-grid {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	.tm-exam-pdf__layout--answer-hidden {
 		grid-template-rows: minmax(0, 1fr);
 		overflow: hidden;
+	}
+
+	@supports (height: 100dvh) {
+		.tm-exam-pdf__layout {
+			grid-template-rows: minmax(0, 1fr) minmax(0, 33dvh);
+		}
 	}
 }
 
