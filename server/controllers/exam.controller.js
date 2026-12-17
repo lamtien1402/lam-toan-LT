@@ -327,6 +327,50 @@ const regradeAllResultsForExam = async (examId) => {
 	};
 };
 
+const clearExamResultsAndRevertElo = async (examId) => {
+	const resultsToReset = await Result.find({
+		exam: examId,
+		isTrial: { $ne: true },
+	})
+		.select("student eloAward")
+		.lean();
+
+	const eloRevertByStudent = new Map();
+	for (const item of resultsToReset) {
+		const award = Number(item.eloAward) || 0;
+		if (!item.student || award === 0) continue;
+		const key = String(item.student);
+		eloRevertByStudent.set(key, (eloRevertByStudent.get(key) || 0) - award);
+	}
+
+	const [deletedResults, deletedAttempts] = await Promise.all([
+		Result.deleteMany({ exam: examId }),
+		ExamAttempt.deleteMany({ exam: examId }),
+	]);
+
+	for (const [studentId, delta] of eloRevertByStudent.entries()) {
+		if (delta === 0) continue;
+		await User.updateOne(
+			{
+				_id: studentId,
+				role: "student",
+				$or: [{ elo: { $exists: false } }, { elo: null }],
+			},
+			{ $set: { elo: 1000 } },
+		);
+		await User.updateOne(
+			{ _id: studentId, role: "student" },
+			{ $inc: { elo: delta } },
+		);
+	}
+
+	return {
+		deletedResultsCount: deletedResults.deletedCount ?? resultsToReset.length,
+		deletedAttemptsCount: deletedAttempts.deletedCount ?? 0,
+		eloResetStudents: eloRevertByStudent.size,
+	};
+};
+
 // [Giáo viên] Tạo bài thi mới (Hỗ trợ cả đề ngân hàng câu hỏi và đề upload PDF)
 exports.createExam = async (req, res) => {
 	const {
@@ -967,14 +1011,23 @@ exports.updateExam = async (req, res) => {
 	});
 };
 
+exports.resetExamResults = async (req, res) => {
+	const exam = await findOwnedExam(req.params.id, req.user);
+	const resetSummary = await clearExamResultsAndRevertElo(exam._id);
+	res.json({
+		message: "Đã reset toàn bộ điểm và Elo của đề thi này",
+		...resetSummary,
+	});
+};
+
 exports.deleteExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
-	await Promise.all([
-		Result.deleteMany({ exam: exam._id }),
-		ExamAttempt.deleteMany({ exam: exam._id }),
-	]);
+	const resetSummary = await clearExamResultsAndRevertElo(exam._id);
 	await exam.deleteOne();
-	res.json({ message: "Xóa đề thi và kết quả liên quan thành công" });
+	res.json({
+		message: "Xóa đề thi và reset toàn bộ điểm, Elo liên quan thành công",
+		...resetSummary,
+	});
 };
 
 // [Học sinh] Hủy lượt bắt đầu tạm nếu chọn "Đợi em xíu" hoặc bấm nút X
@@ -997,3 +1050,5 @@ exports.cancelAttempt = async (req, res) => {
 	}
 	res.json({ message: "Đã tạm hoãn lượt thi" });
 };
+
+exports.regradeAllResultsForExam = regradeAllResultsForExam;

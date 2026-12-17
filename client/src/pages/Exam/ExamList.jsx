@@ -81,6 +81,7 @@ const getExamStructureText = (exam) => {
 const ExamList = () => {
 	const [exams, setExams] = useState([]);
 	const [loading, setLoading] = useState(true);
+	const [resettingId, setResettingId] = useState(null);
 	const { user } = useAuth();
 	const navigate = useNavigate();
 	const isStudent = user?.role === "student";
@@ -128,6 +129,32 @@ const ExamList = () => {
 			fetchExams();
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Không thể đổi trạng thái"));
+		}
+	};
+
+	const handleResetExam = async (exam) => {
+		if (resettingId) return;
+
+		const ok = await confirmDialog({
+			title: "Reset lại đề thi?",
+			text: `Toàn bộ bài làm, lượt đang thi và phần Elo từ đề "${exam.title}" của học sinh sẽ bị xóa/hoàn lại. Đề thi vẫn được giữ nguyên.`,
+			confirmText: "Reset đề",
+			danger: true,
+		});
+		if (!ok) return;
+
+		setResettingId(exam._id);
+		try {
+			const { data } = await axiosClient.post(`/exams/${exam._id}/reset`);
+			toast.success(
+				data?.message ||
+					`Đã reset ${data?.deletedResultsCount ?? 0} bài làm và cập nhật Elo cho ${data?.eloResetStudents ?? 0} học sinh`,
+			);
+			fetchExams();
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Không thể reset đề thi"));
+		} finally {
+			setResettingId(null);
 		}
 	};
 
@@ -227,6 +254,7 @@ const ExamList = () => {
 
 	const renderTeacherActions = (exam) => {
 		if (!canManage(user, exam.createdBy?._id)) return null;
+		const isResetting = resettingId === exam._id;
 		return (
 			<div className="tm-actions">
 				<Link
@@ -244,6 +272,13 @@ const ExamList = () => {
 					className="tm-action"
 					onClick={() => toggleStatus(exam)}>
 					{exam.isActive ? "Đóng đề" : "Mở đề"}
+				</button>
+				<button
+					type="button"
+					className="tm-action"
+					disabled={isResetting}
+					onClick={() => handleResetExam(exam)}>
+					{isResetting ? "Đang reset..." : "Reset đề"}
 				</button>
 				<button
 					type="button"

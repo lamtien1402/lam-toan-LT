@@ -8,6 +8,7 @@ const {
 	getExams,
 	getExamByIdForTeacher,
 	toggleExamStatus,
+	resetExamResults,
 	deleteExam,
 	updateExam,
 } = require("../controllers/exam.controller");
@@ -41,6 +42,7 @@ router.get("/:id/take", protect, authorize(...LEARNER_ROLES), idParam(), validat
 router.delete("/:id/attempt", protect, authorize(...LEARNER_ROLES), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);
 router.put("/:id/toggle-status", protect, teacher, idParam(), validate, toggleExamStatus);
+router.post("/:id/reset", protect, teacher, idParam(), validate, resetExamResults);
 router.put("/:id", protect, teacher, idParam(), examUpdateRules, validate, updateExam);
 router.delete("/:id", protect, teacher, idParam(), validate, deleteExam);
 

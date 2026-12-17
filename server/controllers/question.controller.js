@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Question = require("../models/Question");
 const Exam = require("../models/Exam");
+const { regradeAllResultsForExam } = require("./exam.controller");
 const escapeRegex = require("../utils/escapeRegex");
 const {
 	HttpError,
@@ -111,9 +112,34 @@ exports.getRandomQuestions = async (req, res) => {
 
 exports.updateQuestion = async (req, res) => {
 	const question = await findOwnedQuestion(req.params.id, req.user);
+	const previousCorrectAnswer = question.correctAnswer;
+
 	question.set(definedOnly(pickFields(req.body)));
 	await question.save();
-	res.json(question);
+
+	let regradedExams = 0;
+	let regradedCount = 0;
+	let eloUpdatedStudents = 0;
+
+	if (question.correctAnswer !== previousCorrectAnswer) {
+		const affectedExams = await Exam.find({ questions: question._id })
+			.select("_id")
+			.lean();
+
+		for (const examItem of affectedExams) {
+			const summary = await regradeAllResultsForExam(examItem._id);
+			regradedExams += 1;
+			regradedCount += summary.regradedCount || 0;
+			eloUpdatedStudents += summary.eloUpdatedStudents || 0;
+		}
+	}
+
+	res.json({
+		...question.toObject(),
+		regradedExams,
+		regradedCount,
+		eloUpdatedStudents,
+	});
 };
 
 exports.deleteQuestion = async (req, res) => {

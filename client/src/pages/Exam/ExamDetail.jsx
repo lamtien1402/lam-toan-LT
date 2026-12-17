@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import { useAuth } from "../../context/AuthContext";
 import { canManage, DIFFICULTY_LABELS } from "../../constants";
+import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
@@ -15,6 +16,7 @@ const ExamDetail = () => {
 	const { user } = useAuth();
 	const [exam, setExam] = useState(null);
 	const [showAnswers, setShowAnswers] = useState(true);
+	const [resetting, setResetting] = useState(false);
 
 	useEffect(() => {
 		axiosClient
@@ -25,6 +27,31 @@ const ExamDetail = () => {
 				navigate("/exams");
 			});
 	}, [id, navigate]);
+
+	const handleResetExam = async () => {
+		if (!exam || resetting) return;
+
+		const ok = await confirmDialog({
+			title: "Reset lại đề thi?",
+			text: `Toàn bộ bài làm, lượt đang thi và phần Elo từ đề "${exam.title}" của học sinh sẽ bị xóa/hoàn lại. Đề thi vẫn được giữ nguyên.`,
+			confirmText: "Reset đề",
+			danger: true,
+		});
+		if (!ok) return;
+
+		setResetting(true);
+		try {
+			const { data } = await axiosClient.post(`/exams/${id}/reset`);
+			toast.success(
+				data?.message ||
+					`Đã reset ${data?.deletedResultsCount ?? 0} bài làm và cập nhật Elo cho ${data?.eloResetStudents ?? 0} học sinh`,
+			);
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Không thể reset đề thi"));
+		} finally {
+			setResetting(false);
+		}
+	};
 
 	if (!exam) return <LoadingState message="Đang tải đề thi..." />;
 
@@ -73,6 +100,13 @@ const ExamDetail = () => {
 								className="tm-btn tm-btn--ghost">
 								Sửa
 							</Link>
+							<button
+								type="button"
+								className="tm-btn tm-btn--ghost"
+								disabled={resetting}
+								onClick={handleResetExam}>
+								{resetting ? "Đang reset..." : "Reset đề"}
+							</button>
 						</>
 					)}
 					<button
