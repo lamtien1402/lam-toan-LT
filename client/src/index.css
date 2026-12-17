@@ -5424,10 +5424,12 @@ textarea.tm-input {
 }
 
 .vsat-hero__art > span {
-	font-family: Georgia, serif;
 	font-size: 4rem;
-	font-weight: 700;
 	line-height: 1;
+	display: inline-block;
+	transform-origin: center;
+	animation: vsatCloverSway 2.8s ease-in-out infinite;
+	filter: drop-shadow(0 6px 10px rgba(20, 83, 45, 0.28));
 }
 
 .vsat-hero__art > b {
@@ -5443,6 +5445,7 @@ textarea.tm-input {
 	background: #fff7dd;
 	border: 3px solid white;
 	border-radius: 50%;
+	animation: vsatBadgePulse 3s ease-in-out infinite;
 }
 
 .vsat-hero__art > i {
@@ -5451,8 +5454,48 @@ textarea.tm-input {
 	right: 1.8rem;
 	color: #fff1b6;
 	font-size: 1.15rem;
+	animation: vsatSparkleTwinkle 2.2s ease-in-out infinite;
 }
 
+@keyframes vsatCloverSway {
+	0%,
+	100% {
+		transform: translateY(0) rotate(-6deg) scale(1);
+	}
+	50% {
+		transform: translateY(-6px) rotate(6deg) scale(1.06);
+	}
+}
+
+@keyframes vsatBadgePulse {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.06);
+	}
+}
+
+@keyframes vsatSparkleTwinkle {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1) rotate(0deg);
+	}
+	50% {
+		opacity: 0.55;
+		transform: scale(1.22) rotate(15deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.vsat-hero__art > span,
+	.vsat-hero__art > b,
+	.vsat-hero__art > i {
+		animation: none;
+	}
+}
 .vsat-structure-strip {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
