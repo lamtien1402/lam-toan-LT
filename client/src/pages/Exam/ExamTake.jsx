@@ -998,48 +998,43 @@ const ExamTake = () => {
 										}}>
 										Phần I. Trắc nghiệm 4 lựa chọn
 									</div>
-									<div className="tm-exam-pdf__answer-grid">
+									<div
+										className="tm-exam-pdf__answer-grid"
+										style={{
+											"--tm-exam-pdf-answer-rows": Math.ceil(
+												mcqSheet.length / 2,
+											),
+										}}>
 										{mcqSheet.map((item) => {
 											const chosen = selectedPdfOf(item.number);
 											return (
 												<div
 													key={item.number}
+													className="tm-exam-pdf__answer-item"
 													style={{
-														display: "flex",
-														alignItems: "center",
-														justifyContent: "space-between",
-														padding: "0.32rem 0.45rem",
 														border: chosen
 															? "1px solid #164e3f"
 															: "1px solid #e2e8f0",
-														borderRadius: "6px",
 														background: chosen ? "#f0fdf4" : "#fff",
-														fontSize: "0.84rem",
 													}}>
 													<strong>Câu {item.number}:</strong>
-													<div style={{ display: "flex", gap: "0.18rem" }}>
+													<div className="tm-exam-pdf__answer-choices">
 														{MCQ_OPTIONS.map((opt) => {
 															const active = chosen === opt;
 															return (
 																<button
 																	key={opt}
 																	type="button"
+																	className="tm-exam-pdf__answer-choice"
 																	onClick={() =>
 																		handleSelectPdfMcq(item.number, opt)
 																	}
 																	style={{
-																		width: "24px",
-																		height: "24px",
-																		borderRadius: "50%",
 																		border: active
 																			? "1px solid #164e3f"
 																			: "1px solid #cbd5e1",
 																		background: active ? "#164e3f" : "#fff",
 																		color: active ? "#fff" : "#1e293b",
-																		fontSize: "0.78rem",
-																		fontWeight: 600,
-																		padding: 0,
-																		cursor: "pointer",
 																	}}>
 																	{opt}
 																</button>
@@ -1092,6 +1087,7 @@ const ExamTake = () => {
 													{TF_SUB_LABELS.map((sub, idx) => (
 														<div
 															key={sub}
+															className="tm-exam-pdf__tf-row"
 															style={{
 																display: "flex",
 																alignItems: "center",
@@ -1106,6 +1102,7 @@ const ExamTake = () => {
 																		<button
 																			key={choice}
 																			type="button"
+																			className="tm-exam-pdf__tf-choice"
 																			onClick={() =>
 																				handleSelectPdfTf(
 																					item.number,
@@ -1161,6 +1158,7 @@ const ExamTake = () => {
 											return (
 												<div
 													key={item.number}
+													className="tm-exam-pdf__short-item"
 													style={{
 														padding: "0.45rem 0.6rem",
 														border: "1px solid #e2e8f0",
@@ -1177,6 +1175,7 @@ const ExamTake = () => {
 														{chars.map((ch, idx) => (
 															<input
 																key={idx}
+																className="tm-exam-pdf__short-input"
 																ref={(el) => {
 																	shortInputRefs.current[
 																		`${item.number}-${idx}`
