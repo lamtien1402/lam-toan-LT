@@ -7,6 +7,25 @@ const MATCH_LABELS = ["A", "B", "C", "D", "E", "F"];
 const EXAM_DURATION_MINUTES = 90;
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
+const normalizePoints = (value, label) => {
+	const points = Number(value ?? 6);
+	if (!Number.isFinite(points) || points < 0 || points > 1000)
+		throw new HttpError(400, `Điểm của ${label} phải nằm trong khoảng 0–1000`);
+	return points;
+};
+
+const getQuestionCount = (sections = {}) =>
+	(sections.trueFalse?.length || 0) +
+	(sections.mcqGroups || []).reduce((count, group) => count + (group.questions?.length || 0), 0) +
+	(sections.matching?.length || 0) +
+	(sections.shortAnswer?.length || 0);
+
+const getMaxScore = (sections = {}) =>
+	(sections.trueFalse || []).reduce((total, question) => total + Number(question.points ?? 6), 0) +
+	(sections.mcqGroups || []).reduce((total, group) => total + (group.questions || []).reduce((sum, question) => sum + Number(question.points ?? 6), 0), 0) +
+	(sections.matching || []).reduce((total, question) => total + Number(question.points ?? 6), 0) +
+	(sections.shortAnswer || []).reduce((total, question) => total + Number(question.points ?? 6), 0);
+const roundScore = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 const checkImageUrl = (value) => {
 	const url = text(value);
 	if (url && !/^https:\/\/\S+$/i.test(url))
@@ -27,8 +46,8 @@ const normalizeOptions = (options, labels, message) => {
 
 const normalizeSections = (sections = {}) => {
 	const trueFalse = Array.isArray(sections.trueFalse) ? sections.trueFalse : [];
-	if (trueFalse.length !== 9)
-		throw new HttpError(400, "Phần I cần đúng 9 câu Đúng/Sai");
+	if (trueFalse.length < 1 || trueFalse.length > 100)
+		throw new HttpError(400, "Phần I cần từ 1 đến 100 câu Đúng/Sai");
 	const normalizedTrueFalse = trueFalse.map((question) => {
 		const statements = Array.isArray(question?.statements) ? question.statements : [];
 		if (!text(question?.prompt) || statements.length !== 4 || statements.some((item) => !text(item?.content) || typeof item.correct !== "boolean"))
@@ -36,14 +55,15 @@ const normalizeSections = (sections = {}) => {
 		return {
 			prompt: text(question.prompt),
 			imageUrl: checkImageUrl(question.imageUrl),
+			points: normalizePoints(question.points, "câu Đúng/Sai"),
 			statements: statements.map((item) => ({ content: text(item.content), correct: item.correct })),
 		};
 	});
 
 	const mcqGroups = Array.isArray(sections.mcqGroups) ? sections.mcqGroups : [];
 	const mcqCount = mcqGroups.reduce((total, group) => total + (Array.isArray(group?.questions) ? group.questions.length : 0), 0);
-	if (mcqCount !== 6 || mcqGroups.some((group) => !Array.isArray(group.questions) || group.questions.length < 2 || group.questions.length > 5 || !text(group.passage)))
-		throw new HttpError(400, "Phần II cần đúng 6 câu, chia thành các nhóm 2–5 câu dùng chung phần dẫn");
+	if (mcqCount < 2 || mcqCount > 100 || !mcqGroups.length || mcqGroups.some((group) => !Array.isArray(group.questions) || group.questions.length < 2 || group.questions.length > 5 || !text(group.passage)))
+		throw new HttpError(400, "Phần II cần từ 2 đến 100 câu, chia thành các nhóm 2–5 câu dùng chung phần dẫn");
 	const normalizedGroups = mcqGroups.map((group) => ({
 		passage: text(group.passage),
 		imageUrl: checkImageUrl(group.imageUrl),
@@ -53,6 +73,7 @@ const normalizeSections = (sections = {}) => {
 			return {
 				prompt: text(question.prompt),
 				imageUrl: checkImageUrl(question.imageUrl),
+				points: normalizePoints(question.points, "câu trắc nghiệm"),
 				options: normalizeOptions(question.options, MCQ_LABELS, "Mỗi câu trắc nghiệm cần đủ 4 phương án A–D"),
 				correctAnswer: question.correctAnswer,
 			};
@@ -60,7 +81,7 @@ const normalizeSections = (sections = {}) => {
 	}));
 
 	const matching = Array.isArray(sections.matching) ? sections.matching : [];
-	if (matching.length !== 5) throw new HttpError(400, "Phần III cần đúng 5 câu Ghép hợp");
+	if (matching.length < 1 || matching.length > 100) throw new HttpError(400, "Phần III cần từ 1 đến 100 câu Ghép hợp");
 	const normalizedMatching = matching.map((question) => {
 		const leftItems = Array.isArray(question?.leftItems) ? question.leftItems : [];
 		if (!text(question?.prompt) || leftItems.length !== 4 || leftItems.some((item) => !text(item?.content) || !MATCH_LABELS.includes(item.correctOption)))
@@ -68,13 +89,14 @@ const normalizeSections = (sections = {}) => {
 		return {
 			prompt: text(question.prompt),
 			imageUrl: checkImageUrl(question.imageUrl),
+			points: normalizePoints(question.points, "câu Ghép hợp"),
 			leftItems: leftItems.map((item) => ({ content: text(item.content), correctOption: item.correctOption })),
 			rightOptions: normalizeOptions(question.rightOptions, MATCH_LABELS, "Mỗi câu Ghép hợp cần đủ 6 lựa chọn A–F"),
 		};
 	});
 
 	const shortAnswer = Array.isArray(sections.shortAnswer) ? sections.shortAnswer : [];
-	if (shortAnswer.length !== 5) throw new HttpError(400, "Phần IV cần đúng 5 câu Trả lời ngắn");
+	if (shortAnswer.length < 1 || shortAnswer.length > 100) throw new HttpError(400, "Phần IV cần từ 1 đến 100 câu Trả lời ngắn");
 	const normalizedShort = shortAnswer.map((question) => {
 		const acceptedAnswers = Array.isArray(question?.acceptedAnswers)
 			? question.acceptedAnswers.map(text).filter(Boolean)
@@ -84,17 +106,20 @@ const normalizeSections = (sections = {}) => {
 		return {
 			prompt: text(question.prompt),
 			imageUrl: checkImageUrl(question.imageUrl),
+			points: normalizePoints(question.points, "câu Trả lời ngắn"),
 			acceptedAnswers: [...new Set(acceptedAnswers)],
 			explanation: text(question.explanation),
 		};
 	});
 
-	return {
+	const normalized = {
 		trueFalse: normalizedTrueFalse,
 		mcqGroups: normalizedGroups,
 		matching: normalizedMatching,
 		shortAnswer: normalizedShort,
 	};
+	if (getMaxScore(normalized) <= 0) throw new HttpError(400, "Tổng điểm của đề phải lớn hơn 0");
+	return normalized;
 };
 
 const sanitizeExam = (exam) => {
@@ -105,24 +130,28 @@ const sanitizeExam = (exam) => {
 		description: source.description,
 		subject: source.subject,
 		durationMinutes: source.durationMinutes,
+		maxScore: source.maxScore ?? roundScore(getMaxScore(source.sections)),
+		questionCount: getQuestionCount(source.sections),
 		sections: {
-			trueFalse: source.sections.trueFalse.map(({ prompt, imageUrl, statements }) => ({
+			trueFalse: source.sections.trueFalse.map(({ prompt, imageUrl, points, statements }) => ({
 				prompt,
 				imageUrl,
+				points,
 				statements: statements.map(({ content }) => ({ content })),
 			})),
 			mcqGroups: source.sections.mcqGroups.map(({ passage, imageUrl, questions }) => ({
 				passage,
 				imageUrl,
-				questions: questions.map(({ prompt, imageUrl: questionImage, options }) => ({ prompt, imageUrl: questionImage, options })),
+				questions: questions.map(({ prompt, imageUrl: questionImage, points, options }) => ({ prompt, imageUrl: questionImage, points, options })),
 			})),
-			matching: source.sections.matching.map(({ prompt, imageUrl, leftItems, rightOptions }) => ({
+			matching: source.sections.matching.map(({ prompt, imageUrl, points, leftItems, rightOptions }) => ({
 				prompt,
 				imageUrl,
+				points,
 				leftItems: leftItems.map(({ content }) => ({ content })),
 				rightOptions,
 			})),
-			shortAnswer: source.sections.shortAnswer.map(({ prompt, imageUrl }) => ({ prompt, imageUrl })),
+			shortAnswer: source.sections.shortAnswer.map(({ prompt, imageUrl, points }) => ({ prompt, imageUrl, points })),
 		},
 	};
 };
@@ -195,39 +224,45 @@ const scoreAttempt = (exam, answers) => {
 	exam.sections.trueFalse.forEach((question, questionIndex) => {
 		const studentValues = answers.trueFalse[questionIndex] || [];
 		const correctCount = question.statements.reduce((count, statement, statementIndex) => count + (studentValues[statementIndex] === statement.correct ? 1 : 0), 0);
-		const score = correctCount === 4 ? 6 : correctCount;
+		const points = Number(question.points ?? 6);
+		const score = points * (correctCount === 4 ? 1 : correctCount / 6);
 		trueFalseScore += score;
-		detail.trueFalse.push({ correctStatements: correctCount, totalStatements: 4, score, maxScore: 6 });
+		detail.trueFalse.push({ correctStatements: correctCount, totalStatements: 4, score, maxScore: points });
 	});
 	let mcqScore = 0;
 	exam.sections.mcqGroups.forEach((group, groupIndex) => group.questions.forEach((question, questionIndex) => {
 		const correct = answers.mcq[groupIndex]?.[questionIndex] === question.correctAnswer;
-		const score = correct ? 6 : 0;
+		const points = Number(question.points ?? 6);
+		const score = correct ? points : 0;
 		mcqScore += score;
-		detail.mcq.push({ groupIndex, questionIndex, correct, score, maxScore: 6 });
+		detail.mcq.push({ groupIndex, questionIndex, correct, score, maxScore: points });
 	}));
 	let matchingScore = 0;
 	exam.sections.matching.forEach((question, questionIndex) => {
 		const correctCount = question.leftItems.reduce((count, item, itemIndex) => count + (answers.matching[questionIndex]?.[itemIndex] === item.correctOption ? 1 : 0), 0);
-		const score = correctCount * 1.5;
+		const points = Number(question.points ?? 6);
+		const score = correctCount * (points / question.leftItems.length);
 		matchingScore += score;
-		detail.matching.push({ correctPairs: correctCount, totalPairs: 4, score, maxScore: 6 });
+		detail.matching.push({ correctPairs: correctCount, totalPairs: question.leftItems.length, score, maxScore: points });
 	});
 	let shortAnswerScore = 0;
 	exam.sections.shortAnswer.forEach((question, questionIndex) => {
 		const correct = answersMatch(answers.shortAnswer[questionIndex], question.acceptedAnswers);
-		const score = correct ? 6 : 0;
+		const points = Number(question.points ?? 6);
+		const score = correct ? points : 0;
 		shortAnswerScore += score;
-		detail.shortAnswer.push({ correct, score, maxScore: 6 });
+		detail.shortAnswer.push({ correct, score, maxScore: points });
 	});
-	const rawScore = trueFalseScore + mcqScore + matchingScore + shortAnswerScore;
+	const rawScore = roundScore(trueFalseScore + mcqScore + matchingScore + shortAnswerScore);
+	const maxScore = roundScore(getMaxScore(exam.sections));
 	return {
 		rawScore,
+		maxScore,
 		breakdown: {
-			trueFalse: { score: trueFalseScore, maxScore: 54, items: detail.trueFalse },
-			mcq: { score: mcqScore, maxScore: 36, items: detail.mcq },
-			matching: { score: matchingScore, maxScore: 30, items: detail.matching },
-			shortAnswer: { score: shortAnswerScore, maxScore: 30, items: detail.shortAnswer },
+			trueFalse: { score: roundScore(trueFalseScore), maxScore: roundScore(detail.trueFalse.reduce((total, item) => total + item.maxScore, 0)), items: detail.trueFalse },
+			mcq: { score: roundScore(mcqScore), maxScore: roundScore(detail.mcq.reduce((total, item) => total + item.maxScore, 0)), items: detail.mcq },
+			matching: { score: roundScore(matchingScore), maxScore: roundScore(detail.matching.reduce((total, item) => total + item.maxScore, 0)), items: detail.matching },
+			shortAnswer: { score: roundScore(shortAnswerScore), maxScore: roundScore(detail.shortAnswer.reduce((total, item) => total + item.maxScore, 0)), items: detail.shortAnswer },
 		},
 	};
 };
@@ -237,6 +272,7 @@ const submitAttempt = async (attempt, exam, answers = attempt.answers) => {
 	const result = scoreAttempt(exam, normalizedAnswers);
 	attempt.answers = normalizedAnswers;
 	attempt.rawScore = result.rawScore;
+	attempt.maxScore = result.maxScore;
 	attempt.breakdown = result.breakdown;
 	attempt.submittedAt = new Date();
 	await attempt.save();
@@ -245,7 +281,7 @@ const submitAttempt = async (attempt, exam, answers = attempt.answers) => {
 
 exports.getExams = async (req, res) => {
 	const exams = await VSATExam.find({ isActive: true })
-		.select("title description subject durationMinutes createdAt")
+		.select("title description subject durationMinutes questionCount maxScore sections.trueFalse.points sections.mcqGroups.questions.points sections.matching.points sections.shortAnswer.points createdAt")
 		.sort({ createdAt: -1 })
 		.lean();
 	const attempts = await VSATAttempt.find({ student: req.user._id, exam: { $in: exams.map((exam) => exam._id) }, submittedAt: { $ne: null } })
@@ -253,11 +289,16 @@ exports.getExams = async (req, res) => {
 		.lean();
 	const latestByExam = new Map();
 	attempts.forEach((attempt) => { if (!latestByExam.has(String(attempt.exam))) latestByExam.set(String(attempt.exam), attempt); });
-	res.json(exams.map((exam) => ({ ...exam, latestScore: latestByExam.get(String(exam._id))?.rawScore ?? null })));
+	res.json(exams.map((exam) => ({
+		...exam,
+		questionCount: exam.questionCount ?? getQuestionCount(exam.sections),
+		maxScore: exam.maxScore ?? roundScore(getMaxScore(exam.sections)),
+		latestScore: latestByExam.get(String(exam._id))?.rawScore ?? null,
+	})));
 };
 
 exports.getManageExams = async (_req, res) => {
-	const exams = await VSATExam.find().select("title description durationMinutes isActive createdAt updatedAt").sort({ updatedAt: -1 }).lean();
+	const exams = await VSATExam.find().select("title description durationMinutes questionCount maxScore isActive createdAt updatedAt").sort({ updatedAt: -1 }).lean();
 	res.json(exams);
 };
 
@@ -275,7 +316,7 @@ exports.getTakeExam = async (req, res) => {
 		await submitAttempt(attempt, exam);
 		attempt = null;
 	}
-	const latest = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: { $ne: null } }).sort({ submittedAt: -1 }).select("_id rawScore breakdown submittedAt").lean();
+	const latest = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: { $ne: null } }).sort({ submittedAt: -1 }).select("_id rawScore maxScore breakdown submittedAt").lean();
 	res.json({
 		exam: sanitizeExam(exam),
 		activeAttempt: attempt ? {
@@ -329,7 +370,7 @@ exports.submitExam = async (req, res) => {
 	res.json({
 		attemptId: submitted._id,
 		rawScore: submitted.rawScore,
-		maxScore: 150,
+		maxScore: submitted.maxScore,
 		breakdown: submitted.breakdown,
 		submittedAt: submitted.submittedAt,
 	});
@@ -338,13 +379,16 @@ exports.submitExam = async (req, res) => {
 exports.createExam = async (req, res) => {
 	const title = text(req.body.title);
 	if (!title) throw new HttpError(400, "Vui lòng nhập tên đề thi");
+	const sections = normalizeSections(req.body.sections);
 	const exam = await VSATExam.create({
 		title,
 		description: text(req.body.description),
 		subject: "Toán",
 		durationMinutes: EXAM_DURATION_MINUTES,
 		isActive: req.body.isActive !== false,
-		sections: normalizeSections(req.body.sections),
+		sections,
+		maxScore: roundScore(getMaxScore(sections)),
+		questionCount: getQuestionCount(sections),
 		createdBy: req.user._id,
 	});
 	res.status(201).json(exam);
@@ -355,13 +399,16 @@ exports.updateExam = async (req, res) => {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề VSAT");
 	const title = text(req.body.title);
 	if (!title) throw new HttpError(400, "Vui lòng nhập tên đề thi");
+	const sections = normalizeSections(req.body.sections);
 	exam.set({
 		title,
 		description: text(req.body.description),
 		subject: "Toán",
 		durationMinutes: EXAM_DURATION_MINUTES,
 		isActive: req.body.isActive !== false,
-		sections: normalizeSections(req.body.sections),
+		sections,
+		maxScore: roundScore(getMaxScore(sections)),
+		questionCount: getQuestionCount(sections),
 	});
 	await exam.save();
 	await VSATAttempt.deleteMany({ exam: exam._id, submittedAt: null });
@@ -390,7 +437,7 @@ exports.getExamHistory = async (req, res) => {
 	const exam = await VSATExam.findById(req.params.id).select("_id title durationMinutes");
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề VSAT");
 	const attempts = await VSATAttempt.find({ student: req.user._id, exam: exam._id, submittedAt: { $ne: null } })
-		.select("rawScore breakdown submittedAt startedAt")
+		.select("rawScore maxScore breakdown submittedAt startedAt")
 		.sort({ submittedAt: -1 })
 		.lean();
 	res.json({ exam, attempts });

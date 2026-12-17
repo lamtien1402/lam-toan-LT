@@ -89,6 +89,19 @@ const ensureDefaultTowers = async () => {
 
 const isAdmin = (user) => user?.role === "admin";
 
+const assertTowerAccess = (tower, user) => {
+	if (isAdmin(user) || !["student", "vsat"].includes(user?.role)) return;
+	if (tower.groupType === "vsat") {
+		if (user.role !== "vsat") throw new HttpError(403, "Tháp này dành riêng cho tài khoản VSAT");
+		return;
+	}
+	const scopedGrade = user.role === "vsat" ? 12 : user.grade;
+	if (scopedGrade == null)
+		throw new HttpError(403, "Tài khoản của bạn chưa được admin gán khối lớp nên chưa thể mở tháp này.");
+	if (Number(tower.grade) !== Number(scopedGrade))
+		throw new HttpError(403, `Tháp này dành cho lớp ${tower.grade}; tài khoản của bạn thuộc lớp ${scopedGrade}.`);
+};
+
 const publicFloor = (floor, index, stats = []) => {
 	const stat = stats.find((item) => item.floorIndex === index);
 	const safe = floor.toObject ? floor.toObject() : { ...floor };
@@ -119,9 +132,14 @@ const getProgress = (towerId, userId) =>
 exports.getTowers = async (req, res) => {
 	await ensureDefaultTowers();
 	const filter = {};
-	if (req.query.group === "vsat") filter.groupType = "vsat";
-	if (req.query.group === "grade") filter.groupType = "grade";
-	if (req.query.grade && req.query.grade !== "all") {
+	if (req.user.role === "vsat") {
+		filter.$or = [{ groupType: "grade", grade: 12 }, { groupType: "vsat" }];
+	} else if (req.user.role === "student") {
+		filter.groupType = "grade";
+		filter.grade = req.user.grade ?? -1;
+	} else if (req.query.group === "vsat") filter.groupType = "vsat";
+	else if (req.query.group === "grade") filter.groupType = "grade";
+	if (!["student", "vsat"].includes(req.user.role) && req.query.grade && req.query.grade !== "all") {
 		filter.groupType = "grade";
 		filter.grade = Number(req.query.grade);
 	}
@@ -154,6 +172,7 @@ exports.getTowerById = async (req, res) => {
 	const tower = await Tower.findById(req.params.id);
 	if (!tower) throw new HttpError(404, "Không tìm thấy tháp lộ trình");
 	if (isAdmin(req.user)) return res.json(tower);
+	assertTowerAccess(tower, req.user);
 	const progress = await getProgress(tower._id, req.user._id);
 	const passedFloors = progress?.floorStats.filter((item) => item.passed).length || 0;
 	res.json({
@@ -264,6 +283,7 @@ exports.markTheoryPassed = async (req, res) => {
 	const floorIndex = Number(req.params.floorIndex);
 	const tower = await Tower.findById(req.params.id);
 	if (!tower) throw new HttpError(404, "Không tìm thấy tháp lộ trình");
+	assertTowerAccess(tower, req.user);
 	const progress = await getProgress(tower._id, req.user._id);
 	const alreadyPassed = assertCanOpenFloor(tower, progress, floorIndex);
 	if (alreadyPassed) return res.json({ passed: true, passedFloors: progress.floorStats.filter((item) => item.passed).length });
@@ -280,6 +300,7 @@ exports.submitTowerQuiz = async (req, res) => {
 	const floorIndex = Number(req.params.floorIndex);
 	const tower = await Tower.findById(req.params.id);
 	if (!tower) throw new HttpError(404, "Không tìm thấy tháp lộ trình");
+	assertTowerAccess(tower, req.user);
 	const progress = await getProgress(tower._id, req.user._id);
 	const alreadyPassed = assertCanOpenFloor(tower, progress, floorIndex);
 	if (alreadyPassed) throw new HttpError(409, "Bạn đã vượt qua tầng này rồi");

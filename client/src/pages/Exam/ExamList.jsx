@@ -6,7 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-import { canManage } from "../../constants";
+import { canManage, STUDENT_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 
 const GRADE_BUTTONS = [7, 8, 9, 10, 11, 12];
@@ -118,9 +118,15 @@ const ExamList = () => {
 	const [resettingId, setResettingId] = useState(null);
 	const { user } = useAuth();
 	const navigate = useNavigate();
-	const isStudent = user?.role === "student";
+	const isStudent = STUDENT_ROLES.includes(user?.role);
 	const isGuest = user?.role === "guest";
 	const isLearner = isStudent || isGuest;
+	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
+	const visibleGradeButtons = isStudent
+		? user?.role === "vsat"
+			? [12]
+			: GRADE_BUTTONS.filter((grade) => Number(grade) === Number(studentGrade))
+		: GRADE_BUTTONS;
 
 	const [filters, setFilters] = useState({
 		search: "",
@@ -276,7 +282,7 @@ const ExamList = () => {
 
 	const renderStudentAction = (exam) => {
 		const wrongGrade =
-			user?.grade == null || Number(user.grade) !== Number(exam.grade);
+			studentGrade == null || Number(studentGrade) !== Number(exam.grade);
 		if (wrongGrade)
 			return (
 				<button
@@ -284,9 +290,9 @@ const ExamList = () => {
 					className="tm-btn tm-btn--ghost"
 					onClick={() =>
 						toast.warning(
-							user?.grade == null
+							studentGrade == null
 								? "Tài khoản của bạn chưa được admin gán khối lớp nên chưa thể làm bài thi."
-								: `Đề thi này dành cho lớp ${exam.grade}; tài khoản của bạn thuộc lớp ${user.grade} nên không thể làm bài thi.`,
+								: `Đề thi này dành cho lớp ${exam.grade}; tài khoản của bạn thuộc lớp ${studentGrade} nên không thể làm bài thi.`,
 						)
 					}>
 					Khác khối lớp
@@ -452,7 +458,7 @@ const ExamList = () => {
 					</span>
 				</button>
 
-				{GRADE_BUTTONS.map((g) => {
+				{visibleGradeButtons.map((g) => {
 					const active = String(filters.grade) === String(g);
 					const isFeatured = HIGHLIGHT_GRADES.has(g);
 

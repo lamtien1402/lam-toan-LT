@@ -65,7 +65,8 @@ const AdminUsers = () => {
 	const changeFilter = (key, value) => {
 		setFilters((previous) => {
 			const next = { ...previous, [key]: value };
-			if (key === "grade" && value) next.role = "student";
+			if (key === "grade" && value === "unassigned") next.role = "student";
+			else if (key === "grade" && value) next.role = "";
 			if (key === "role" && value && value !== "student") next.grade = "";
 			return next;
 		});
@@ -199,7 +200,9 @@ const AdminUsers = () => {
 												</select>
 										</td>
 										<td>
-											{item.role === "student" ? (
+							{item.role === "vsat" ? (
+								<span className="tm-meta">Lớp 12 · VSAT</span>
+							) : item.role === "student" ? (
 												<select
 													className="tm-input"
 													aria-label={`Khối lớp của ${item.email}`}

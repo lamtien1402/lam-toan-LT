@@ -6,6 +6,7 @@ const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
 const {
 	LEARNER_ROLES,
+	STUDENT_ROLES,
 	MIN_SCORE_FOR_ANSWERS,
 	TF_SUB_LABELS,
 } = require("../constants");
@@ -118,7 +119,7 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 			`Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm mới được mở đáp án`,
 		);
 	}
-	if (req.user.role !== "student" || result.isTrial) {
+	if (!STUDENT_ROLES.includes(req.user.role) || result.isTrial) {
 		return res.json({ locked: false, eloAdjustment: 0 });
 	}
 
@@ -260,7 +261,7 @@ exports.getMyResults = async (req, res) => {
 
 exports.getLeaderboard = async (req, res) => {
 	const [students, performances] = await Promise.all([
-		User.find({ role: "student" })
+		User.find({ role: { $in: STUDENT_ROLES } })
 			.select("name elo createdAt")
 			.lean(),
 		Result.aggregate([

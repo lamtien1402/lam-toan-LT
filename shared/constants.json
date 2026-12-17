@@ -1,14 +1,16 @@
 {
-	"roles": ["guest", "student", "teacher", "admin"],
+	"roles": ["guest", "student", "vsat", "teacher", "admin"],
 	"roleGroups": {
 		"teachers": ["teacher", "admin"],
-		"students": ["student"],
-		"learners": ["guest", "student"],
+		"students": ["student", "vsat"],
+		"learners": ["guest", "student", "vsat"],
+		"vsat": ["vsat"],
 		"admins": ["admin"]
 	},
 	"roleLabels": {
 		"guest": "Khách vãng lai",
 		"student": "Học sinh",
+		"vsat": "Tài khoản VSAT",
 		"teacher": "Giáo viên",
 		"admin": "Quản trị viên"
 	},

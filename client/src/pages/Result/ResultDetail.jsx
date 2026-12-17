@@ -8,6 +8,7 @@ import {
 	formatDuration,
 	MCQ_OPTIONS,
 	MIN_SCORE_FOR_ANSWERS,
+	STUDENT_ROLES,
 } from "../../constants";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
@@ -172,7 +173,7 @@ const ResultDetail = () => {
 	const [result, setResult] = useState(null);
 	const [revealingAnswers, setRevealingAnswers] = useState(false);
 	const [hideAnswers, setHideAnswers] = useState(
-		["student", "guest"].includes(user?.role),
+		[...STUDENT_ROLES, "guest"].includes(user?.role),
 	);
 	const [reportModal, setReportModal] = useState({ open: false, questionNumber: null });
 
@@ -188,7 +189,7 @@ const ResultDetail = () => {
 
 	if (!result) return <LoadingState message="Đang tải bài làm..." />;
 
-	const isStudent = user.role === "student";
+	const isStudent = STUDENT_ROLES.includes(user.role);
 	const isGuest = user.role === "guest";
 	const isLearner = isStudent || isGuest;
 	const score = Number(result.score ?? 0);

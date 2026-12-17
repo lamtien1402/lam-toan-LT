@@ -5,20 +5,21 @@ const assertGradeAccess = (
 	resourceGrade,
 	{ resourceName, action, requireGrade = false },
 ) => {
-	if (user?.role !== "student") return;
+	if (!["student", "vsat"].includes(user?.role)) return;
 	if (resourceGrade == null && !requireGrade) return;
+	const userGrade = user.role === "vsat" ? 12 : user.grade;
 
-	if (user.grade == null) {
+	if (userGrade == null) {
 		throw new HttpError(
 			403,
 			`Tài khoản của bạn chưa được admin gán khối lớp nên chưa thể ${action}.`,
 		);
 	}
 
-	if (Number(user.grade) !== Number(resourceGrade)) {
+	if (Number(userGrade) !== Number(resourceGrade)) {
 		throw new HttpError(
 			403,
-			`${resourceName} dành cho lớp ${resourceGrade}; tài khoản của bạn thuộc lớp ${user.grade} nên không thể ${action}.`,
+			`${resourceName} dành cho lớp ${resourceGrade}; tài khoản của bạn thuộc lớp ${userGrade} nên không thể ${action}.`,
 		);
 	}
 };

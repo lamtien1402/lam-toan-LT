@@ -8,7 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-import { canManage, GRADES, TEACHER_ROLES } from "../../constants";
+import { canManage, GRADES, STUDENT_ROLES, TEACHER_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 
 const MATERIALS_PER_PAGE = 12;
@@ -45,6 +45,12 @@ const MaterialList = () => {
 	const [page, setPage] = useState(1);
 	const [chapterOptions, setChapterOptions] = useState([]);
 	const { user } = useAuth();
+	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
+	const visibleGrades = STUDENT_ROLES.includes(user?.role)
+		? user?.role === "vsat"
+			? [12]
+			: GRADES.filter((grade) => Number(grade) === Number(studentGrade))
+		: GRADES;
 
 	const [filters, setFilters] = useState({
 		search: "",
@@ -219,7 +225,7 @@ const MaterialList = () => {
 						onClick={() => changeFilter("grade", "")}>
 						Tất cả
 					</button>
-					{GRADES.map((g) => (
+					{visibleGrades.map((g) => (
 						<button
 							key={g}
 							type="button"
@@ -352,15 +358,15 @@ const MaterialList = () => {
 									to={`/materials/${mat._id}`}
 									onClick={(event) => {
 										if (
-											user?.role === "student" &&
+										STUDENT_ROLES.includes(user?.role) &&
 											mat.grade != null &&
-											Number(user.grade) !== Number(mat.grade)
+										Number(studentGrade) !== Number(mat.grade)
 										) {
 											event.preventDefault();
 											toast.warning(
-												user.grade == null
+												studentGrade == null
 													? "Tài khoản của bạn chưa được admin gán khối lớp nên chưa thể đọc tài liệu."
-													: `Tài liệu này dành cho lớp ${mat.grade}; tài khoản của bạn thuộc lớp ${user.grade} nên không thể đọc tài liệu.`,
+													: `Tài liệu này dành cho lớp ${mat.grade}; tài khoản của bạn thuộc lớp ${studentGrade} nên không thể đọc tài liệu.`,
 											);
 										}
 									}}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { STUDENT_ROLES } from "../constants";
 import LoadingState from "../components/LoadingState";
 import { getErrorMessage } from "../services/apiError";
 import axiosClient from "../services/axiosClient";
@@ -87,7 +88,7 @@ const Leaderboard = () => {
 						và thành tích làm bài.
 					</p>
 				</div>
-				{user?.role === "student" && (
+				{STUDENT_ROLES.includes(user?.role) && (
 					<span className="tm-tag">Elo của bạn: {user.elo ?? 1000}</span>
 				)}
 			</header>

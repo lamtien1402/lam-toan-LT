@@ -1,12 +1,12 @@
 const express = require("express");
 const { protect, authorize } = require("../middlewares/auth.middleware");
-const { ADMIN_ROLES, LEARNER_ROLES } = require("../constants");
+const { ADMIN_ROLES, VSAT_ROLES } = require("../constants");
 const upload = require("../middlewares/upload.middleware");
 const vsat = require("../controllers/vsat.controller");
 
 const router = express.Router();
 const admin = authorize(...ADMIN_ROLES);
-const learner = authorize(...LEARNER_ROLES);
+const learner = authorize(...VSAT_ROLES, ...ADMIN_ROLES);
 
 router.use(protect);
 router.get("/manage", admin, vsat.getManageExams);
