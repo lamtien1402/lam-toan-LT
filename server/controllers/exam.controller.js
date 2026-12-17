@@ -99,6 +99,234 @@ const normalizePdfAnswerKey = (items) => {
 	});
 };
 
+// Chuẩn hóa đáp án trả lời ngắn (bỏ khoảng trắng thừa, đổi "." thành ",")
+const normalizeShortAnswer = (val) =>
+	String(val || "")
+		.trim()
+		.replace(/\s+/g, "")
+		.replace(/\./g, ",")
+		.toLowerCase();
+
+const recalculateResultForExam = (exam, result) => {
+	const isPdf = exam.examType === "pdf";
+
+	if (isPdf) {
+		const answerKey = Array.isArray(exam.answerKey) ? exam.answerKey : [];
+		const totalQuestions = answerKey.length;
+		const studentMap = new Map();
+
+		for (const ans of result.answers || []) {
+			if (typeof ans?.questionNumber === "number" && ans?.selectedOption) {
+				studentMap.set(
+					Number(ans.questionNumber),
+					String(ans.selectedOption).trim(),
+				);
+			}
+		}
+
+		let rawScore = 0;
+		let correctCount = 0;
+
+		for (const item of answerKey) {
+			const chosen = studentMap.get(Number(item.number)) || "";
+			const unitPoints =
+				item.points !== undefined && item.points !== null
+					? Number(item.points)
+					: item.type === "short"
+						? 0.5
+						: 0.25;
+
+			if (item.type === "tf") {
+				const correctParts = String(item.correctAnswer || "").split(",");
+				const chosenParts = chosen ? chosen.split(",") : [];
+				let matchedSub = 0;
+
+				for (let i = 0; i < correctParts.length; i++) {
+					if (chosenParts[i] && chosenParts[i] === correctParts[i]) {
+						matchedSub += 1;
+					}
+				}
+
+				rawScore += matchedSub * unitPoints;
+				if (matchedSub === correctParts.length && correctParts.length > 0) {
+					correctCount += 1;
+				}
+			} else if (item.type === "short") {
+				if (
+					chosen &&
+					normalizeShortAnswer(chosen) === normalizeShortAnswer(item.correctAnswer)
+				) {
+					rawScore += unitPoints;
+					correctCount += 1;
+				}
+			} else {
+				if (chosen && chosen === item.correctAnswer) {
+					rawScore += unitPoints;
+					correctCount += 1;
+				}
+			}
+		}
+
+		return {
+			score: parseFloat(rawScore.toFixed(2)),
+			correctCount,
+			totalQuestions,
+		};
+	}
+
+	const questions = Array.isArray(exam.questions) ? exam.questions : [];
+	const totalQuestions = questions.length;
+	const correctMap = new Map(
+		questions.map((q) => [String(q._id), q.correctAnswer]),
+	);
+
+	let correctCount = 0;
+	for (const ans of result.answers || []) {
+		if (
+			ans?.questionId &&
+			correctMap.get(String(ans.questionId)) === ans.selectedOption
+		) {
+			correctCount += 1;
+		}
+	}
+
+	const score =
+		totalQuestions > 0
+			? parseFloat(((correctCount / totalQuestions) * 10).toFixed(2))
+			: 0;
+
+	return {
+		score,
+		correctCount,
+		totalQuestions,
+	};
+};
+
+const recalculateEloForStudentExam = (studentResults) => {
+	if (!Array.isArray(studentResults) || studentResults.length === 0) return [];
+
+	const firstThree = studentResults.slice(0, 3);
+	const lockedResult = firstThree.find((item) => item.eloLocked);
+
+	const targetAward = lockedResult
+		? getEloAward(lockedResult.score)
+		: firstThree.reduce(
+				(highest, item) => Math.max(highest, getEloAward(item.score)),
+				0,
+			);
+
+	let assignedAward = false;
+	return studentResults.map((item, idx) => {
+		let nextAward = 0;
+
+		if (idx < 3 && !assignedAward) {
+			if (lockedResult) {
+				if (String(item._id) === String(lockedResult._id)) {
+					nextAward = targetAward;
+					assignedAward = true;
+				}
+			} else if (getEloAward(item.score) === targetAward) {
+				nextAward = targetAward;
+				assignedAward = true;
+			}
+		}
+
+		const oldAward = Number(item.eloAward) || 0;
+		return {
+			resultId: item._id,
+			studentId: item.student,
+			oldAward,
+			nextAward,
+			delta: nextAward - oldAward,
+		};
+	});
+};
+
+const regradeAllResultsForExam = async (examId) => {
+	const exam = await Exam.findById(examId).populate("questions");
+	if (!exam) return { regradedCount: 0, eloUpdatedStudents: 0 };
+
+	const results = await Result.find({ exam: exam._id })
+		.select(
+			"_id student answers score correctCount totalQuestions isTrial eloAward eloLocked createdAt",
+		)
+		.sort({ createdAt: 1, _id: 1 });
+
+	if (results.length === 0) return { regradedCount: 0, eloUpdatedStudents: 0 };
+
+	const rescoredList = results.map((res) => {
+		const updated = recalculateResultForExam(exam, res);
+		return {
+			...res.toObject(),
+			score: updated.score,
+			correctCount: updated.correctCount,
+			totalQuestions: updated.totalQuestions,
+		};
+	});
+
+	const officialByStudent = new Map();
+	const nextAwardByResultId = new Map();
+	const eloDeltaByStudent = new Map();
+
+	for (const item of rescoredList) {
+		if (item.isTrial) {
+			nextAwardByResultId.set(String(item._id), 0);
+			continue;
+		}
+		const key = String(item.student);
+		if (!officialByStudent.has(key)) officialByStudent.set(key, []);
+		officialByStudent.get(key).push(item);
+	}
+
+	for (const [studentKey, studentResults] of officialByStudent.entries()) {
+		const eloChanges = recalculateEloForStudentExam(studentResults);
+		let studentDelta = 0;
+		for (const change of eloChanges) {
+			nextAwardByResultId.set(String(change.resultId), change.nextAward);
+			studentDelta += change.delta;
+		}
+		if (studentDelta !== 0) {
+			eloDeltaByStudent.set(studentKey, studentDelta);
+		}
+	}
+
+	const resultOps = rescoredList.map((item) => ({
+		updateOne: {
+			filter: { _id: item._id },
+			update: {
+				$set: {
+					score: item.score,
+					correctCount: item.correctCount,
+					totalQuestions: item.totalQuestions,
+					eloAward: nextAwardByResultId.get(String(item._id)) ?? 0,
+				},
+			},
+		},
+	}));
+
+	await Result.bulkWrite(resultOps);
+
+	for (const [studentId, delta] of eloDeltaByStudent.entries()) {
+		await User.updateOne(
+			{
+				_id: studentId,
+				role: "student",
+				$or: [{ elo: { $exists: false } }, { elo: null }],
+			},
+			{ $set: { elo: 1000 } },
+		);
+		await User.updateOne(
+			{ _id: studentId, role: "student" },
+			{ $inc: { elo: delta } },
+		);
+	}
+
+	return {
+		regradedCount: resultOps.length,
+		eloUpdatedStudents: eloDeltaByStudent.size,
+	};
+};
+
 // [Giáo viên] Tạo bài thi mới (Hỗ trợ cả đề ngân hàng câu hỏi và đề upload PDF)
 exports.createExam = async (req, res) => {
 	const {
@@ -399,14 +627,6 @@ const normalizeAnswers = (questions, answers) => {
 		}));
 };
 
-// Chuẩn hóa đáp án trả lời ngắn (bỏ khoảng trắng thừa, đổi "." thành ",")
-const normalizeShortAnswer = (val) =>
-	String(val || "")
-		.trim()
-		.replace(/\s+/g, "")
-		.replace(/\./g, ",")
-		.toLowerCase();
-
 // [Học sinh] Nộp bài và chấm điểm tự động
 exports.submitExam = async (req, res) => {
 	const { examId } = req.body;
@@ -565,6 +785,7 @@ exports.submitExam = async (req, res) => {
 		await ExamAttempt.create({
 			...attemptFilter,
 			startedAt: attempt.startedAt,
+			mode: attempt.mode || "normal",
 		});
 		throw error;
 	}
@@ -572,7 +793,11 @@ exports.submitExam = async (req, res) => {
 	if (eloAward !== 0) {
 		try {
 			await User.updateOne(
-				{ _id: req.user._id, role: "student", $or: [{ elo: { $exists: false } }, { elo: null }] },
+				{
+					_id: req.user._id,
+					role: "student",
+					$or: [{ elo: { $exists: false } }, { elo: null }],
+				},
 				{ $set: { elo: 1000 } },
 			);
 			const userUpdate = await User.updateOne(
@@ -587,6 +812,7 @@ exports.submitExam = async (req, res) => {
 			await ExamAttempt.create({
 				...attemptFilter,
 				startedAt: attempt.startedAt,
+				mode: attempt.mode || "normal",
 			});
 			throw error;
 		}
@@ -704,6 +930,8 @@ exports.updateExam = async (req, res) => {
 		answerKey,
 	} = req.body;
 
+	let shouldRegrade = false;
+
 	if (questions) {
 		const ids = await resolveQuestionIds(questions);
 		if (!sameQuestions(exam, ids)) {
@@ -722,11 +950,21 @@ exports.updateExam = async (req, res) => {
 
 	if (exam.examType === "pdf" && answerKey !== undefined) {
 		exam.answerKey = normalizePdfAnswerKey(answerKey);
+		shouldRegrade = true;
 	}
 
 	exam.set(definedOnly({ title, description, grade, duration, maxAttempts }));
 	await exam.save();
-	res.json(exam);
+
+	let regradeSummary = { regradedCount: 0, eloUpdatedStudents: 0 };
+	if (shouldRegrade) {
+		regradeSummary = await regradeAllResultsForExam(exam._id);
+	}
+
+	res.json({
+		...exam.toObject(),
+		...regradeSummary,
+	});
 };
 
 exports.deleteExam = async (req, res) => {
