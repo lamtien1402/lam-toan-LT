@@ -28,6 +28,9 @@ const ResultDetail = lazy(() => import("./pages/Result/ResultDetail"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const AdminUsers = lazy(() => import("./pages/Admin/AdminUsers"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
+const TowerList = lazy(() => import("./pages/Tower/TowerList"));
+const TowerDetail = lazy(() => import("./pages/Tower/TowerDetail"));
+const TowerManager = lazy(() => import("./pages/Tower/TowerManager"));
 const SubjectComingSoon = lazy(() => import("./pages/SubjectComingSoon"));
 
 const teacherOnly = (element) => (
@@ -39,6 +42,7 @@ const studentOnly = (element) => (
 const adminOnly = (element) => (
 	<ProtectedRoute allowedRoles={ADMIN_ROLES}>{element}</ProtectedRoute>
 );
+const towerViewerRoles = [...LEARNER_ROLES, ...ADMIN_ROLES];
 
 const NotFound = () => (
 	<div className="tm-state">
@@ -113,6 +117,14 @@ function App() {
 						element={<Leaderboard />}
 					/>
 					<Route
+						path="towers"
+						element={<ProtectedRoute allowedRoles={towerViewerRoles}><TowerList /></ProtectedRoute>}
+					/>
+					<Route
+						path="towers/:id"
+						element={<ProtectedRoute allowedRoles={towerViewerRoles}><TowerDetail /></ProtectedRoute>}
+					/>
+					<Route
 						path="chemistry"
 						element={<SubjectComingSoon subject="Hóa" />}
 					/>
@@ -123,6 +135,10 @@ function App() {
 					<Route
 						path="admin/users"
 						element={adminOnly(<AdminUsers />)}
+					/>
+					<Route
+						path="admin/towers"
+						element={adminOnly(<TowerManager />)}
 					/>
 
 					{/* Tài liệu */}

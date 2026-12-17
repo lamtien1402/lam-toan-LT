@@ -112,7 +112,6 @@ const ExamCreate = () => {
 
 	// Ref để tự động nhảy con trỏ giữa 4 ô ký tự
 	const shortInputRefs = useRef({});
-
 	// Dành cho đề từ ngân hàng câu hỏi
 	const [bankQuestions, setBankQuestions] = useState([]);
 	const [bankLoading, setBankLoading] = useState(isEdit);
