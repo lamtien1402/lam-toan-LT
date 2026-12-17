@@ -1,425 +1,391 @@
-import { useEffect, useRef, useState } from "react";
-import workerUrl from "../workers/pdf.worker.js?worker&url";
-import LoadingState from "./LoadingState";
-import axiosClient from "../services/axiosClient";
-import { loadPdfJs } from "../services/pdfjsLoader";
-import { getErrorMessage } from "../services/apiError";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "react-toastify";
+import MathText from "../../components/MathText";
+import { formatDate, formatDuration } from "../../constants";
+import { getErrorMessage } from "../../services/apiError";
+import axiosClient from "../../services/axiosClient";
+import LoadingState from "../../components/LoadingState";
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const toPdfBytes = (data) => {
-	if (data instanceof ArrayBuffer) return new Uint8Array(data);
-	if (ArrayBuffer.isView(data))
-		return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-	throw new Error("Định dạng file tải về không hợp lệ");
+const csvCell = (value) => {
+	const text = String(value ?? "");
+	const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+	return `"${safe.replace(/"/g, '""')}"`;
 };
 
-const getPdfLoadErrorMessage = (error) => {
-	const serverMessage = error?.response?.data?.message;
-	if (serverMessage) return serverMessage;
-
-	const status = error?.status ?? error?.response?.status;
-	if (status === 401)
-		return "Phiên đăng nhập đã hết hạn. Em hãy đăng nhập lại rồi mở đề thi.";
-	if (status === 403) return "Tài khoản hiện không có quyền xem đề thi này.";
-	if (status === 404)
-		return "Không tìm thấy file đề thi. Em hãy báo giáo viên kiểm tra lại đề.";
-	if (status === 416)
-		return "Trình duyệt không nhận được đủ dữ liệu PDF. Em hãy thử tải lại toàn bộ đề.";
-
-	return getErrorMessage(
-		error,
-		"Kết nối tải đề có thể bị gián đoạn. Em hãy thử tải lại toàn bộ đề.",
+const downloadCsv = (exam, results) => {
+	const header = [
+		"Họ tên",
+		"Email",
+		"Điểm",
+		"Số câu đúng",
+		"Tổng số câu",
+		"Thời gian (giây)",
+		"Ngày nộp",
+	];
+	const rows = results.map((r) => [
+		r.student?.name,
+		r.student?.email,
+		r.score,
+		r.correctCount,
+		r.totalQuestions,
+		r.timeTaken,
+		formatDate(r.createdAt),
+	]);
+	const csv = [header, ...rows]
+		.map((row) => row.map(csvCell).join(","))
+		.join("\r\n");
+	const url = URL.createObjectURL(
+		new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
 	);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = `bang-diem-${exam._id}.csv`;
+	link.click();
+	URL.revokeObjectURL(url);
 };
 
-const ExamPdfPage = ({ pdf, pageNumber, width, zoom, scrollRoot, onRetry }) => {
-	const pageRef = useRef(null);
-	const canvasRef = useRef(null);
-	const [pageSize, setPageSize] = useState(null);
-	const [isNearViewport, setIsNearViewport] = useState(false);
-	const [failed, setFailed] = useState(false);
-
-	useEffect(() => {
-		let cancelled = false;
-		setFailed(false);
-		pdf
-			.getPage(pageNumber)
-			.then((page) => {
-				if (cancelled) return;
-				const viewport = page.getViewport({ scale: 1 });
-				setPageSize({ width: viewport.width, height: viewport.height });
-			})
-			.catch(() => {
-				if (!cancelled) setFailed(true);
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [pdf, pageNumber]);
-
-	useEffect(() => {
-		const pageElement = pageRef.current;
-		const rootElement = scrollRoot.current;
-		if (!pageElement || !rootElement || !("IntersectionObserver" in window)) {
-			setIsNearViewport(true);
-			return undefined;
-		}
-
-		const observer = new IntersectionObserver(
-			(entries) =>
-				setIsNearViewport(entries.some((entry) => entry.isIntersecting)),
-			{ root: rootElement, rootMargin: "100% 0px" },
-		);
-		observer.observe(pageElement);
-		return () => observer.disconnect();
-	}, [scrollRoot]);
-
-	useEffect(() => {
-		if (!isNearViewport || !pageSize) return undefined;
-		let cancelled = false;
-		let renderTask;
-
-		const renderPage = async () => {
-			try {
-				const page = await pdf.getPage(pageNumber);
-				if (cancelled) return;
-
-				const displayScale = Math.min((width * zoom) / pageSize.width, 3);
-				const displayViewport = page.getViewport({ scale: displayScale });
-				const maxPixelRatio = width < 768 && zoom === 1 ? 3 : 2;
-				const pixelRatio = Math.max(
-					2,
-					Math.min(window.devicePixelRatio || 1, maxPixelRatio),
-				);
-				const renderViewport = page.getViewport({
-					scale: displayScale * pixelRatio,
-				});
-				const canvas = canvasRef.current;
-				if (!canvas) return;
-
-				canvas.width = Math.ceil(renderViewport.width);
-				canvas.height = Math.ceil(renderViewport.height);
-				canvas.style.width = `${displayViewport.width}px`;
-				canvas.style.height = `${displayViewport.height}px`;
-
-				renderTask = page.render({
-					canvas,
-					viewport: renderViewport,
-				});
-				await renderTask.promise;
-			} catch (error) {
-				if (!cancelled && error?.name !== "RenderingCancelledException")
-					setFailed(true);
-			}
-		};
-
-		renderPage();
-		return () => {
-			cancelled = true;
-			renderTask?.cancel();
-		};
-	}, [pdf, pageNumber, pageSize, width, zoom, isNearViewport]);
-
-	const pageWidth = pageSize
-		? Math.ceil(pageSize.width * Math.min((width * zoom) / pageSize.width, 3))
-		: width * zoom;
-
-	return (
-		<article
-			ref={pageRef}
-			className="tm-exam-pdf-page"
-			style={{
-				width: `${pageWidth}px`,
-				marginInline: zoom === 1 ? "auto" : 0,
-			}}
-			aria-label={`Trang ${pageNumber}`}>
-			{failed ? (
-				<div
-					className="tm-exam-pdf-page__error"
-					role="alert">
-					<p>Không hiển thị được trang {pageNumber}.</p>
-					<button
-						type="button"
-						className="tm-btn tm-btn--ghost"
-						onClick={onRetry}>
-						Tải lại đề
-					</button>
-				</div>
-			) : (
-				<div
-					className="tm-exam-pdf-page__surface"
-					style={{
-						width: `${pageWidth}px`,
-						aspectRatio: pageSize
-							? `${pageSize.width} / ${pageSize.height}`
-							: "210 / 297",
-					}}>
-					{isNearViewport && pageSize ? (
-						<canvas ref={canvasRef} />
-					) : (
-						<div className="tm-exam-pdf-page__placeholder" />
-					)}
-				</div>
-			)}
-			<span className="tm-exam-pdf-page__number">Trang {pageNumber}</span>
-		</article>
+const getStudentKey = (result) =>
+	String(
+		result?.student?._id ||
+			result?.student?.id ||
+			result?.studentId ||
+			result?.student?.email ||
+			result?.student?.name ||
+			result?._id,
 	);
-};
 
-const ExamPdfViewer = ({ examId, title }) => {
-	const viewerRef = useRef(null);
-	const [pdf, setPdf] = useState(null);
-	const [width, setWidth] = useState(0);
-	const [loading, setLoading] = useState(true);
-	const [errorMessage, setErrorMessage] = useState("");
-	const [reloadKey, setReloadKey] = useState(0);
-	const [downloadProgress, setDownloadProgress] = useState(null);
-	const [loadingMode, setLoadingMode] = useState("stream");
-	const [zoom, setZoom] = useState(1);
-
-	useEffect(() => {
-		const viewer = viewerRef.current;
-		if (!viewer) return undefined;
-
-		const updateWidth = () =>
-			setWidth(Math.max(0, Math.min(viewer.clientWidth - 16, 1024)));
-		updateWidth();
-
-		const observer = new ResizeObserver(updateWidth);
-		observer.observe(viewer);
-		return () => observer.disconnect();
-	}, []);
-
-	useEffect(() => {
-		let cancelled = false;
-		let activeController = new AbortController();
-		const apiBase = (axiosClient.defaults.baseURL || "/api").replace(/\/+$/, "");
-		const token = localStorage.getItem("token");
-		const endpoint = `/exams/${encodeURIComponent(examId)}/pdf`;
-		let loadingTask;
-
-		setLoading(true);
-		setErrorMessage("");
-		setPdf(null);
-		setDownloadProgress(null);
-		setLoadingMode(reloadKey === 0 ? "stream" : "full");
-
-		const reportProgress = ({ loaded, total }) => {
-			if (!cancelled && total > 0)
-				setDownloadProgress(Math.min(100, Math.round((loaded / total) * 100)));
-		};
-
-		const destroyLoadingTask = async () => {
-			if (!loadingTask) return;
-			const task = loadingTask;
-			loadingTask = null;
-			try {
-				await task.destroy();
-			} catch {
-				// Bỏ qua nếu task đã bị hủy
-			}
-		};
-
-		const loadAsStream = async (pdfjs, attemptIndex) => {
-			await destroyLoadingTask();
-			setLoadingMode("stream");
-			const cacheBuster = `retry=${reloadKey}&attempt=${attemptIndex}&_=${Date.now()}`;
-			loadingTask = pdfjs.getDocument({
-				url: `${apiBase}${endpoint}?${cacheBuster}`,
-				httpHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
-				timeout: 20000,
-			});
-			loadingTask.onProgress = reportProgress;
-			return loadingTask.promise;
-		};
-
-		const loadAsBuffer = async (pdfjs, attemptIndex) => {
-			await destroyLoadingTask();
-			activeController.abort();
-			activeController = new AbortController();
-			setLoadingMode("full");
-			setDownloadProgress(0);
-
-			const { data } = await axiosClient.get(endpoint, {
-				params: { retry: reloadKey, attempt: attemptIndex, _: Date.now() },
-				responseType: "arraybuffer",
-				timeout: 25000,
-				signal: activeController.signal,
-				headers: { "Cache-Control": "no-cache" },
-				onDownloadProgress: reportProgress,
-			});
-			if (cancelled) return null;
-
-			const bytes = toPdfBytes(data);
-			if (bytes.byteLength === 0)
-				throw new Error("File đề thi không có dữ liệu");
-
-			loadingTask = pdfjs.getDocument({ data: bytes });
-			loadingTask.onProgress = reportProgress;
-			return loadingTask.promise;
-		};
-
-		const loadDocument = async () => {
-			const maxAutoRetries = 2;
-			let lastError = null;
-
-			try {
-				const pdfjs = await loadPdfJs();
-				if (cancelled) return;
-				pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-
-				for (let attempt = 0; attempt <= maxAutoRetries; attempt++) {
-					if (cancelled) return;
-					try {
-						let doc = null;
-						if (reloadKey === 0 && attempt === 0) {
-							try {
-								doc = await loadAsStream(pdfjs, attempt);
-							} catch (streamError) {
-								if (cancelled) return;
-								const status =
-									streamError?.status ?? streamError?.response?.status;
-								if ([401, 403, 404].includes(status)) throw streamError;
-								doc = await loadAsBuffer(pdfjs, attempt);
-							}
-						} else {
-							doc = await loadAsBuffer(pdfjs, attempt);
-						}
-
-						if (!cancelled && doc) {
-							setPdf(doc);
-							setZoom(1);
-							setErrorMessage("");
-							return;
-						}
-					} catch (err) {
-						if (cancelled) return;
-						lastError = err;
-						const status = err?.status ?? err?.response?.status;
-						// Không retry tự động với lỗi xác thực / quyền / không tồn tại file
-						if ([401, 403, 404].includes(status)) {
-							throw err;
-						}
-						if (attempt < maxAutoRetries) {
-							await sleep(650 * (attempt + 1));
-						}
-					}
-				}
-
-				if (lastError) throw lastError;
-			} catch (error) {
-				if (!cancelled) setErrorMessage(getPdfLoadErrorMessage(error));
-			} finally {
-				if (!cancelled) setLoading(false);
-			}
-		};
-
-		loadDocument();
-
-		return () => {
-			cancelled = true;
-			activeController.abort();
-			void destroyLoadingTask();
-		};
-	}, [examId, reloadKey]);
-
-	const retryLoading = () => {
-		setLoading(true);
-		setLoadingMode("full");
-		setErrorMessage("");
-		setDownloadProgress(null);
-		setPdf(null);
-		setZoom(1);
-		setReloadKey((key) => key + 1);
-	};
-
-	const loadingMessage =
-		downloadProgress === null
-			? loadingMode === "full"
-				? "Đang tải lại toàn bộ đề thi..."
-				: "Đang tải đề thi..."
-			: downloadProgress >= 100
-				? "Đang xử lý file đề thi..."
-				: `Đang tải đề thi... ${downloadProgress}%`;
-
+const Distribution = ({ items }) => {
+	const max = Math.max(...items.map((item) => item.count), 1);
+	const total = items.reduce((sum, item) => sum + item.count, 0);
 	return (
 		<div
-			ref={viewerRef}
-			className="tm-exam-pdf-viewer"
-			aria-label={`Đề thi ${title}`}>
-			<div
-				className="tm-exam-pdf-viewer__toolbar"
-				aria-label="Điều khiển thu phóng đề thi">
-				<button
-					type="button"
-					className="tm-btn tm-btn--ghost"
-					aria-label="Thu nhỏ đề thi"
-					title="Thu nhỏ"
-					disabled={zoom <= 1}
-					onClick={() =>
-						setZoom((value) => Math.max(1, +(value - 0.25).toFixed(2)))
-					}>
-					−
-				</button>
-				<span aria-live="polite">{Math.round(zoom * 100)}%</span>
-				<button
-					type="button"
-					className="tm-btn tm-btn--ghost"
-					aria-label="Phóng to đề thi"
-					title="Phóng to"
-					disabled={zoom >= 3}
-					onClick={() =>
-						setZoom((value) => Math.min(3, +(value + 0.25).toFixed(2)))
-					}>
-					+
-				</button>
-				<button
-					type="button"
-					className="tm-btn tm-btn--ghost tm-exam-pdf-viewer__reset"
-					aria-label="Đưa đề thi vừa khung"
-					onClick={() => setZoom(1)}
-					disabled={zoom === 1}>
-					Vừa khung
-				</button>
-			</div>
-			{loading && <LoadingState message={loadingMessage} />}
-			{errorMessage && (
+			className="tm-bars"
+			role="img"
+			aria-label={items.map((i) => `${i.label}: ${i.count} bài`).join(", ")}>
+			{items.map((item) => (
 				<div
-					className="tm-exam-pdf-viewer__error"
-					role="alert">
-					<p>{errorMessage}</p>
+					key={item.label}
+					className="tm-bars__col">
+					<span className="tm-bars__tip">
+						{item.count} bài ({total ? Math.round((item.count / total) * 100) : 0}
+						%)
+					</span>
+					<span className="tm-bars__value">{item.count}</span>
+					<div className="tm-bars__track">
+						<div
+							className="tm-bars__bar"
+							style={{ height: `${(item.count / max) * 100}%` }}
+						/>
+					</div>
+					<span className="tm-bars__label">{item.label}</span>
+				</div>
+			))}
+		</div>
+	);
+};
+
+const ExamResults = () => {
+	const { id } = useParams();
+	const navigate = useNavigate();
+	const [report, setReport] = useState(null);
+
+	useEffect(() => {
+		axiosClient
+			.get(`/results/exam/${id}`)
+			.then(({ data }) => setReport(data))
+			.catch((error) => {
+				toast.error(getErrorMessage(error, "Không thể tải bảng điểm"));
+				navigate("/exams");
+			});
+	}, [id, navigate]);
+
+	const bestByStudent = useMemo(() => {
+		const rawResults = report?.results || [];
+		const grouped = new Map();
+
+		for (const item of rawResults) {
+			const key = getStudentKey(item);
+			const score = Number(item?.score ?? 0);
+			const createdTime = item?.createdAt ? new Date(item.createdAt).getTime() : 0;
+
+			if (!grouped.has(key)) {
+				grouped.set(key, {
+					studentKey: key,
+					studentName:
+						item?.student?.name ||
+						item?.student?.fullName ||
+						item?.student?.email ||
+						"Học sinh",
+					studentEmail: item?.student?.email || "",
+					bestResult: item,
+					bestScore: score,
+					attemptCount: 1,
+					latestTime: createdTime,
+				});
+			} else {
+				const current = grouped.get(key);
+				current.attemptCount += 1;
+				if (
+					score > current.bestScore ||
+					(score === current.bestScore && createdTime >= current.latestTime)
+				) {
+					current.bestResult = item;
+					current.bestScore = score;
+					current.latestTime = createdTime;
+				}
+			}
+		}
+
+		return Array.from(grouped.values()).sort(
+			(a, b) => b.bestScore - a.bestScore,
+		);
+	}, [report]);
+
+	if (!report) return <LoadingState message="Đang tải bảng điểm..." />;
+
+	const {
+		exam,
+		summary,
+		results,
+		questionStats,
+		wrongStudentsByQuestion = [],
+	} = report;
+
+	const hardest = [...(questionStats || [])]
+		.sort((a, b) => a.correctRate - b.correctRate)
+		.slice(0, 5);
+
+	const tiles = [
+		["Lượt nộp bài", summary.submissions],
+		["Số học sinh (điểm cao nhất)", bestByStudent.length || summary.students],
+		["Điểm trung bình", summary.average],
+		["Cao nhất / Thấp nhất", `${summary.highest} / ${summary.lowest}`],
+		["Tỉ lệ đạt (từ 5 điểm)", `${summary.passRate}%`],
+	];
+
+	return (
+		<div className="tm-page">
+			<header className="tm-pagehead">
+				<div>
+					<h1 className="tm-title">Bảng điểm: {exam.title}</h1>
 					<p className="tm-meta">
-						Đáp án đã chọn được giữ nguyên; đồng hồ vẫn chạy trong khi đề được
-						tải lại.
+						<span className="tm-tag">Lớp {exam.grade}</span>
+						<span>{exam.duration} phút</span>
+						<span>{exam.questionCount} câu</span>
 					</p>
+				</div>
+				{results.length > 0 && (
 					<button
 						type="button"
 						className="tm-btn tm-btn--ghost"
-						onClick={retryLoading}>
-						Tải lại toàn bộ đề
+						onClick={() => downloadCsv(exam, results)}>
+						Xuất file CSV
 					</button>
-				</div>
-			)}
-			{pdf && width > 0 && (
-				<div
-					className="tm-exam-pdf-viewer__pages"
-					style={{ alignItems: zoom === 1 ? "center" : "flex-start" }}>
-					{Array.from({ length: pdf.numPages }, (_, index) => (
-						<ExamPdfPage
-							key={`${reloadKey}-${index + 1}`}
-							pdf={pdf}
-							pageNumber={index + 1}
-							width={width}
-							zoom={zoom}
-							scrollRoot={viewerRef}
-							onRetry={retryLoading}
-						/>
-					))}
-				</div>
+				)}
+			</header>
+
+			<section className="tm-tiles">
+				{tiles.map(([label, value]) => (
+					<div
+						key={label}
+						className="tm-tile">
+						<span className="tm-tile__label">{label}</span>
+						<span className="tm-tile__value">{value}</span>
+					</div>
+				))}
+			</section>
+
+			{results.length === 0 ? (
+				<p className="tm-state">Chưa có học sinh nào nộp bài.</p>
+			) : (
+				<>
+					{hardest.length > 0 && (
+						<div className="tm-split tm-split--even">
+							<section className="tm-sheet">
+								<h2 className="tm-heading">Phân bố điểm</h2>
+								<Distribution items={summary.distribution} />
+							</section>
+							<section className="tm-sheet">
+								<h2 className="tm-heading">5 câu có tỉ lệ đúng thấp nhất</h2>
+								<ol className="tm-hardest">
+									{hardest.map((question) => (
+										<li key={question._id}>
+											<span className="tm-hardest__text">
+												<MathText>{question.content}</MathText>
+											</span>
+											<strong>{question.correctRate}%</strong>
+										</li>
+									))}
+								</ol>
+							</section>
+						</div>
+					)}
+
+					<section
+						className="tm-sheet"
+						style={{ marginTop: "1.25rem" }}>
+						<h2 className="tm-heading">
+							Thống kê các câu sai theo từng học sinh (tính theo điểm cao nhất)
+						</h2>
+						<p
+							className="tm-meta"
+							style={{ marginBottom: "0.85rem" }}>
+							Nếu một học sinh làm nhiều lần (2, 3, 4 lần...), hệ thống lấy lần
+							có <strong>điểm cao nhất</strong> của ID đó để thống kê.
+						</p>
+
+						{wrongStudentsByQuestion.length === 0 ? (
+							<p className="tm-state">
+								Chưa có dữ liệu câu hỏi để thống kê học sinh sai.
+							</p>
+						) : (
+							<div
+								style={{
+									display: "flex",
+									flexDirection: "column",
+									gap: "0.65rem",
+								}}>
+								{wrongStudentsByQuestion.map((qItem) => (
+									<div
+										key={qItem.key}
+										style={{
+											padding: "0.7rem 0.9rem",
+											borderRadius: "10px",
+											border: "1px solid #e2e8f0",
+											background: "#f8fafc",
+										}}>
+										<div
+											style={{
+												display: "flex",
+												flexWrap: "wrap",
+												alignItems: "baseline",
+												gap: "0.45rem",
+											}}>
+											<strong
+												style={{
+													color: "#0f172a",
+													fontSize: "0.95rem",
+												}}>
+												{qItem.label}
+											</strong>
+											<span
+												style={{
+													color: "#b91c1c",
+													fontWeight: 600,
+													fontSize: "0.9rem",
+												}}>
+												({qItem.wrongStudents.length} bạn sai)
+											</span>
+											{qItem.content && (
+												<span
+													style={{
+														color: "#475569",
+														fontSize: "0.86rem",
+													}}>
+													— <MathText>{qItem.content}</MathText>
+												</span>
+											)}
+										</div>
+
+										<div
+											style={{
+												marginTop: "0.35rem",
+												fontSize: "0.9rem",
+												color: "#1e293b",
+											}}>
+											{qItem.wrongStudents.length === 0 ? (
+												<span
+													style={{
+														color: "#15803d",
+														fontWeight: 500,
+													}}>
+													Không có bạn nào sai ở mức điểm cao nhất.
+												</span>
+											) : (
+												<span>
+													<strong>Những bạn sai: </strong>
+													{qItem.wrongStudents.map((st, index) => (
+														<span key={st.studentId || `${qItem.key}-${index}`}>
+															{index > 0 && ", "}
+															{st.name}{" "}
+															<span
+																style={{
+																	color: "#475569",
+																	fontSize: "0.84rem",
+																}}>
+																(cao nhất: {st.bestScore}đ
+																{st.attemptCount > 1
+																	? `, ${st.attemptCount} lần làm`
+																	: ""}
+																)
+															</span>
+														</span>
+													))}
+												</span>
+											)}
+										</div>
+									</div>
+								))}
+							</div>
+						)}
+					</section>
+
+					<div
+						className="tm-tablewrap"
+						tabIndex={0}
+						role="region"
+						aria-label="Bảng điểm học sinh"
+						style={{ marginTop: "1.25rem" }}>
+						<table className="tm-table">
+							<thead>
+								<tr>
+									<th>Họ tên</th>
+									<th>Điểm cao nhất</th>
+									<th>Số lần làm</th>
+									<th>Số câu đúng</th>
+									<th>Thời gian làm</th>
+									<th>Ngày nộp</th>
+									<th aria-label="Bài làm" />
+								</tr>
+							</thead>
+							<tbody>
+								{bestByStudent.map((entry) => {
+									const r = entry.bestResult;
+									return (
+										<tr key={entry.studentKey}>
+											<td className="tm-table__name">
+												{entry.studentName}
+												<div className="tm-table__sub">
+													{entry.studentEmail}
+												</div>
+											</td>
+											<td>
+												<span className="tm-score">{entry.bestScore}</span>
+											</td>
+											<td>{entry.attemptCount} lần</td>
+											<td>
+												{r.correctCount} / {r.totalQuestions}
+											</td>
+											<td>{formatDuration(r.timeTaken)}</td>
+											<td>{formatDate(r.createdAt)}</td>
+											<td>
+												<Link
+													to={`/results/${r._id}`}
+													className="tm-textlink">
+													Xem bài
+												</Link>
+											</td>
+										</tr>
+									);
+								})}
+							</tbody>
+						</table>
+					</div>
+				</>
 			)}
 		</div>
 	);
 };
 
-export default ExamPdfViewer;
+export default ExamResults;

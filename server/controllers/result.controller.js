@@ -28,6 +28,81 @@ const normalizeShortAnswer = (val) =>
 		.replace(/\./g, ",")
 		.toLowerCase();
 
+const isPdfAnswerWrong = (answerItem, keyItem) => {
+	const chosen = answerItem?.selectedOption;
+	if (!chosen || !String(chosen).trim()) return true;
+	if (!keyItem || !keyItem.correctAnswer) return false;
+
+	if (keyItem.type === "tf") {
+		const correctParts = String(keyItem.correctAnswer || "").split(",");
+		const chosenParts = String(chosen).split(",");
+		return correctParts.some((correctVal, idx) => {
+			const userVal = chosenParts[idx] || "";
+			return userVal !== correctVal;
+		});
+	}
+
+	if (keyItem.type === "short") {
+		return (
+			normalizeShortAnswer(chosen) !==
+			normalizeShortAnswer(keyItem.correctAnswer)
+		);
+	}
+
+	return String(chosen).trim() !== String(keyItem.correctAnswer || "").trim();
+};
+
+const getWrongQuestionsForResult = (exam, result) => {
+	const answers = Array.isArray(result?.answers) ? result.answers : [];
+
+	if (exam.examType === "pdf") {
+		const keyItems = Array.isArray(exam.answerKey) ? exam.answerKey : [];
+		const ansByNum = new Map(
+			answers.map((a) => [Number(a.questionNumber), a]),
+		);
+
+		if (keyItems.length > 0) {
+			const wrongNums = [];
+			keyItems.forEach((keyItem, idx) => {
+				const qNum = Number(keyItem.number ?? idx + 1);
+				if (isPdfAnswerWrong(ansByNum.get(qNum), keyItem)) {
+					wrongNums.push(qNum);
+				}
+			});
+			return wrongNums;
+		}
+
+		const wrongNums = [];
+		for (const ans of answers) {
+			const qNum = Number(ans.questionNumber);
+			if (
+				Number.isFinite(qNum) &&
+				qNum > 0 &&
+				(!ans.selectedOption || !String(ans.selectedOption).trim())
+			) {
+				wrongNums.push(qNum);
+			}
+		}
+		return wrongNums.sort((a, b) => a - b);
+	}
+
+	const questions = Array.isArray(exam.questions) ? exam.questions : [];
+	const ansByQId = new Map(
+		answers
+			.filter((a) => a.questionId)
+			.map((a) => [String(a.questionId), a]),
+	);
+
+	const wrongNums = [];
+	questions.forEach((question, idx) => {
+		const matched = ansByQId.get(String(question._id));
+		if (!matched || matched.selectedOption !== question.correctAnswer) {
+			wrongNums.push(idx + 1);
+		}
+	});
+	return wrongNums;
+};
+
 // Mở đáp án ở một trong ba lượt đầu sẽ chốt phần Elo của đề theo lượt đó.
 exports.lockEloByRevealingAnswers = async (req, res) => {
 	const result = await Result.findById(req.params.id).select(
@@ -68,9 +143,10 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 			locked: true,
 			newlyLocked: false,
 			lockedResultId: String(existingLock._id),
-			lockedAttemptNumber: examResults.findIndex(
-				(item) => String(item._id) === String(existingLock._id),
-			) + 1,
+			lockedAttemptNumber:
+				examResults.findIndex(
+					(item) => String(item._id) === String(existingLock._id),
+				) + 1,
 			eloAward: getEloAward(existingLock.score),
 			eloAdjustment: 0,
 		});
@@ -97,9 +173,10 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 			isTrial: { $ne: true },
 			eloLocked: true,
 		}).select("score");
-		const lockedAttemptNumber = examResults.findIndex(
-			(item) => String(item._id) === String(concurrentLock?._id),
-		) + 1;
+		const lockedAttemptNumber =
+			examResults.findIndex(
+				(item) => String(item._id) === String(concurrentLock?._id),
+			) + 1;
 		return res.json({
 			locked: Boolean(concurrentLock),
 			newlyLocked: false,
@@ -116,9 +193,10 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 			isTrial: { $ne: true },
 			eloLocked: true,
 		}).select("score eloLocked");
-		const lockedAttemptNumber = examResults.findIndex(
-			(item) => String(item._id) === String(concurrentLock?._id),
-		) + 1;
+		const lockedAttemptNumber =
+			examResults.findIndex(
+				(item) => String(item._id) === String(concurrentLock?._id),
+			) + 1;
 		return res.json({
 			locked: Boolean(concurrentLock),
 			newlyLocked: false,
@@ -131,7 +209,11 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 
 	try {
 		await User.updateOne(
-			{ _id: req.user._id, role: "student", $or: [{ elo: { $exists: false } }, { elo: null }] },
+			{
+				_id: req.user._id,
+				role: "student",
+				$or: [{ elo: { $exists: false } }, { elo: null }],
+			},
 			{ $set: { elo: 1000 } },
 		);
 		if (eloAdjustment !== 0) {
@@ -166,15 +248,16 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 
 // [Học sinh] Xem lịch sử thi của bản thân
 exports.getMyResults = async (req, res) => {
-	const results = await Result.find({ student: req.user._id, isTrial: { $ne: true } })
+	const results = await Result.find({
+		student: req.user._id,
+		isTrial: { $ne: true },
+	})
 		.select("-answers")
 		.populate("exam", "title grade duration")
 		.sort({ createdAt: -1 });
 	res.json(results);
 };
 
-// Elo is the primary ranking. Ties are broken by average best score per exam,
-// then by the number of distinct exams completed, then by account age.
 exports.getLeaderboard = async (req, res) => {
 	const [students, performances] = await Promise.all([
 		User.find({ role: "student" })
@@ -259,7 +342,7 @@ const buildQuestionStats = (questions, results) => {
 		});
 	}
 	for (const result of results) {
-		for (const answer of result.answers) {
+		for (const answer of result.answers || []) {
 			const stat = correctCounts.get(String(answer.questionId));
 			if (stat && stat.correctAnswer === answer.selectedOption) stat.correct++;
 		}
@@ -304,7 +387,10 @@ exports.getExamResults = async (req, res) => {
 			exam.examType === "pdf"
 				? []
 				: buildQuestionStats(exam.questions, results),
-		results: results.map(({ answers: _answers, ...result }) => result),
+		results: results.map(({ answers, ...result }) => ({
+			...result,
+			wrongQuestions: getWrongQuestionsForResult(exam, { answers }),
+		})),
 	});
 };
 
@@ -478,7 +564,6 @@ exports.getResultDetail = async (req, res) => {
 		});
 	}
 
-	// Đề ngân hàng câu hỏi cũ
 	const selected = new Map(
 		result.answers.map((a) => [String(a.questionId), a.selectedOption]),
 	);
