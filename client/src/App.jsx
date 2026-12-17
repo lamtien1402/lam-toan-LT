@@ -31,6 +31,9 @@ const Leaderboard = lazy(() => import("./pages/Leaderboard"));
 const TowerList = lazy(() => import("./pages/Tower/TowerList"));
 const TowerDetail = lazy(() => import("./pages/Tower/TowerDetail"));
 const TowerManager = lazy(() => import("./pages/Tower/TowerManager"));
+const VSATList = lazy(() => import("./pages/VSAT/VSATList"));
+const VSATTake = lazy(() => import("./pages/VSAT/VSATTake"));
+const VSATManager = lazy(() => import("./pages/VSAT/VSATManager"));
 const SubjectComingSoon = lazy(() => import("./pages/SubjectComingSoon"));
 
 const teacherOnly = (element) => (
@@ -125,6 +128,14 @@ function App() {
 						element={<ProtectedRoute allowedRoles={towerViewerRoles}><TowerDetail /></ProtectedRoute>}
 					/>
 					<Route
+						path="vsat"
+						element={<ProtectedRoute allowedRoles={towerViewerRoles}><VSATList /></ProtectedRoute>}
+					/>
+					<Route
+						path="vsat/:id/take"
+						element={<ProtectedRoute allowedRoles={towerViewerRoles}><VSATTake /></ProtectedRoute>}
+					/>
+					<Route
 						path="chemistry"
 						element={<SubjectComingSoon subject="Hóa" />}
 					/>
@@ -139,6 +150,10 @@ function App() {
 					<Route
 						path="admin/towers"
 						element={adminOnly(<TowerManager />)}
+					/>
+					<Route
+						path="admin/vsat"
+						element={adminOnly(<VSATManager />)}
 					/>
 
 					{/* Tài liệu */}

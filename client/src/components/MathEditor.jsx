@@ -1,0 +1,36 @@
+import MathFormulaInput from "./MathFormulaInput";
+import MathText from "./MathText";
+
+const MathEditor = ({
+	label,
+	value = "",
+	onChange,
+	rows = 3,
+	placeholder = "Nhập nội dung; dùng Chèn công thức để thêm LaTeX.",
+	id,
+	className = "",
+}) => (
+	<div className={`tm-field ${className}`.trim()}>
+		{label && <label className="tm-label" htmlFor={id}>{label}</label>}
+		<MathFormulaInput
+			as="textarea"
+			id={id}
+			aria-label={label || "Nội dung có hỗ trợ LaTeX"}
+			className="tm-input tm-math-textarea"
+			containerClassName="tm-math-input tm-math-input--editor"
+			required
+			rows={rows}
+			value={value}
+			onValueChange={onChange}
+			placeholder={placeholder}
+		/>
+		{value && (
+			<div className="tm-preview tm-preview--editor">
+				<span className="tm-preview__label">Xem trước</span>
+				<MathText>{value}</MathText>
+			</div>
+		)}
+	</div>
+);
+
+export default MathEditor;

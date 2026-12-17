@@ -1,0 +1,25 @@
+const express = require("express");
+const { protect, authorize } = require("../middlewares/auth.middleware");
+const { ADMIN_ROLES, LEARNER_ROLES } = require("../constants");
+const upload = require("../middlewares/upload.middleware");
+const vsat = require("../controllers/vsat.controller");
+
+const router = express.Router();
+const admin = authorize(...ADMIN_ROLES);
+const learner = authorize(...LEARNER_ROLES);
+
+router.use(protect);
+router.get("/manage", admin, vsat.getManageExams);
+router.get("/manage/:id", admin, vsat.getManageExam);
+router.post("/upload-image", admin, upload.single("file"), vsat.uploadImage);
+router.post("/", admin, vsat.createExam);
+router.get("/", learner, vsat.getExams);
+router.post("/:id/submit", learner, vsat.submitExam);
+router.put("/:id/attempt", learner, vsat.saveAnswers);
+router.post("/:id/start", learner, vsat.startAttempt);
+router.get("/:id/take", learner, vsat.getTakeExam);
+router.get("/:id/history", learner, vsat.getExamHistory);
+router.put("/:id", admin, vsat.updateExam);
+router.delete("/:id", admin, vsat.deleteExam);
+
+module.exports = router;

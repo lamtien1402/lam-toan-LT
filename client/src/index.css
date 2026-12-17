@@ -2460,6 +2460,24 @@ textarea.tm-input {
 	outline-offset: 2px;
 }
 
+.tm-math-live-preview {
+	min-height: 4.5rem;
+	padding: 0.75rem 0.875rem;
+	background: #f3f8f5;
+	border: 1px solid #d8e5de;
+	border-radius: 0.625rem;
+	overflow-x: auto;
+}
+
+.tm-math-live-preview > :last-child {
+	margin: 0;
+}
+
+.tm-math-live-preview__empty {
+	color: var(--tm-muted);
+	font-size: 0.875rem;
+}
+
 .tm-math-mode {
 	display: flex;
 	width: 100%;
@@ -4197,6 +4215,33 @@ textarea.tm-input {
 	font-size: 0.72rem;
 }
 
+.tower-admin-option__input {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	flex: 1;
+	min-width: 0;
+	gap: 0.35rem;
+}
+
+.tower-admin-option__input .tm-input {
+	min-width: 0;
+	min-height: 2.4rem;
+	font-size: 0.72rem;
+}
+
+.tower-admin-option__input .tm-math-input__button {
+	min-height: 2.4rem;
+	padding-inline: 0.55rem;
+	font-size: 0.65rem;
+}
+
+.tower-admin-option > .tm-preview {
+	width: calc(100% - 1.8rem);
+	margin-left: 1.8rem;
+	font-size: 0.75rem;
+}
+
 .tower-answer-select {
 	display: grid;
 	grid-template-columns: auto minmax(7rem, 10rem);
@@ -4618,5 +4663,2084 @@ textarea.tm-input {
 		flex: 1;
 		padding-inline: 0.55rem;
 		font-size: 0.75rem;
+	}
+}
+
+/* Đề thi thử V-SAT */
+.vsat-admin-page,
+.vsat-list-page,
+.vsat-take-page {
+	--vsat-ink: #243d36;
+	--vsat-muted: #788780;
+	--vsat-line: #e3eae5;
+	--vsat-purple: #54419c;
+}
+
+.vsat-admin-head,
+.vsat-admin-head > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.vsat-admin-head > div:first-child {
+	align-items: flex-start;
+	flex-direction: column;
+}
+
+.vsat-admin-head > div > p {
+	margin: 0.3rem 0 0;
+	color: #798781;
+	font-size: 0.84rem;
+}
+
+.vsat-standard-banner {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	margin: 0 0 1rem;
+	padding: 0.8rem 1rem;
+	background: linear-gradient(105deg, #f0effb, #f3f8f4);
+	border: 1px solid #dedcf2;
+	border-radius: 0.85rem;
+}
+
+.vsat-standard-banner__icon {
+	display: grid;
+	width: 2.5rem;
+	height: 2.5rem;
+	flex: none;
+	place-items: center;
+	color: #fff;
+	font-size: 0.8rem;
+	font-weight: 700;
+	background: #6652ad;
+	border-radius: 0.8rem;
+}
+
+.vsat-standard-banner > div {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.2rem;
+}
+
+.vsat-standard-banner strong {
+	color: #443a77;
+	font-size: 0.82rem;
+}
+
+.vsat-standard-banner > div > span {
+	color: #7c8192;
+	font-size: 0.69rem;
+}
+
+.vsat-structure-status {
+	padding: 0.32rem 0.55rem;
+	color: #926a29;
+	font-size: 0.66rem;
+	font-weight: 600;
+	background: #fff3d9;
+	border-radius: 999px;
+}
+
+.vsat-structure-status.is-ready {
+	color: #28744f;
+	background: #e4f4e9;
+}
+
+.vsat-admin-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 18.5rem;
+	align-items: start;
+	gap: 1rem;
+}
+
+.vsat-admin-form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+	min-width: 0;
+}
+
+.vsat-admin-info {
+	padding: 1rem;
+}
+
+.vsat-admin-info__heading,
+.vsat-admin-info__heading > div {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+}
+
+.vsat-admin-info__heading {
+	margin-bottom: 0.9rem;
+}
+
+.vsat-admin-info__heading h2 {
+	margin: 0;
+	color: #2a493b;
+	font-size: 0.95rem;
+}
+
+.vsat-admin-info__heading p {
+	margin: 0.12rem 0 0;
+	color: #87938d;
+	font-size: 0.68rem;
+}
+
+.vsat-publish-toggle {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	margin-top: 0.2rem;
+	padding: 0.6rem 0.7rem;
+	background: #f5f9f5;
+	border: 1px solid #e4ece5;
+	border-radius: 0.6rem;
+	cursor: pointer;
+}
+
+.vsat-publish-toggle input {
+	width: 1rem;
+	height: 1rem;
+	accent-color: #287550;
+}
+
+.vsat-publish-toggle > span {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+}
+
+.vsat-publish-toggle strong {
+	color: #3e5b4b;
+	font-size: 0.73rem;
+}
+
+.vsat-publish-toggle small {
+	color: #89968f;
+	font-size: 0.64rem;
+}
+
+.vsat-admin-section {
+	padding: 0;
+	overflow: hidden;
+}
+
+.vsat-admin-section > summary {
+	display: grid;
+	grid-template-columns: 2.1rem minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.65rem;
+	min-height: 4rem;
+	padding: 0.65rem 0.85rem;
+	color: #314b3e;
+	list-style: none;
+	background: linear-gradient(90deg, #f7f9f6, #fff);
+	cursor: pointer;
+}
+
+.vsat-admin-section > summary::-webkit-details-marker {
+	display: none;
+}
+
+.vsat-admin-section > summary::after {
+	grid-column: 3;
+	grid-row: 1;
+	content: "⌄";
+	margin-left: 0.5rem;
+	color: #819087;
+	font-size: 1rem;
+}
+
+.vsat-admin-section[open] > summary::after {
+	content: "⌃";
+}
+
+.vsat-admin-section > summary .vsat-part-number {
+	grid-column: 1;
+	grid-row: 1;
+}
+
+.vsat-admin-section > summary > span:nth-child(2) {
+	display: flex;
+	grid-column: 2;
+	grid-row: 1;
+	flex-direction: column;
+	gap: 0.16rem;
+}
+
+.vsat-admin-section > summary strong {
+	font-size: 0.82rem;
+}
+
+.vsat-admin-section > summary small {
+	color: #87938d;
+	font-size: 0.64rem;
+}
+
+.vsat-admin-section > summary > b {
+	grid-column: 3;
+	grid-row: 1;
+	align-self: center;
+	margin-right: 1.1rem;
+	color: #708276;
+	font-size: 0.68rem;
+}
+
+.vsat-part-number {
+	display: grid;
+	width: 2rem;
+	height: 2rem;
+	flex: none;
+	place-items: center;
+	color: #59499a;
+	font-size: 0.68rem;
+	font-weight: 700;
+	background: #eeecfa;
+	border-radius: 0.65rem;
+}
+
+.vsat-section-body {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 0.8rem;
+	border-top: 1px solid #edf0ed;
+}
+
+.vsat-section-note {
+	margin: 0;
+	padding: 0.55rem 0.65rem;
+	color: #6f678f;
+	font-size: 0.68rem;
+	background: #f5f3fc;
+	border-radius: 0.55rem;
+}
+
+.vsat-admin-question,
+.vsat-admin-group {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	min-width: 0;
+	padding: 0.8rem;
+	background: #fff;
+	border: 1px solid #e5ebe7;
+	border-radius: 0.75rem;
+}
+
+.vsat-admin-question__heading {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.vsat-admin-question__heading > strong {
+	color: #344c40;
+	font-size: 0.75rem;
+}
+
+.vsat-admin-question__heading > small {
+	margin-left: auto;
+	color: #87948d;
+	font-size: 0.64rem;
+}
+
+.vsat-question-number {
+	display: grid;
+	width: 1.65rem;
+	height: 1.65rem;
+	flex: none;
+	place-items: center;
+	color: white;
+	font-size: 0.67rem;
+	font-weight: 700;
+	background: #624da8;
+	border-radius: 50%;
+}
+
+.vsat-subitems {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+
+.vsat-subitem {
+	display: grid;
+	grid-template-columns: 1.6rem minmax(0, 1fr) 7rem;
+	align-items: start;
+	gap: 0.45rem;
+	padding: 0.55rem;
+	background: #fafbfa;
+	border: 1px solid #edf0ed;
+	border-radius: 0.6rem;
+}
+
+.vsat-subitem__number {
+	display: grid;
+	width: 1.45rem;
+	height: 1.45rem;
+	place-items: center;
+	color: #607867;
+	font-size: 0.67rem;
+	font-weight: 700;
+	background: #eaf1eb;
+	border-radius: 50%;
+}
+
+.vsat-correct-select {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	color: #77847d;
+	font-size: 0.62rem;
+}
+
+.vsat-correct-select .tm-input {
+	min-height: 2.45rem;
+	font-size: 0.72rem;
+}
+
+.vsat-image-field {
+	padding: 0.55rem 0.65rem;
+	background: #fafbfa;
+	border: 1px dashed #d9e3db;
+	border-radius: 0.6rem;
+}
+
+.vsat-image-field__top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.vsat-image-field__top > strong {
+	color: #66766d;
+	font-size: 0.66rem;
+	font-weight: 600;
+}
+
+.vsat-image-field__button {
+	position: relative;
+	min-height: 2rem;
+	padding: 0.3rem 0.55rem;
+	font-size: 0.65rem;
+	overflow: hidden;
+}
+
+.vsat-image-field__button input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.vsat-image-field > p {
+	margin: 0.3rem 0 0;
+	color: #929d96;
+	font-size: 0.61rem;
+}
+
+.vsat-image-field__preview {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.55rem;
+	margin-top: 0.55rem;
+}
+
+.vsat-image-field__preview img {
+	max-width: min(100%, 24rem);
+	max-height: 12rem;
+	object-fit: contain;
+	background: white;
+	border: 1px solid #e0e7e1;
+	border-radius: 0.35rem;
+}
+
+.vsat-image-field__preview button {
+	padding: 0.3rem;
+	color: #a24d45;
+	font: inherit;
+	font-size: 0.64rem;
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+}
+
+.vsat-admin-group {
+	background: #f7f8fc;
+	border-color: #e2e2f0;
+}
+
+.vsat-admin-group__heading {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.vsat-admin-group__heading > span {
+	color: #544794;
+	font-size: 0.67rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+.vsat-admin-group__heading > strong {
+	margin-left: auto;
+	color: #829087;
+	font-size: 0.63rem;
+}
+
+.vsat-admin-mcq {
+	display: flex;
+	flex-direction: column;
+	gap: 0.55rem;
+	padding: 0.65rem;
+	background: #fff;
+	border: 1px solid #e8eaf0;
+	border-radius: 0.65rem;
+}
+
+.vsat-admin-options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.5rem;
+}
+
+.vsat-admin-option {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.35rem;
+	min-width: 0;
+	padding: 0.45rem;
+	background: #fbfcfb;
+	border: 1px solid #edf0ed;
+	border-radius: 0.55rem;
+}
+
+.vsat-admin-option > span {
+	display: grid;
+	width: 1.4rem;
+	height: 1.4rem;
+	flex: none;
+	place-items: center;
+	color: #5f7b68;
+	font-size: 0.62rem;
+	font-weight: 700;
+	background: #e9f1eb;
+	border-radius: 50%;
+}
+
+.vsat-admin-option .tm-field {
+	flex: 1;
+	min-width: 0;
+}
+
+.vsat-admin-option .tm-label,
+.vsat-admin-option .tm-preview__label {
+	font-size: 0.58rem;
+}
+
+.vsat-admin-option .tm-input {
+	min-height: 2.25rem;
+	padding: 0.35rem 0.45rem;
+	font-size: 0.68rem;
+}
+
+.vsat-admin-option .tm-math-input__button {
+	min-height: 2.25rem;
+	padding-inline: 0.45rem;
+	font-size: 0.61rem;
+}
+
+.vsat-admin-option .tm-preview {
+	font-size: 0.7rem;
+}
+
+.vsat-admin-group__actions {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.vsat-admin-group__actions .tm-btn {
+	min-height: 2.35rem;
+	font-size: 0.68rem;
+}
+
+.vsat-admin-group__actions .tm-btn:disabled,
+.vsat-section-body > .tm-btn:disabled {
+	color: #8b9690;
+	background: #edf1ee;
+	cursor: not-allowed;
+}
+
+.vsat-match-columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+	gap: 0.65rem;
+}
+
+.vsat-match-columns > div {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+	min-width: 0;
+	padding: 0.6rem;
+	background: #fafbfa;
+	border: 1px solid #e8ede9;
+	border-radius: 0.65rem;
+}
+
+.vsat-match-columns h3 {
+	margin: 0;
+	color: #576b5f;
+	font-size: 0.69rem;
+}
+
+.vsat-match-row,
+.vsat-match-option {
+	display: grid;
+	grid-template-columns: 1.4rem minmax(0, 1fr) 5.5rem;
+	align-items: start;
+	gap: 0.35rem;
+	padding: 0.45rem;
+	background: white;
+	border: 1px solid #edf0ed;
+	border-radius: 0.5rem;
+}
+
+.vsat-match-row > span,
+.vsat-match-option > span {
+	display: grid;
+	width: 1.3rem;
+	height: 1.3rem;
+	place-items: center;
+	color: #614e9e;
+	font-size: 0.63rem;
+	font-weight: 700;
+	background: #f0eef9;
+	border-radius: 50%;
+}
+
+.vsat-match-row .tm-field,
+.vsat-match-option .tm-field {
+	grid-column: 2;
+}
+
+.vsat-match-row .vsat-correct-select {
+	grid-column: 3;
+}
+
+.vsat-match-option {
+	grid-template-columns: 1.4rem minmax(0, 1fr);
+}
+
+.vsat-admin-submit {
+	position: sticky;
+	bottom: 0.5rem;
+	z-index: 5;
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.55rem;
+	padding: 0.6rem;
+	background: rgba(246, 248, 252, 0.94);
+	border: 1px solid #e0e7e2;
+	border-radius: 0.8rem;
+	backdrop-filter: blur(6px);
+}
+
+.vsat-admin-list {
+	position: sticky;
+	top: 1rem;
+	padding: 0.9rem;
+}
+
+.vsat-admin-list__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 0.55rem;
+}
+
+.vsat-admin-list__head h2 {
+	margin: 0;
+	color: #314c3e;
+	font-size: 0.93rem;
+}
+
+.vsat-admin-list__head p {
+	margin: 0.15rem 0 0;
+	color: #87938d;
+	font-size: 0.65rem;
+}
+
+.vsat-admin-list__head > span {
+	display: grid;
+	width: 1.7rem;
+	height: 1.7rem;
+	place-items: center;
+	color: #5e4b9d;
+	font-size: 0.69rem;
+	font-weight: 700;
+	background: #efedf9;
+	border-radius: 50%;
+}
+
+.vsat-admin-list__item {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.55rem 0;
+	border-top: 1px solid #edf0ed;
+}
+
+.vsat-admin-list__item > button:first-child {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.2rem;
+	min-width: 0;
+	padding: 0;
+	text-align: left;
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+}
+
+.vsat-admin-list__item strong {
+	color: #344e40;
+	font-size: 0.72rem;
+}
+
+.vsat-admin-list__item small {
+	color: #86928c;
+	font-size: 0.62rem;
+}
+
+.vsat-admin-list__status {
+	padding: 0.14rem 0.4rem;
+	color: #8c6a36;
+	font-size: 0.57rem;
+	background: #fff4df;
+	border-radius: 999px;
+}
+
+.vsat-admin-list__status.is-open {
+	color: #28744f;
+	background: #e4f4e9;
+}
+
+.vsat-admin-list__delete {
+	display: grid;
+	width: 1.8rem;
+	height: 1.8rem;
+	place-items: center;
+	color: #a3514a;
+	background: transparent;
+	border: 0;
+	border-radius: 0.4rem;
+	cursor: pointer;
+}
+
+.vsat-admin-list__delete:hover {
+	background: #fff0ed;
+}
+
+.vsat-admin-list__delete .tm-icon {
+	width: 0.95rem;
+	height: 0.95rem;
+}
+
+.vsat-admin-list__empty {
+	color: #87938d;
+	font-size: 0.75rem;
+}
+
+/* Danh sách đề VSAT */
+.vsat-hero {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 12rem;
+	align-items: center;
+	min-height: 13rem;
+	padding: 1.65rem 2rem;
+	overflow: hidden;
+	background: linear-gradient(110deg, #f2effb, #f1f8f3 72%);
+	border: 1px solid #e3e2ef;
+	border-radius: 1.2rem;
+}
+
+.vsat-hero h1 {
+	margin: 0.45rem 0 0.35rem;
+	color: #302c52;
+	font-size: clamp(2rem, 4vw, 2.65rem);
+	letter-spacing: -0.04em;
+}
+
+.vsat-hero__copy > p {
+	max-width: 38rem;
+	margin: 0;
+	color: #70758a;
+	font-size: 0.87rem;
+	line-height: 1.6;
+}
+
+.vsat-hero__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin-top: 1rem;
+}
+
+.vsat-hero__chips span {
+	padding: 0.28rem 0.55rem;
+	color: #625994;
+	font-size: 0.65rem;
+	font-weight: 600;
+	background: rgba(255, 255, 255, 0.8);
+	border: 1px solid #e5e1f3;
+	border-radius: 999px;
+}
+
+.vsat-hero__art {
+	position: relative;
+	display: grid;
+	width: 9.5rem;
+	height: 9.5rem;
+	place-items: center;
+	justify-self: center;
+	color: white;
+	background: radial-gradient(circle at 36% 28%, #9486d0, #5749a0 72%);
+	border: 0.45rem solid rgba(255, 255, 255, 0.66);
+	border-radius: 50%;
+	box-shadow: 0 13px 25px rgba(79, 66, 152, 0.22);
+}
+
+.vsat-hero__art > span {
+	font-family: Georgia, serif;
+	font-size: 4rem;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.vsat-hero__art > b {
+	position: absolute;
+	right: -0.8rem;
+	bottom: 0.2rem;
+	display: grid;
+	width: 3.3rem;
+	height: 3.3rem;
+	place-items: center;
+	color: #574698;
+	font-size: 0.75rem;
+	background: #fff7dd;
+	border: 3px solid white;
+	border-radius: 50%;
+}
+
+.vsat-hero__art > i {
+	position: absolute;
+	top: 1.3rem;
+	right: 1.8rem;
+	color: #fff1b6;
+	font-size: 1.15rem;
+}
+
+.vsat-structure-strip {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 0.65rem;
+	margin: 1rem 0;
+}
+
+.vsat-structure-strip > div {
+	display: grid;
+	grid-template-columns: 2rem minmax(0, 1fr);
+	align-items: center;
+	column-gap: 0.55rem;
+	padding: 0.65rem;
+	background: white;
+	border: 1px solid #e5e9e6;
+	border-radius: 0.75rem;
+}
+
+.vsat-structure-strip .vsat-part-number {
+	grid-row: span 2;
+	width: 1.8rem;
+	height: 1.8rem;
+}
+
+.vsat-structure-strip strong {
+	color: #48594f;
+	font-size: 0.68rem;
+}
+
+.vsat-structure-strip small {
+	color: #87928b;
+	font-size: 0.6rem;
+}
+
+.vsat-exam-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.9rem;
+}
+
+.vsat-exam-card {
+	min-width: 0;
+	overflow: hidden;
+	background: #fff;
+	border: 1px solid #e3e9e5;
+	border-radius: 0.95rem;
+	box-shadow: 0 5px 18px rgba(37, 60, 48, 0.045);
+}
+
+.vsat-exam-card__mark {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 4.6rem;
+	padding: 0.8rem 1rem;
+	color: #fff;
+	background: linear-gradient(115deg, #524294, #8272c0);
+}
+
+.vsat-exam-card__mark--1 {
+	background: linear-gradient(115deg, #236c58, #79aa7e);
+}
+
+.vsat-exam-card__mark--2 {
+	background: linear-gradient(115deg, #a46c31, #dbb166);
+}
+
+.vsat-exam-card__mark--3 {
+	background: linear-gradient(115deg, #3d7090, #73a9b9);
+}
+
+.vsat-exam-card__mark .tm-icon {
+	width: 1.8rem;
+	height: 1.8rem;
+	opacity: 0.9;
+}
+
+.vsat-exam-card__mark > span {
+	font-size: 0.65rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+}
+
+.vsat-exam-card__body {
+	padding: 0.9rem;
+}
+
+.vsat-exam-card__meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4rem;
+	color: #9084bf;
+	font-size: 0.58rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+.vsat-exam-card__meta strong {
+	color: #428061;
+	font-size: 0.58rem;
+	letter-spacing: 0;
+}
+
+.vsat-exam-card h2 {
+	margin: 0.42rem 0 0.2rem;
+	color: #2f473b;
+	font-size: 0.95rem;
+}
+
+.vsat-exam-card__body > p {
+	min-height: 2.7em;
+	margin: 0;
+	color: #7e8b83;
+	font-size: 0.7rem;
+	line-height: 1.5;
+}
+
+.vsat-exam-card__stats {
+	display: flex;
+	gap: 0.9rem;
+	margin: 0.75rem 0;
+	color: #8a968f;
+	font-size: 0.61rem;
+}
+
+.vsat-exam-card__stats b {
+	color: #526c5b;
+}
+
+.vsat-exam-card .tm-btn {
+	width: 100%;
+	min-height: 2.5rem;
+	font-size: 0.76rem;
+}
+
+.vsat-exam-card .tm-btn > span {
+	font-size: 1.1rem;
+}
+
+/* Phòng thi */
+.vsat-exam-toolbar {
+	position: sticky;
+	top: 0;
+	z-index: 25;
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	margin: -1rem -1rem 1rem;
+	padding: 0.65rem 1rem;
+	background: rgba(255, 255, 255, 0.97);
+	border: 1px solid #e1e8e3;
+	border-top: 0;
+	box-shadow: 0 4px 14px rgba(30, 48, 40, 0.06);
+	backdrop-filter: blur(8px);
+}
+
+.vsat-exam-toolbar__back {
+	color: #688074;
+	font-size: 0.7rem;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.vsat-exam-toolbar__title {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	gap: 0.12rem;
+}
+
+.vsat-exam-toolbar__title > span {
+	color: #8175b5;
+	font-size: 0.55rem;
+	font-weight: 700;
+	letter-spacing: 0.07em;
+}
+
+.vsat-exam-toolbar__title > strong {
+	overflow: hidden;
+	color: #3b5145;
+	font-size: 0.73rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.vsat-save-indicator {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	color: #508066;
+	font-size: 0.61rem;
+}
+
+.vsat-save-indicator > i {
+	width: 0.45rem;
+	height: 0.45rem;
+	background: #55a475;
+	border-radius: 50%;
+}
+
+.vsat-save-indicator.is-saving {
+	color: #9b793b;
+}
+
+.vsat-save-indicator.is-saving > i {
+	background: #d1a644;
+}
+
+.vsat-save-indicator.is-error {
+	color: #a64c42;
+}
+
+.vsat-save-indicator.is-error > i {
+	background: #c65349;
+}
+
+.vsat-timer {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0.08rem;
+	padding: 0.35rem 0.55rem;
+	color: #3c4f44;
+	background: #f1f5f1;
+	border-radius: 0.55rem;
+}
+
+.vsat-timer > span {
+	color: #89958e;
+	font-size: 0.48rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+.vsat-timer > strong {
+	font-size: 0.93rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.vsat-timer.is-warning {
+	color: #a5483e;
+	background: #fff0ed;
+}
+
+.vsat-timer.is-warning > span {
+	color: #b6766d;
+}
+
+.vsat-exam-toolbar > .tm-btn {
+	min-height: 2.3rem;
+	padding: 0.4rem 0.7rem;
+	font-size: 0.68rem;
+}
+
+.vsat-taking-layout {
+	display: grid;
+	grid-template-columns: 13rem minmax(0, 1fr);
+	align-items: start;
+	gap: 1rem;
+}
+
+.vsat-question-nav {
+	position: sticky;
+	top: 5.2rem;
+	padding: 0.8rem;
+	background: #fff;
+	border: 1px solid #e2e9e4;
+	border-radius: 0.8rem;
+}
+
+.vsat-question-nav > strong {
+	display: block;
+	margin-bottom: 0.65rem;
+	color: #53685b;
+	font-size: 0.7rem;
+}
+
+.vsat-question-nav > div:first-of-type {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 0.35rem;
+}
+
+.vsat-question-nav > div:first-of-type > button {
+	width: 1.75rem;
+	height: 1.75rem;
+	padding: 0;
+	color: #66746c;
+	font: inherit;
+	font-size: 0.64rem;
+	background: #f4f6f4;
+	border: 1px solid #e2e8e3;
+	border-radius: 0.45rem;
+	cursor: pointer;
+}
+
+.vsat-question-nav > div:first-of-type > button.is-active {
+	color: #fff;
+	background: #5b4aa3;
+	border-color: #5b4aa3;
+}
+
+.vsat-question-nav > div:first-of-type > button.is-done:not(.is-active) {
+	color: #2e704e;
+	background: #e5f4e9;
+	border-color: #cfe7d6;
+}
+
+.vsat-question-nav__legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+	margin-top: 0.75rem;
+	color: #86928b;
+	font-size: 0.57rem;
+}
+
+.vsat-question-nav__legend > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.vsat-question-nav__legend i {
+	width: 0.45rem;
+	height: 0.45rem;
+	background: #e2e8e3;
+	border-radius: 50%;
+}
+
+.vsat-question-nav__legend i.is-done {
+	background: #54a375;
+}
+
+.vsat-paper {
+	min-width: 0;
+	padding: 1rem;
+	background: #fff;
+	border: 1px solid #e2e9e4;
+	border-radius: 0.9rem;
+}
+
+.vsat-paper__intro {
+	padding: 0.3rem 0.2rem 1rem;
+	border-bottom: 1px solid #e8ede9;
+}
+
+.vsat-paper__intro > span {
+	color: #8175b5;
+	font-size: 0.58rem;
+	font-weight: 700;
+	letter-spacing: 0.09em;
+}
+
+.vsat-paper__intro h1 {
+	margin: 0.3rem 0 0.2rem;
+	color: #2d473a;
+	font-size: 1.35rem;
+}
+
+.vsat-paper__intro p {
+	margin: 0;
+	color: #7d8a82;
+	font-size: 0.75rem;
+}
+
+.vsat-paper-section {
+	margin-top: 1rem;
+	border: 1px solid #e6ebe7;
+	border-radius: 0.7rem;
+	overflow: hidden;
+}
+
+.vsat-paper-section > header {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.6rem 0.8rem;
+	color: #fff;
+	background: #273b5f;
+}
+
+.vsat-paper-section > header > span {
+	color: #d2c9fa;
+	font-size: 0.61rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+.vsat-paper-section > header h2 {
+	flex: 1;
+	margin: 0;
+	font-size: 0.77rem;
+	letter-spacing: 0.025em;
+}
+
+.vsat-paper-section > header small {
+	color: #d0d8e5;
+	font-size: 0.59rem;
+}
+
+.vsat-live-question {
+	padding: 0.8rem;
+	border-bottom: 1px solid #edf0ed;
+	scroll-margin-top: 6rem;
+}
+
+.vsat-live-question:last-child {
+	border-bottom: 0;
+}
+
+.vsat-live-question__title {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	margin-bottom: 0.55rem;
+}
+
+.vsat-live-question__title > b {
+	display: grid;
+	width: 1.75rem;
+	height: 1.75rem;
+	place-items: center;
+	color: white;
+	font-size: 0.68rem;
+	background: #5c49a4;
+	border-radius: 50%;
+}
+
+.vsat-live-question__title > span {
+	padding: 0.22rem 0.45rem;
+	color: #326b53;
+	font-size: 0.62rem;
+	font-weight: 600;
+	background: #e7f4eb;
+	border-radius: 999px;
+}
+
+.vsat-live-question__title > small {
+	color: #838f88;
+	font-size: 0.63rem;
+}
+
+.vsat-live-question__prompt {
+	color: #26362f;
+	font-size: 0.88rem;
+	line-height: 1.75;
+}
+
+.vsat-question-image {
+	display: block;
+	max-width: min(100%, 50rem);
+	max-height: 27rem;
+	margin: 0.7rem auto;
+	object-fit: contain;
+	background: #fff;
+	border: 1px solid #e7ece8;
+	border-radius: 0.4rem;
+}
+
+.vsat-truefalse-table {
+	margin-top: 0.6rem;
+	border-top: 1px solid #e6ebe7;
+}
+
+.vsat-truefalse-row {
+	display: grid;
+	grid-template-columns: 2rem minmax(0, 1fr) 4.25rem 4.25rem;
+	align-items: center;
+	gap: 0.35rem;
+	min-height: 3.4rem;
+	padding: 0.45rem 0.2rem;
+	border-bottom: 1px solid #edf0ed;
+}
+
+.vsat-truefalse-row > span:first-child {
+	color: #65756b;
+	font-size: 0.76rem;
+	font-weight: 600;
+}
+
+.vsat-truefalse-row > div {
+	color: #37473d;
+	font-size: 0.79rem;
+	line-height: 1.6;
+}
+
+.vsat-truefalse-row > label {
+	position: relative;
+	display: grid;
+	min-height: 2.15rem;
+	place-items: center;
+	color: #637168;
+	font-size: 0.69rem;
+	font-weight: 600;
+	background: #fafbfa;
+	border: 1px solid #e4eae5;
+	border-radius: 0.5rem;
+	cursor: pointer;
+}
+
+.vsat-truefalse-row > label.is-selected {
+	color: #286648;
+	background: #eaf6ed;
+	border-color: #9ec8a9;
+}
+
+.vsat-truefalse-row > label input,
+.vsat-mcq-options input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+}
+
+.vsat-live-group {
+	margin: 0.75rem;
+	border: 1px solid #e4e6f0;
+	border-radius: 0.65rem;
+	overflow: hidden;
+}
+
+.vsat-live-group__passage {
+	padding: 0.7rem;
+	color: #424453;
+	font-size: 0.79rem;
+	line-height: 1.65;
+	background: #f8f7fc;
+	border-bottom: 1px solid #e8e6f2;
+}
+
+.vsat-live-group__passage > span {
+	display: block;
+	margin-bottom: 0.35rem;
+	color: #766ba3;
+	font-size: 0.57rem;
+	font-weight: 700;
+	letter-spacing: 0.07em;
+}
+
+.vsat-live-group > .vsat-live-question {
+	padding: 0.75rem;
+}
+
+.vsat-mcq-options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.45rem;
+	margin-top: 0.65rem;
+}
+
+.vsat-mcq-options > label {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	min-height: 2.6rem;
+	padding: 0.55rem;
+	color: #516158;
+	font-size: 0.75rem;
+	line-height: 1.5;
+	background: #fbfcfb;
+	border: 1px solid #e7ece8;
+	border-radius: 0.55rem;
+	cursor: pointer;
+}
+
+.vsat-mcq-options > label.is-selected {
+	color: #2b6249;
+	background: #edf7ef;
+	border-color: #a2c9ac;
+}
+
+.vsat-mcq-options > label > b {
+	display: grid;
+	width: 1.35rem;
+	height: 1.35rem;
+	flex: none;
+	place-items: center;
+	color: #697e6f;
+	font-size: 0.62rem;
+	background: #eef2ef;
+	border-radius: 50%;
+}
+
+.vsat-mcq-options > label.is-selected > b {
+	color: white;
+	background: #3e805d;
+}
+
+.vsat-match-table {
+	margin-top: 0.65rem;
+	border: 1px solid #e6ebe7;
+	border-radius: 0.6rem;
+	overflow: hidden;
+}
+
+.vsat-match-table__head {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+	padding: 0.55rem 0.7rem;
+	color: #564899;
+	font-size: 0.72rem;
+	background: #f3f1fa;
+}
+
+.vsat-match-table__options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.2rem 0.55rem;
+	padding: 0.55rem 0.7rem;
+	background: #faf9fd;
+	border-bottom: 1px solid #e9e7f1;
+}
+
+.vsat-match-table__options > div {
+	display: flex;
+	gap: 0.35rem;
+	color: #526158;
+	font-size: 0.7rem;
+	line-height: 1.5;
+}
+
+.vsat-match-table__options b {
+	color: #5e4b9e;
+}
+
+.vsat-match-live-row {
+	display: grid;
+	grid-template-columns: 2rem minmax(0, 1fr) 5rem;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 3rem;
+	padding: 0.45rem 0.7rem;
+	color: #3c4c42;
+	font-size: 0.75rem;
+	border-bottom: 1px solid #edf0ed;
+}
+
+.vsat-match-live-row:last-child {
+	border-bottom: 0;
+}
+
+.vsat-match-live-row > span {
+	color: #697970;
+	font-weight: 600;
+}
+
+.vsat-match-live-row select {
+	min-height: 2.2rem;
+	padding: 0.3rem 0.45rem;
+	color: #495e50;
+	font: inherit;
+	font-size: 0.74rem;
+	background: #fff;
+	border: 1px solid #d8e1da;
+	border-radius: 0.5rem;
+}
+
+.vsat-short-answer {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	max-width: 32rem;
+	margin-top: 0.75rem;
+	padding: 0.7rem;
+	background: #f4f8f5;
+	border: 1px solid #e1eae3;
+	border-radius: 0.6rem;
+}
+
+.vsat-short-answer > span {
+	color: #547061;
+	font-size: 0.68rem;
+	font-weight: 600;
+}
+
+.vsat-short-answer > input {
+	min-height: 2.6rem;
+	padding: 0.55rem 0.7rem;
+	color: #314339;
+	font: inherit;
+	font-size: 0.85rem;
+	background: #fff;
+	border: 1px solid #cad9ce;
+	border-radius: 0.5rem;
+}
+
+.vsat-short-answer > input:focus-visible,
+.vsat-match-live-row select:focus-visible {
+	outline: 2px solid #5676b0;
+	outline-offset: 2px;
+}
+
+.vsat-paper__footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.7rem;
+	margin-top: 1rem;
+	padding: 0.8rem;
+	background: #f6f8f6;
+	border: 1px solid #e6ebe7;
+	border-radius: 0.65rem;
+}
+
+.vsat-paper__footer > span {
+	color: #819087;
+	font-size: 0.66rem;
+}
+
+.vsat-paper__footer > .tm-btn {
+	min-height: 2.45rem;
+	font-size: 0.73rem;
+}
+
+.vsat-exam-entry {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	width: min(50rem, 100%);
+	margin: 1.5rem auto;
+	padding: 2rem;
+	text-align: center;
+	background: linear-gradient(160deg, #fff, #f6f8f5);
+	border: 1px solid #e2e9e3;
+	border-radius: 1.1rem;
+	box-shadow: 0 12px 35px rgba(31, 59, 43, 0.06);
+}
+
+.vsat-exam-entry__icon {
+	display: grid;
+	width: 4.4rem;
+	height: 4.4rem;
+	margin-bottom: 0.8rem;
+	place-items: center;
+	color: #fff;
+	font-family: Georgia, serif;
+	font-size: 2.4rem;
+	font-weight: 700;
+	background: linear-gradient(135deg, #8878c7, #54449c);
+	border: 4px solid #efedf9;
+	border-radius: 50%;
+}
+
+.vsat-exam-entry h1 {
+	margin: 0.35rem 0;
+	color: #2d4538;
+	font-size: 1.65rem;
+}
+
+.vsat-exam-entry > p {
+	max-width: 35rem;
+	margin: 0;
+	color: #7c8982;
+	font-size: 0.78rem;
+	line-height: 1.6;
+}
+
+.vsat-exam-rules {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	width: 100%;
+	gap: 0.55rem;
+	margin: 1.2rem 0;
+}
+
+.vsat-exam-rules > div {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+	padding: 0.7rem;
+	background: #fff;
+	border: 1px solid #e6ebe7;
+	border-radius: 0.65rem;
+}
+
+.vsat-exam-rules strong {
+	color: #4e4590;
+	font-size: 0.9rem;
+}
+
+.vsat-exam-rules span {
+	color: #849089;
+	font-size: 0.62rem;
+}
+
+.vsat-exam-entry__notes {
+	width: min(38rem, 100%);
+	margin: 0 0 1.2rem;
+	padding: 0.8rem 0.8rem 0.8rem 2rem;
+	color: #708078;
+	text-align: left;
+	font-size: 0.72rem;
+	line-height: 1.75;
+	background: #f3f7f3;
+	border-radius: 0.65rem;
+}
+
+.vsat-exam-entry > .tm-btn {
+	min-width: 12rem;
+	min-height: 2.9rem;
+}
+
+.vsat-exam-entry__back {
+	margin-top: 0.75rem;
+	color: #6f8377;
+	font-size: 0.7rem;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.vsat-result-card {
+	display: grid;
+	grid-template-columns: 11rem minmax(0, 1fr);
+	width: 100%;
+	margin: 1rem 0;
+	text-align: left;
+	background: #fff;
+	border: 1px solid #e2e9e3;
+	border-radius: 0.75rem;
+	overflow: hidden;
+}
+
+.vsat-result-card__score {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.1rem;
+	padding: 1rem;
+	color: white;
+	background: linear-gradient(145deg, #6252a6, #413774);
+}
+
+.vsat-result-card__score > span {
+	color: #d7d1ee;
+	font-size: 0.56rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+}
+
+.vsat-result-card__score > strong {
+	font-size: 2rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.vsat-result-card__score > strong > small {
+	font-size: 0.8rem;
+	font-weight: 500;
+	opacity: 0.75;
+}
+
+.vsat-result-card__score > em {
+	font-size: 0.65rem;
+	font-style: normal;
+	opacity: 0.8;
+}
+
+.vsat-result-card__detail {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-content: center;
+	gap: 0.5rem;
+	padding: 0.8rem;
+}
+
+.vsat-result-card__detail > div {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+
+.vsat-result-card__detail .vsat-part-number {
+	width: 1.6rem;
+	height: 1.6rem;
+	font-size: 0.6rem;
+}
+
+.vsat-result-card__detail > div > span:last-child {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+}
+
+.vsat-result-card__detail strong {
+	color: #4b5e51;
+	font-size: 0.65rem;
+}
+
+.vsat-result-card__detail small {
+	color: #87928b;
+	font-size: 0.59rem;
+}
+
+@media (max-width: 1120px) {
+	.vsat-exam-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.vsat-admin-layout {
+		grid-template-columns: minmax(0, 1fr) 16rem;
+	}
+}
+
+@media (max-width: 900px) {
+	.vsat-admin-layout,
+	.vsat-taking-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.vsat-admin-list {
+		position: static;
+		grid-row: 1;
+	}
+
+	.vsat-question-nav {
+		position: sticky;
+		top: 4rem;
+		z-index: 15;
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.45rem 0.55rem;
+	}
+
+	.vsat-question-nav > strong {
+		flex: none;
+		margin: 0;
+		font-size: 0.6rem;
+	}
+
+	.vsat-question-nav > div:first-of-type {
+		display: flex;
+		flex: 1;
+		gap: 0.25rem;
+		overflow-x: auto;
+	}
+
+	.vsat-question-nav > div:first-of-type > button {
+		width: 1.6rem;
+		height: 1.6rem;
+		flex: none;
+		font-size: 0.59rem;
+	}
+
+	.vsat-question-nav__legend {
+		display: none;
+	}
+}
+
+@media (max-width: 640px) {
+	.vsat-hero {
+		grid-template-columns: minmax(0, 1fr) 5.6rem;
+		min-height: 10.5rem;
+		padding: 1rem;
+	}
+
+	.vsat-hero__art {
+		width: 5.6rem;
+		height: 5.6rem;
+		border-width: 0.25rem;
+	}
+
+	.vsat-hero__art > span {
+		font-size: 2.5rem;
+	}
+
+	.vsat-hero__art > b {
+		right: -0.4rem;
+		bottom: -0.2rem;
+		width: 2.2rem;
+		height: 2.2rem;
+		font-size: 0.55rem;
+	}
+
+	.vsat-hero__art > i {
+		top: 0.6rem;
+		right: 0.8rem;
+		font-size: 0.75rem;
+	}
+
+	.vsat-hero__copy > p {
+		font-size: 0.72rem;
+	}
+
+	.vsat-hero__chips {
+		gap: 0.25rem;
+		margin-top: 0.6rem;
+	}
+
+	.vsat-hero__chips span {
+		padding: 0.2rem 0.4rem;
+		font-size: 0.55rem;
+	}
+
+	.vsat-structure-strip {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.4rem;
+	}
+
+	.vsat-structure-strip > div {
+		padding: 0.45rem;
+	}
+
+	.vsat-structure-strip strong {
+		font-size: 0.61rem;
+	}
+
+	.vsat-structure-strip small {
+		font-size: 0.54rem;
+	}
+
+	.vsat-exam-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.vsat-admin-head {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+
+	.vsat-standard-banner {
+		align-items: flex-start;
+		padding: 0.65rem;
+	}
+
+	.vsat-standard-banner__icon {
+		width: 2rem;
+		height: 2rem;
+	}
+
+	.vsat-standard-banner strong {
+		font-size: 0.69rem;
+	}
+
+	.vsat-standard-banner > div > span {
+		font-size: 0.58rem;
+		line-height: 1.45;
+	}
+
+	.vsat-structure-status {
+		font-size: 0.55rem;
+		white-space: nowrap;
+	}
+
+	.vsat-admin-section > summary {
+		grid-template-columns: 1.8rem minmax(0, 1fr) auto;
+		gap: 0.4rem;
+		padding: 0.55rem;
+	}
+
+	.vsat-admin-section > summary > span:nth-child(2) {
+		grid-column: 2;
+	}
+
+	.vsat-admin-section > summary > b {
+		font-size: 0.58rem;
+	}
+
+	.vsat-admin-section > summary strong {
+		font-size: 0.69rem;
+	}
+
+	.vsat-admin-section > summary small {
+		font-size: 0.56rem;
+	}
+
+	.vsat-section-body {
+		padding: 0.5rem;
+	}
+
+	.vsat-admin-question,
+	.vsat-admin-group {
+		padding: 0.55rem;
+	}
+
+	.vsat-subitem {
+		grid-template-columns: 1.35rem minmax(0, 1fr);
+	}
+
+	.vsat-subitem .vsat-correct-select {
+		grid-column: 2;
+		width: 7rem;
+		justify-self: end;
+	}
+
+	.vsat-admin-options,
+	.vsat-match-columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.vsat-match-row {
+		grid-template-columns: 1.25rem minmax(0, 1fr) 4rem;
+	}
+
+	.vsat-match-option {
+		grid-template-columns: 1.25rem minmax(0, 1fr);
+	}
+
+	.vsat-admin-submit > .tm-btn {
+		flex: 1;
+		min-height: 2.45rem;
+		padding-inline: 0.5rem;
+		font-size: 0.69rem;
+	}
+
+	.vsat-exam-toolbar {
+		gap: 0.4rem;
+		margin: -1rem -0.5rem 0.6rem;
+		padding: 0.45rem 0.5rem;
+	}
+
+	.vsat-exam-toolbar__back {
+		max-width: 2.7rem;
+		overflow: hidden;
+		font-size: 0.58rem;
+		white-space: nowrap;
+	}
+
+	.vsat-exam-toolbar__title > span,
+	.vsat-save-indicator {
+		display: none;
+	}
+
+	.vsat-exam-toolbar__title > strong {
+		font-size: 0.62rem;
+	}
+
+	.vsat-timer {
+		padding: 0.25rem 0.4rem;
+	}
+
+	.vsat-timer > span {
+		font-size: 0.4rem;
+	}
+
+	.vsat-timer > strong {
+		font-size: 0.76rem;
+	}
+
+	.vsat-exam-toolbar > .tm-btn {
+		min-height: 2rem;
+		padding-inline: 0.5rem;
+		font-size: 0.6rem;
+	}
+
+	.vsat-taking-layout {
+		gap: 0.55rem;
+	}
+
+	.vsat-question-nav {
+		top: 3.5rem;
+		gap: 0.35rem;
+		padding: 0.35rem;
+	}
+
+	.vsat-question-nav > strong {
+		max-width: 2.3rem;
+		font-size: 0.5rem;
+		line-height: 1.25;
+	}
+
+	.vsat-question-nav > div:first-of-type > button {
+		width: 1.35rem;
+		height: 1.35rem;
+		font-size: 0.52rem;
+	}
+
+	.vsat-paper {
+		padding: 0.55rem;
+	}
+
+	.vsat-paper-section > header {
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		padding: 0.5rem;
+	}
+
+	.vsat-paper-section > header h2 {
+		font-size: 0.64rem;
+	}
+
+	.vsat-paper-section > header small {
+		width: 100%;
+		padding-left: 2.5rem;
+		font-size: 0.52rem;
+	}
+
+	.vsat-live-question {
+		padding: 0.55rem;
+	}
+
+	.vsat-live-question__prompt {
+		font-size: 0.78rem;
+	}
+
+	.vsat-truefalse-row {
+		grid-template-columns: 1.25rem minmax(0, 1fr) 3.1rem 3.1rem;
+		gap: 0.2rem;
+	}
+
+	.vsat-truefalse-row > div {
+		font-size: 0.7rem;
+	}
+
+	.vsat-truefalse-row > label {
+		min-height: 1.9rem;
+		font-size: 0.59rem;
+	}
+
+	.vsat-live-group {
+		margin: 0.45rem;
+	}
+
+	.vsat-mcq-options {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.vsat-match-table__head {
+		font-size: 0.63rem;
+	}
+
+	.vsat-match-table__options {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.22rem;
+		font-size: 0.64rem;
+	}
+
+	.vsat-match-live-row {
+		grid-template-columns: 1.3rem minmax(0, 1fr) 3.7rem;
+		gap: 0.3rem;
+		padding-inline: 0.45rem;
+		font-size: 0.68rem;
+	}
+
+	.vsat-paper__footer {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.vsat-paper__footer > .tm-btn {
+		width: 100%;
+	}
+
+	.vsat-exam-entry {
+		margin: 0.5rem auto;
+		padding: 1.1rem 0.8rem;
+	}
+
+	.vsat-exam-entry h1 {
+		font-size: 1.25rem;
+	}
+
+	.vsat-exam-rules {
+		gap: 0.3rem;
+	}
+
+	.vsat-exam-rules > div {
+		padding: 0.5rem 0.25rem;
+	}
+
+	.vsat-exam-rules strong {
+		font-size: 0.75rem;
+	}
+
+	.vsat-exam-rules span {
+		font-size: 0.52rem;
+	}
+
+	.vsat-result-card {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.vsat-result-card__score {
+		padding: 0.7rem;
+	}
+
+	.vsat-result-card__detail {
+		gap: 0.4rem;
+		padding: 0.55rem;
+	}
+
+	.vsat-result-card__detail strong {
+		font-size: 0.58rem;
 	}
 }

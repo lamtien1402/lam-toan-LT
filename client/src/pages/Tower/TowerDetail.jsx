@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import LoadingState from "../../components/LoadingState";
+import MathText from "../../components/MathText";
 import TowerPyramid from "../../components/TowerPyramid";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
@@ -135,10 +136,10 @@ const TowerDetail = () => {
 						<form onSubmit={submitQuiz} className="tower-quiz-form">
 							{questions.map((question, index) => {
 								const answerId = String(question.number ?? question._id);
-								return <fieldset key={answerId} className="tower-question" disabled={!isUnlocked || isPassed || submitting}><legend><span>{floor.quizMode === "pdf" ? `Câu ${question.number}` : `Câu ${index + 1}`}</span>{floor.quizMode !== "pdf" && <span>{question.content}</span>}</legend>
+								return <fieldset key={answerId} className="tower-question" disabled={!isUnlocked || isPassed || submitting}><legend><span>{floor.quizMode === "pdf" ? `Câu ${question.number}` : `Câu ${index + 1}`}</span>{floor.quizMode !== "pdf" && <span><MathText>{question.content}</MathText></span>}</legend>
 									<div className="tower-options">{LETTERS.map((letter) => {
 										const option = question.options?.find((entry) => entry.label === letter);
-										return <label key={letter} className={`tower-option${answers[answerId] === letter ? " is-chosen" : ""}`}><input type="radio" name={`question-${answerId}`} value={letter} checked={answers[answerId] === letter} onChange={() => setAnswers((current) => ({ ...current, [answerId]: letter }))} /><span className="tower-option__letter">{letter}</span><span>{option?.text || `Chọn ${letter}`}</span></label>;
+										return <label key={letter} className={`tower-option${answers[answerId] === letter ? " is-chosen" : ""}`}><input type="radio" name={`question-${answerId}`} value={letter} checked={answers[answerId] === letter} onChange={() => setAnswers((current) => ({ ...current, [answerId]: letter }))} /><span className="tower-option__letter">{letter}</span><span><MathText>{option?.text || `Chọn ${letter}`}</MathText></span></label>;
 									})}</div>
 								</fieldset>;
 							})}

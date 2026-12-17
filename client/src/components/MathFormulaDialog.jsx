@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "mathlive";
 import "mathlive/fonts.css";
+import MathText from "./MathText";
 
 const QUICK_TEMPLATES = [
 	{ label: "Phân số", latex: "\\frac{#?}{#?}" },
@@ -22,6 +23,7 @@ const MathFormulaDialog = ({ onCancel, onInsert }) => {
 	const mathFieldRef = useRef(null);
 	const [mode, setMode] = useState("inline");
 	const [latex, setLatex] = useState("");
+	const [previewLatex, setPreviewLatex] = useState("");
 	const [keyboardHeight, setKeyboardHeight] = useState(0);
 
 	useLayoutEffect(() => {
@@ -109,6 +111,7 @@ const MathFormulaDialog = ({ onCancel, onInsert }) => {
 			focus: true,
 		});
 		setLatex(mathField.getValue("latex"));
+		setPreviewLatex(mathField.getValue("latex-without-placeholders").trim());
 	};
 
 	const handleInsert = () => {
@@ -180,8 +183,19 @@ const MathFormulaDialog = ({ onCancel, onInsert }) => {
 						ref={mathFieldRef}
 						className="tm-math-field"
 						math-virtual-keyboard-policy="manual"
-						onInput={(event) => setLatex(event.currentTarget.value)}
+						onInput={(event) => {
+							setLatex(event.currentTarget.value);
+							setPreviewLatex(event.currentTarget.getValue("latex-without-placeholders").trim());
+						}}
 					/>
+					<div className="tm-math-live-preview" aria-live="polite">
+						<span className="tm-preview__label">Xem trước khi chèn</span>
+						{previewLatex ? (
+							<MathText>{mode === "display" ? `$$${previewLatex}$$` : `$${previewLatex}$`}</MathText>
+						) : (
+						<span className="tm-math-live-preview__empty">Nhập công thức để xem cách hiển thị trong đề.</span>
+						)}
+					</div>
 
 				</div>
 				<div className="tm-math-dialog__footer">
