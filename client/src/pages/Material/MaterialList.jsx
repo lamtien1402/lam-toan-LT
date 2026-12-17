@@ -13,6 +13,30 @@ import LoadingState from "../../components/LoadingState";
 
 const MATERIALS_PER_PAGE = 12;
 
+const SORT_OPTIONS = [
+	{ value: "-createdAt", label: "Mới nhất" },
+	{ value: "createdAt", label: "Cũ nhất" },
+	{ value: "title", label: "Tên A–Z" },
+];
+
+const SEMESTER_OPTIONS = [
+	{ value: "", label: "Tất cả HK" },
+	{ value: "1", label: "Học kỳ I" },
+	{ value: "2", label: "Học kỳ II" },
+];
+
+const filterBtnStyle = (active) => ({
+	padding: "0.35rem 0.75rem",
+	borderRadius: "999px",
+	border: active ? "1px solid #166534" : "1px solid #cbd5e1",
+	background: active ? "#166534" : "#ffffff",
+	color: active ? "#ffffff" : "#334155",
+	fontWeight: active ? 600 : 500,
+	fontSize: "0.84rem",
+	cursor: "pointer",
+	transition: "all 0.15s ease",
+});
+
 const MaterialList = () => {
 	const [materials, setMaterials] = useState([]);
 	const [loading, setLoading] = useState(true);
@@ -33,7 +57,18 @@ const MaterialList = () => {
 
 	// Đổi bộ lọc thì quay về trang đầu
 	const changeFilter = (key, value) => {
-		setFilters({ ...filters, [key]: value });
+		setFilters((prev) => ({ ...prev, [key]: value }));
+		setPage(1);
+	};
+
+	const resetAllFilters = () => {
+		setFilters({
+			search: "",
+			grade: "",
+			semester: "",
+			chapter: "",
+			sort: "-createdAt",
+		});
 		setPage(1);
 	};
 
@@ -66,7 +101,6 @@ const MaterialList = () => {
 	}, [appliedFilters, page]);
 
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchMaterials();
 	}, [fetchMaterials]);
 
@@ -104,6 +138,14 @@ const MaterialList = () => {
 		}
 	};
 
+	const hasActiveFilter = Boolean(
+		filters.search.trim() ||
+			filters.grade ||
+			filters.semester ||
+			// filters.chapter ||
+			filters.sort !== "-createdAt",
+	);
+
 	return (
 		<div className="tm-page">
 			<header className="tm-pagehead">
@@ -120,59 +162,165 @@ const MaterialList = () => {
 				)}
 			</header>
 
-			<div className="tm-filters tm-filters--five">
-				<input
-					type="text"
-					aria-label="Tìm theo tên tài liệu"
-					placeholder="Nhập tên tài liệu..."
-					className="tm-input"
-					value={filters.search}
-					onChange={(e) => changeFilter("search", e.target.value)}
-				/>
-				<select
-					aria-label="Lọc theo lớp"
-					className="tm-input"
-					value={filters.grade}
-					onChange={(e) => changeFilter("grade", e.target.value)}>
-					<option value="">Tất cả các lớp</option>
+			<div
+				className="tm-sheet"
+				style={{
+					marginBottom: "1rem",
+					display: "flex",
+					flexDirection: "column",
+					gap: "0.75rem",
+				}}>
+				<div
+					style={{
+						display: "flex",
+						gap: "0.6rem",
+						alignItems: "center",
+						flexWrap: "wrap",
+					}}>
+					<input
+						type="text"
+						aria-label="Tìm theo tên tài liệu"
+						placeholder="Nhập tên tài liệu..."
+						className="tm-input"
+						style={{ flex: "1 1 260px", margin: 0 }}
+						value={filters.search}
+						onChange={(e) => changeFilter("search", e.target.value)}
+					/>
+					{hasActiveFilter && (
+						<button
+							type="button"
+							className="tm-btn tm-btn--ghost"
+							onClick={resetAllFilters}>
+							Xóa bộ lọc
+						</button>
+					)}
+				</div>
+
+				{/* Lọc theo lớp */}
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: "0.45rem",
+						flexWrap: "wrap",
+					}}>
+					<span
+						style={{
+							fontSize: "0.85rem",
+							fontWeight: 600,
+							color: "#475569",
+							marginRight: "0.2rem",
+						}}>
+						Lớp:
+					</span>
+					<button
+						type="button"
+						style={filterBtnStyle(filters.grade === "")}
+						onClick={() => changeFilter("grade", "")}>
+						Tất cả
+					</button>
 					{GRADES.map((g) => (
-						<option
+						<button
 							key={g}
-							value={g}>
+							type="button"
+							style={filterBtnStyle(String(filters.grade) === String(g))}
+							onClick={() => changeFilter("grade", String(g))}>
 							Lớp {g}
-						</option>
+						</button>
 					))}
-				</select>
-				<select
-					aria-label="Lọc theo học kỳ"
-					className="tm-input"
-					value={filters.semester}
-					onChange={(e) => changeFilter("semester", e.target.value)}>
-					<option value="">Tất cả học kỳ</option>
-					<option value="1">Học kỳ I</option>
-					<option value="2">Học kỳ II</option>
-				</select>
-				<select
-					aria-label="Lọc theo chương"
-					className="tm-input"
-					value={filters.chapter}
-					onChange={(e) => changeFilter("chapter", e.target.value)}>
-					<option value="">Tất cả chương</option>
-					{chapterOptions.map((chapter) => (
-						<option key={chapter} value={chapter}>
-							{chapter}
-						</option>
+				</div>
+
+				{/* Lọc theo học kỳ */}
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: "0.45rem",
+						flexWrap: "wrap",
+					}}>
+					<span
+						style={{
+							fontSize: "0.85rem",
+							fontWeight: 600,
+							color: "#475569",
+							marginRight: "0.2rem",
+						}}>
+						Học kỳ:
+					</span>
+					{SEMESTER_OPTIONS.map((sem) => (
+						<button
+							key={sem.value || "all"}
+							type="button"
+							style={filterBtnStyle(filters.semester === sem.value)}
+							onClick={() => changeFilter("semester", sem.value)}>
+							{sem.label}
+						</button>
 					))}
-				</select>
-				<select
-					aria-label="Sắp xếp tài liệu"
-					className="tm-input"
-					value={filters.sort}
-					onChange={(e) => changeFilter("sort", e.target.value)}>
-					<option value="-createdAt">Mới nhất trước</option>
-					<option value="createdAt">Cũ nhất trước</option>
-					<option value="title">Tên A-Z</option>
-				</select>
+				</div>
+
+				{/* Lọc theo chương
+				{chapterOptions.length > 0 && (
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: "0.45rem",
+							flexWrap: "wrap",
+						}}>
+						<span
+							style={{
+								fontSize: "0.85rem",
+								fontWeight: 600,
+								color: "#475569",
+								marginRight: "0.2rem",
+							}}>
+							Chương:
+						</span>
+						<button
+							type="button"
+							style={filterBtnStyle(filters.chapter === "")}
+							onClick={() => changeFilter("chapter", "")}>
+							Tất cả chương
+						</button>
+						{chapterOptions.map((chapter) => (
+							<button
+								key={chapter}
+								type="button"
+								style={filterBtnStyle(filters.chapter === chapter)}
+								onClick={() => changeFilter("chapter", chapter)}>
+								{chapter}
+							</button>
+						))}
+					</div>
+				)} */}
+
+				{/* Sắp xếp */}
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: "0.45rem",
+						flexWrap: "wrap",
+					}}>
+					<span
+						style={{
+							fontSize: "0.85rem",
+							fontWeight: 600,
+							color: "#475569",
+							marginRight: "0.2rem",
+						}}>
+						Sắp xếp:
+					</span>
+					{SORT_OPTIONS.map((opt) => (
+						<button
+							key={opt.value}
+							type="button"
+							style={filterBtnStyle(filters.sort === opt.value)}
+							onClick={() => changeFilter("sort", opt.value)}>
+							{opt.label}
+						</button>
+					))}
+				</div>
 			</div>
 
 			{loading ? (
@@ -217,7 +365,7 @@ const MaterialList = () => {
 										}
 									}}
 									className="tm-btn tm-btn--ghost">
-										Xem tài liệu
+									Xem tài liệu
 								</Link>
 								{canManage(user, mat.uploadedBy?._id) && (
 									<div className="tm-actions">
