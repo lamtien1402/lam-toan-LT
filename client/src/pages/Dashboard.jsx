@@ -4,7 +4,7 @@ import axiosClient from "../services/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import Icon from "../components/Icon";
 import LoadingState from "../components/LoadingState";
-import { TEACHER_ROLES } from "../constants";
+import { STUDENT_ROLES, TEACHER_ROLES } from "../constants";
 
 const Dashboard = () => {
 	const { user } = useAuth();
@@ -17,7 +17,7 @@ const Dashboard = () => {
 				if (user.role === "guest") {
 					const examsRes = await axiosClient.get("/exams");
 					setStats({ availableExams: examsRes.data.length });
-				} else if (user.role === "student") {
+				} else if (STUDENT_ROLES.includes(user.role)) {
 					// Lấy dữ liệu cho Học sinh
 					const [examsRes, resultsRes] = await Promise.all([
 						axiosClient.get("/exams"),
@@ -97,7 +97,7 @@ const Dashboard = () => {
 				<p className="tm-hero__text">
 					{user.role === "guest"
 						? "Tài khoản khách được thi thử một lần trong mỗi 7 ngày và có thể xem danh sách tài liệu."
-						: user.role === "student"
+						: STUDENT_ROLES.includes(user.role)
 						? "Cùng tiếp tục rèn luyện và chinh phục các bài toán khó hôm nay nhé."
 						: "Chúc thầy/cô một ngày giảng dạy và làm việc hiệu quả."}
 				</p>
@@ -111,7 +111,7 @@ const Dashboard = () => {
 						<StatCard title="Lượt thi thử" value="1 lần / 7 ngày" />
 						<StatCard title="Quyền tài liệu" value="Chỉ xem danh sách" />
 					</dl>
-				) : user.role === "student" ? (
+				) : STUDENT_ROLES.includes(user.role) ? (
 					<dl className="tm-hero__stats">
 						<StatCard
 							title="Đề thi đang mở"
@@ -162,7 +162,7 @@ const Dashboard = () => {
 						icon="materials"
 						label="Tài liệu môn Toán"
 					/>
-					{user.role === "student" && (
+					{STUDENT_ROLES.includes(user.role) && (
 						<QuickLink
 							to="/my-results"
 							icon="results"

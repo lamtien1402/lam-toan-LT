@@ -9,7 +9,7 @@ const toSafeUser = (user) => ({
 	name: user.name,
 	email: user.email,
 	role: user.role,
-	grade: user.grade ?? null,
+	grade: user.role === "vsat" ? 12 : (user.grade ?? null),
 	elo: user.elo ?? 1000,
 	isActive: user.isActive !== false,
 	createdAt: user.createdAt,
@@ -36,6 +36,8 @@ exports.listUsers = async (req, res) => {
 	} else if (grade && !GRADES.includes(Number(grade))) {
 		throw new HttpError(400, "Khối lớp không hợp lệ");
 	}
+	if (grade && grade !== "unassigned" && role && !["student", "vsat"].includes(role))
+		throw new HttpError(400, "Bộ lọc khối lớp chỉ áp dụng cho học sinh và tài khoản VSAT");
 
 	const { page, limit, skip } = parsePagination(req.query, {
 		defaultLimit: DEFAULT_PAGE_SIZE,
@@ -46,6 +48,8 @@ exports.listUsers = async (req, res) => {
 	if (grade === "unassigned") {
 		filter.role = "student";
 		filter.grade = null;
+	} else if (grade === "12" && !role) {
+		filter.$or = [{ role: "student", grade: 12 }, { role: "vsat" }];
 	} else if (grade) {
 		filter.grade = Number(grade);
 	}
@@ -53,7 +57,7 @@ exports.listUsers = async (req, res) => {
 	if (status === "locked") filter.isActive = false;
 	if (search.trim()) {
 		const pattern = new RegExp(escapeRegex(search.trim()), "i");
-		filter.$or = [{ name: pattern }, { email: pattern }];
+		filter.$and = [...(filter.$and || []), { $or: [{ name: pattern }, { email: pattern }] }];
 	}
 
 	const [users, total] = await Promise.all([
@@ -115,7 +119,8 @@ exports.updateRole = async (req, res) => {
 			throw new HttpError(409, "Hệ thống phải có ít nhất một admin đang hoạt động");
 	}
 	user.role = role;
-	if (role === "student" && user.elo == null) user.elo = 1000;
+	if (role === "vsat") user.grade = 12;
+	if (["student", "vsat"].includes(role) && user.elo == null) user.elo = 1000;
 	await user.save();
 	res.json({ user: toSafeUser(user) });
 };

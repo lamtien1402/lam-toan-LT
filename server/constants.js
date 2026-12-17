@@ -5,6 +5,7 @@ module.exports = {
 	TEACHER_ROLES: sharedConstants.roleGroups.teachers,
 	STUDENT_ROLES: sharedConstants.roleGroups.students,
 	LEARNER_ROLES: sharedConstants.roleGroups.learners,
+	VSAT_ROLES: sharedConstants.roleGroups.vsat,
 	ADMIN_ROLES: sharedConstants.roleGroups.admins,
 	GRADES: sharedConstants.grades,
 	MCQ_OPTIONS: sharedConstants.mcqOptions,

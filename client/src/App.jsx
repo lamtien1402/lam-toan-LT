@@ -7,6 +7,7 @@ import {
 	LEARNER_ROLES,
 	STUDENT_ROLES,
 	TEACHER_ROLES,
+	VSAT_ROLES,
 } from "./constants";
 
 const Layout = lazy(() => import("./components/Layout"));
@@ -46,6 +47,7 @@ const adminOnly = (element) => (
 	<ProtectedRoute allowedRoles={ADMIN_ROLES}>{element}</ProtectedRoute>
 );
 const towerViewerRoles = [...LEARNER_ROLES, ...ADMIN_ROLES];
+const vsatViewerRoles = [...VSAT_ROLES, ...ADMIN_ROLES];
 
 const NotFound = () => (
 	<div className="tm-state">
@@ -129,11 +131,11 @@ function App() {
 					/>
 					<Route
 						path="vsat"
-						element={<ProtectedRoute allowedRoles={towerViewerRoles}><VSATList /></ProtectedRoute>}
+						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATList /></ProtectedRoute>}
 					/>
 					<Route
 						path="vsat/:id/take"
-						element={<ProtectedRoute allowedRoles={towerViewerRoles}><VSATTake /></ProtectedRoute>}
+						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATTake /></ProtectedRoute>}
 					/>
 					<Route
 						path="chemistry"

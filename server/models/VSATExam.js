@@ -20,6 +20,7 @@ const trueFalseSchema = new mongoose.Schema(
 	{
 		prompt: { type: String, required: true },
 		imageUrl: { type: String, default: "" },
+		points: { type: Number, default: 6, min: 0, max: 1000 },
 		statements: { type: [statementSchema], required: true },
 	},
 	{ _id: false },
@@ -29,6 +30,7 @@ const mcqSchema = new mongoose.Schema(
 	{
 		prompt: { type: String, required: true },
 		imageUrl: { type: String, default: "" },
+		points: { type: Number, default: 6, min: 0, max: 1000 },
 		options: { type: [optionSchema], required: true },
 		correctAnswer: { type: String, enum: ["A", "B", "C", "D"], required: true },
 	},
@@ -56,6 +58,7 @@ const matchingSchema = new mongoose.Schema(
 	{
 		prompt: { type: String, required: true },
 		imageUrl: { type: String, default: "" },
+		points: { type: Number, default: 6, min: 0, max: 1000 },
 		leftItems: { type: [matchingItemSchema], required: true },
 		rightOptions: { type: [optionSchema], required: true },
 	},
@@ -66,6 +69,7 @@ const shortAnswerSchema = new mongoose.Schema(
 	{
 		prompt: { type: String, required: true },
 		imageUrl: { type: String, default: "" },
+		points: { type: Number, default: 6, min: 0, max: 1000 },
 		acceptedAnswers: { type: [String], required: true },
 		explanation: { type: String, default: "" },
 	},
@@ -78,6 +82,8 @@ const examSchema = new mongoose.Schema(
 		description: { type: String, default: "", maxlength: 500 },
 		subject: { type: String, default: "Toán" },
 		durationMinutes: { type: Number, default: 90, min: 1, max: 180 },
+		questionCount: { type: Number, default: 25, min: 1 },
+		maxScore: { type: Number, default: 150, min: 0 },
 		isActive: { type: Boolean, default: true },
 		sections: {
 			trueFalse: { type: [trueFalseSchema], required: true },

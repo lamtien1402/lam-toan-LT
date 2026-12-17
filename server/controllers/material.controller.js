@@ -72,7 +72,10 @@ exports.getMaterials = async (req, res) => {
 	const { page, limit, skip } = parsePagination(req.query);
 
 	const query = {};
-	if (grade) query.grade = Number(grade);
+	if (["student", "vsat"].includes(req.user.role)) {
+		const scopedGrade = req.user.role === "vsat" ? 12 : req.user.grade;
+		query.$or = scopedGrade == null ? [{ grade: null }] : [{ grade: scopedGrade }, { grade: null }];
+	} else if (grade) query.grade = Number(grade);
 	if (topic) query.topic = { $regex: escapeRegex(topic), $options: "i" };
 	if (semester) query.semester = semester;
 	if (chapter) query.chapter = chapter;
@@ -98,7 +101,11 @@ exports.getMaterials = async (req, res) => {
 };
 
 exports.getMaterialTopics = async (req, res) => {
-	const filter = req.query.grade ? { grade: Number(req.query.grade) } : {};
+	let filter = req.query.grade ? { grade: Number(req.query.grade) } : {};
+	if (["student", "vsat"].includes(req.user.role)) {
+		const scopedGrade = req.user.role === "vsat" ? 12 : req.user.grade;
+		filter = { $or: scopedGrade == null ? [{ grade: null }] : [{ grade: scopedGrade }, { grade: null }] };
+	}
 	const topics = await Material.distinct("topic", filter);
 	res.json(topics.filter(Boolean).sort((a, b) => a.localeCompare(b, "vi")));
 };

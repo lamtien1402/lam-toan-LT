@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import Icon from "./Icon";
 import Logo from "./Logo";
-import { ROLE_LABELS, TEACHER_ROLES } from "../constants";
+import { ROLE_LABELS, STUDENT_ROLES, TEACHER_ROLES } from "../constants";
 
 // Tên tiếng Việt: lấy chữ cái đầu của tên riêng (từ cuối cùng)
 const getInitial = (name) =>
@@ -97,12 +97,12 @@ const Navbar = ({ user, onLogout }) => {
 						{renderLink("/", "home", "Trang chủ", true)}
 						{renderLink("/materials", "materials", "Tài liệu", true)}
 						{user?.role !== "teacher" && renderLink("/towers", "tower", "Tháp lộ trình", true)}
-						{user?.role !== "teacher" && renderLink("/vsat", "exams", "Thi thử VSAT", true)}
+						{["vsat", "admin"].includes(user?.role) && renderLink("/vsat", "exams", "Thi thử VSAT", true)}
 						{renderLink("/exams", "exams", "Thi thử", true)}
 						{renderLink("/leaderboard", "leaderboard", "Xếp hạng", true)}
 						{renderLink("/chemistry", "chemistry", "Hóa", true)}
 						{renderLink("/physics", "physics", "Lý", true)}
-						{user?.role === "student" &&
+						{STUDENT_ROLES.includes(user?.role) &&
 							renderLink("/my-results", "results", "Lịch sử điểm")}
 						{renderLink("/profile", "profile", "Hồ sơ cá nhân")}
 					</ul>

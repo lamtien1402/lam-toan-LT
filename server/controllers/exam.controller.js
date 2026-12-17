@@ -9,7 +9,7 @@ const User = require("../models/User");
 const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
 const escapeRegex = require("../utils/escapeRegex");
-const { LEARNER_ROLES, MCQ_OPTIONS, TF_OPTIONS } = require("../constants");
+const { LEARNER_ROLES, STUDENT_ROLES, MCQ_OPTIONS, TF_OPTIONS } = require("../constants");
 const {
 	HttpError,
 	assertOwner,
@@ -310,13 +310,13 @@ const regradeAllResultsForExam = async (examId) => {
 		await User.updateOne(
 			{
 				_id: studentId,
-				role: "student",
+				role: { $in: STUDENT_ROLES },
 				$or: [{ elo: { $exists: false } }, { elo: null }],
 			},
 			{ $set: { elo: 1000 } },
 		);
 		await User.updateOne(
-			{ _id: studentId, role: "student" },
+			{ _id: studentId, role: { $in: STUDENT_ROLES } },
 			{ $inc: { elo: delta } },
 		);
 	}
@@ -353,13 +353,13 @@ const clearExamResultsAndRevertElo = async (examId) => {
 		await User.updateOne(
 			{
 				_id: studentId,
-				role: "student",
+				role: { $in: STUDENT_ROLES },
 				$or: [{ elo: { $exists: false } }, { elo: null }],
 			},
 			{ $set: { elo: 1000 } },
 		);
 		await User.updateOne(
-			{ _id: studentId, role: "student" },
+			{ _id: studentId, role: { $in: STUDENT_ROLES } },
 			{ $inc: { elo: delta } },
 		);
 	}
@@ -793,7 +793,7 @@ exports.submitExam = async (req, res) => {
 			.lean();
 	const attemptNumber = isTrial ? 1 : previousResults.length + 1;
 	let eloAward = 0;
-	if (!isTrial && req.user.role === "student") {
+	if (!isTrial && STUDENT_ROLES.includes(req.user.role)) {
 		const lockedResult = previousResults.find((item) => item.eloLocked);
 		const firstThreeResults = previousResults.slice(0, 3);
 		const highestEligibleAward = firstThreeResults.reduce(
@@ -839,13 +839,13 @@ exports.submitExam = async (req, res) => {
 			await User.updateOne(
 				{
 					_id: req.user._id,
-					role: "student",
+					role: { $in: STUDENT_ROLES },
 					$or: [{ elo: { $exists: false } }, { elo: null }],
 				},
 				{ $set: { elo: 1000 } },
 			);
 			const userUpdate = await User.updateOne(
-				{ _id: req.user._id, role: "student" },
+				{ _id: req.user._id, role: { $in: STUDENT_ROLES } },
 				{ $inc: { elo: eloAward } },
 			);
 			if (!userUpdate.matchedCount) {
@@ -889,11 +889,13 @@ const getStudentProgress = async (studentId) => {
 
 exports.getExams = async (req, res) => {
 	const { grade, search, sort, mine } = req.query;
-	const isStudent = req.user.role === "student";
+	const isStudent = STUDENT_ROLES.includes(req.user.role);
 	const isGuest = req.user.role === "guest";
 	const query = {};
 
-	if (grade) query.grade = Number(grade);
+	if (req.user.role === "vsat") query.grade = 12;
+	else if (req.user.role === "student") query.grade = req.user.grade ?? -1;
+	else if (grade) query.grade = Number(grade);
 	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
 	if (mine === "true" && !isStudent) query.createdBy = req.user._id;
 
