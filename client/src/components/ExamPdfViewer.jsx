@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import MathText from "../../components/MathText";
-import { formatDate, formatDuration } from "../../constants";
-import { getErrorMessage } from "../../services/apiError";
-import axiosClient from "../../services/axiosClient";
+import MathText from "../components/MathText";
+import { formatDate, formatDuration } from "../constants";
+import { getErrorMessage } from "../services/apiError";
+import axiosClient from "../services/axiosClient";
 import LoadingState from "../components/LoadingState";
 
 const csvCell = (value) => {
