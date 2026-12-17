@@ -16,6 +16,28 @@ const formatTimer = (value) => {
 
 const ExamImage = ({ src, alt }) => src ? <img className="vsat-question-image" src={src} alt={alt || "Hình minh họa câu hỏi"} loading="lazy" /> : null;
 
+const SolutionReview = ({ exam }) => {
+	let number = 0;
+	const questions = [
+		...(exam.sections.trueFalse || []).map((question) => ({ question, section: "Phần I · Đúng / Sai", number: ++number })),
+		...(exam.sections.mcqGroups || []).flatMap((group) => group.questions.map((question) => ({ question, section: "Phần II · Trắc nghiệm", number: ++number }))),
+		...(exam.sections.matching || []).map((question) => ({ question, section: "Phần III · Ghép hợp", number: ++number })),
+		...(exam.sections.shortAnswer || []).map((question) => ({ question, section: "Phần IV · Trả lời ngắn", number: ++number })),
+	].filter(({ question }) => question.explanation || question.explanationImageUrl);
+	if (!questions.length) return null;
+	return (
+		<section className="vsat-solution-review">
+			<header><span>SAU KHI HOÀN THÀNH</span><h2>Lời giải chi tiết</h2><p>Mở từng câu để xem lời giải và hình minh họa.</p></header>
+			<div>{questions.map(({ question, section, number: questionNumber }) => (
+				<details className="vsat-solution-review__item" key={`${section}-${questionNumber}`}>
+					<summary><span><small>{section}</small><strong>Câu {questionNumber}</strong></span><b className="vsat-solution-review__closed">Xem lời giải</b><b className="vsat-solution-review__open">Thu lời giải</b></summary>
+					<div className="vsat-solution-review__body">{question.explanation && <MathText>{question.explanation}</MathText>}<ExamImage src={question.explanationImageUrl} alt={`Hình lời giải câu ${questionNumber}`} /></div>
+				</details>
+			))}</div>
+		</section>
+	);
+};
+
 const AnswerResult = ({ result }) => (
 	<section className="vsat-result-card" role="status">
 		<div className="vsat-result-card__score"><span>ĐIỂM THÔ</span><strong>{result.rawScore}<small>/{result.maxScore ?? 150}</small></strong><em>{Math.round((result.rawScore / (result.maxScore || 1)) * 100)}% tổng điểm</em></div>
@@ -58,7 +80,7 @@ const VSATTake = () => {
 		setSubmitting(true);
 		try {
 			const { data: result } = await axiosClient.post(`/vsat/${id}/submit`, { answers });
-			setData((current) => ({ ...current, activeAttempt: null, latestResult: result }));
+			setData((current) => ({ ...current, exam: result.exam || current.exam, activeAttempt: null, latestResult: result }));
 			setSaveState("saved");
 			toast.success("Đã nộp bài thi VSAT.");
 		} catch (error) {
@@ -175,7 +197,7 @@ const VSATTake = () => {
 					</main>
 				</div>
 			) : (
-				<div className="vsat-exam-entry"><div className="vsat-exam-entry__icon">V</div><span className="tower-kicker"><span>✦</span> ĐỀ THI THỬ · MÔN TOÁN</span><h1>{exam.title}</h1><p>{exam.description || "Bài thi theo cấu trúc V-SAT hiện hành."}</p>{result ? <AnswerResult result={result} /> : <div className="vsat-exam-rules"><div><strong>{counts.total} câu hỏi</strong><span>4 phần thi</span></div><div><strong>{exam.durationMinutes} phút</strong><span>Thời gian làm bài</span></div><div><strong>{exam.maxScore ?? 150} điểm</strong><span>Điểm tối đa</span></div></div>}<ul className="vsat-exam-entry__notes"><li>Đề gồm Đúng/Sai, trắc nghiệm theo nhóm, Ghép hợp và Trả lời ngắn.</li><li>Đáp án được lưu tự động; đồng hồ tiếp tục chạy nếu tải lại trang.</li><li>Nộp bài để xem điểm theo từng phần. Bài thi được chấm tự động theo điểm từng câu do admin thiết lập.</li></ul><button type="button" className="tm-btn tm-btn--primary" disabled={starting} onClick={startAttempt}>{starting ? "Đang mở đề..." : result ? "Làm lại đề" : "Bắt đầu làm bài"}<span aria-hidden="true">→</span></button><Link to="/vsat" className="vsat-exam-entry__back">← Danh sách đề</Link></div>
+				<div className="vsat-exam-entry"><div className="vsat-exam-entry__icon">V</div><span className="tower-kicker"><span>✦</span> ĐỀ THI THỬ · MÔN TOÁN</span><h1>{exam.title}</h1><p>{exam.description || "Bài thi theo cấu trúc V-SAT hiện hành."}</p>{result ? <><AnswerResult result={result} /><SolutionReview exam={exam} /></> : <div className="vsat-exam-rules"><div><strong>{counts.total} câu hỏi</strong><span>4 phần thi</span></div><div><strong>{exam.durationMinutes} phút</strong><span>Thời gian làm bài</span></div><div><strong>{exam.maxScore ?? 150} điểm</strong><span>Điểm tối đa</span></div></div>}<ul className="vsat-exam-entry__notes"><li>Đề gồm Đúng/Sai, trắc nghiệm theo nhóm, Ghép hợp và Trả lời ngắn.</li><li>Đáp án được lưu tự động; đồng hồ tiếp tục chạy nếu tải lại trang.</li><li>Nộp bài để xem điểm theo từng phần. Bài thi được chấm tự động theo điểm từng câu do admin thiết lập.</li></ul><button type="button" className="tm-btn tm-btn--primary" disabled={starting} onClick={startAttempt}>{starting ? "Đang mở đề..." : result ? "Làm lại đề" : "Bắt đầu làm bài"}<span aria-hidden="true">→</span></button><Link to="/vsat" className="vsat-exam-entry__back">← Danh sách đề</Link></div>
 			)}
 		</div>
 	);

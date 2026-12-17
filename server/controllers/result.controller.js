@@ -22,6 +22,18 @@ const SCORE_BUCKETS = [
 
 const round = (value) => Math.round(value * 100) / 100;
 
+const solutionFields = (source = {}) => {
+	const hasLegacySolution = source.showExplanation == null &&
+		(Boolean(source.explanation) || Boolean(source.explanationImageUrl));
+	if (!source.showExplanation && !hasLegacySolution)
+		return { showExplanation: false, explanation: "", explanationImageUrl: "" };
+	return {
+		showExplanation: true,
+		explanation: source.explanation || "",
+		explanationImageUrl: source.explanationImageUrl || "",
+	};
+};
+
 const normalizeShortAnswer = (val) =>
 	String(val || "")
 		.trim()
@@ -402,10 +414,10 @@ exports.getResultDetail = async (req, res) => {
 		.populate({
 			path: "exam",
 			select:
-				"title grade duration examType pdfUrl answerKey questions createdBy",
+				"title grade duration examType pdfUrl answerKey questions questionSolutions createdBy",
 			populate: {
 				path: "questions",
-				select: "content options correctAnswer explanation topic difficulty",
+				select: "content options correctAnswer explanation image topic difficulty",
 			},
 		});
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
@@ -541,6 +553,13 @@ exports.getResultDetail = async (req, res) => {
 				isCorrect: isRight,
 			};
 		});
+		const answerByQuestion = new Map(
+			(result.exam.answerKey || []).map((item) => [`${item.type}-${item.number}`, item]),
+		);
+		const reviewWithSolutions = review.map((item) => ({
+			...item,
+			...solutionFields(answerByQuestion.get(`${item.type}-${item.number}`)),
+		}));
 
 		return res.json({
 			_id: result._id,
@@ -561,12 +580,15 @@ exports.getResultDetail = async (req, res) => {
 				pdfUrl: result.exam.pdfUrl,
 			},
 			stats,
-			review,
+			review: reviewWithSolutions,
 		});
 	}
 
 	const selected = new Map(
 		result.answers.map((a) => [String(a.questionId), a.selectedOption]),
+	);
+	const solutionsByQuestion = new Map(
+		(result.exam.questionSolutions || []).map((solution) => [String(solution.questionId), solution]),
 	);
 
 	res.json({
@@ -586,10 +608,17 @@ exports.getResultDetail = async (req, res) => {
 			duration: result.exam.duration,
 			examType: "bank",
 		},
-		review: result.exam.questions.map((question) => ({
-			...question.toObject(),
-			selectedOption: selected.get(String(question._id)) ?? null,
-			isCorrect: selected.get(String(question._id)) === question.correctAnswer,
-		})),
+		review: result.exam.questions.map((question) => {
+			const solution = solutionsByQuestion.get(String(question._id));
+			const effectiveSolution = solution
+				? solutionFields(solution)
+				: solutionFields(question);
+			return {
+				...question.toObject(),
+				...effectiveSolution,
+				selectedOption: selected.get(String(question._id)) ?? null,
+				isCorrect: selected.get(String(question._id)) === question.correctAnswer,
+			};
+		}),
 	});
 };

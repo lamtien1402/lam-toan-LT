@@ -33,6 +33,29 @@ const checkImageUrl = (value) => {
 	return url;
 };
 
+const normalizeSolution = (question, label) => {
+	const explanation = text(question?.explanation);
+	if (explanation.length > 20_000)
+		throw new HttpError(400, `Lời giải ${label} không được dài quá 20.000 ký tự`);
+	const explanationImageUrl = checkImageUrl(question?.explanationImageUrl);
+	const showExplanation = typeof question?.showExplanation === "boolean"
+		? question.showExplanation
+		: Boolean(explanation || explanationImageUrl);
+	if (showExplanation && !explanation && !explanationImageUrl)
+		throw new HttpError(400, `Vui lòng nhập nội dung hoặc thêm ảnh cho lời giải ${label}`);
+	return { showExplanation, explanation, explanationImageUrl };
+};
+
+const publishedSolution = (question, includeExplanations) => {
+	const isLegacySolution = question.showExplanation == null &&
+		(text(question.explanation) || text(question.explanationImageUrl));
+	if (!includeExplanations || (!question.showExplanation && !isLegacySolution)) return {};
+	return {
+		explanation: text(question.explanation),
+		explanationImageUrl: text(question.explanationImageUrl),
+	};
+};
+
 const normalizeOptions = (options, labels, message) => {
 	if (!Array.isArray(options) || options.length !== labels.length)
 		throw new HttpError(400, message);
@@ -48,7 +71,7 @@ const normalizeSections = (sections = {}) => {
 	const trueFalse = Array.isArray(sections.trueFalse) ? sections.trueFalse : [];
 	if (trueFalse.length < 1 || trueFalse.length > 100)
 		throw new HttpError(400, "Phần I cần từ 1 đến 100 câu Đúng/Sai");
-	const normalizedTrueFalse = trueFalse.map((question) => {
+	const normalizedTrueFalse = trueFalse.map((question, index) => {
 		const statements = Array.isArray(question?.statements) ? question.statements : [];
 		if (!text(question?.prompt) || statements.length !== 4 || statements.some((item) => !text(item?.content) || typeof item.correct !== "boolean"))
 			throw new HttpError(400, "Mỗi câu Đúng/Sai cần phần dẫn và đúng 4 mệnh đề có đáp án");
@@ -56,6 +79,7 @@ const normalizeSections = (sections = {}) => {
 			prompt: text(question.prompt),
 			imageUrl: checkImageUrl(question.imageUrl),
 			points: normalizePoints(question.points, "câu Đúng/Sai"),
+			...normalizeSolution(question, `câu Đúng/Sai ${index + 1}`),
 			statements: statements.map((item) => ({ content: text(item.content), correct: item.correct })),
 		};
 	});
@@ -67,13 +91,14 @@ const normalizeSections = (sections = {}) => {
 	const normalizedGroups = mcqGroups.map((group) => ({
 		passage: text(group.passage),
 		imageUrl: checkImageUrl(group.imageUrl),
-		questions: group.questions.map((question) => {
+		questions: group.questions.map((question, questionIndex) => {
 			if (!text(question?.prompt) || !MCQ_LABELS.includes(question.correctAnswer))
 				throw new HttpError(400, "Mỗi câu trắc nghiệm cần nội dung và đáp án đúng A–D");
 			return {
 				prompt: text(question.prompt),
 				imageUrl: checkImageUrl(question.imageUrl),
 				points: normalizePoints(question.points, "câu trắc nghiệm"),
+				...normalizeSolution(question, `câu trắc nghiệm ${questionIndex + 1}`),
 				options: normalizeOptions(question.options, MCQ_LABELS, "Mỗi câu trắc nghiệm cần đủ 4 phương án A–D"),
 				correctAnswer: question.correctAnswer,
 			};
@@ -82,7 +107,7 @@ const normalizeSections = (sections = {}) => {
 
 	const matching = Array.isArray(sections.matching) ? sections.matching : [];
 	if (matching.length < 1 || matching.length > 100) throw new HttpError(400, "Phần III cần từ 1 đến 100 câu Ghép hợp");
-	const normalizedMatching = matching.map((question) => {
+	const normalizedMatching = matching.map((question, index) => {
 		const leftItems = Array.isArray(question?.leftItems) ? question.leftItems : [];
 		if (!text(question?.prompt) || leftItems.length !== 4 || leftItems.some((item) => !text(item?.content) || !MATCH_LABELS.includes(item.correctOption)))
 			throw new HttpError(400, "Mỗi câu Ghép hợp cần phần dẫn, 4 ý ở cột trái và đáp án A–F cho từng ý");
@@ -90,6 +115,7 @@ const normalizeSections = (sections = {}) => {
 			prompt: text(question.prompt),
 			imageUrl: checkImageUrl(question.imageUrl),
 			points: normalizePoints(question.points, "câu Ghép hợp"),
+			...normalizeSolution(question, `câu Ghép hợp ${index + 1}`),
 			leftItems: leftItems.map((item) => ({ content: text(item.content), correctOption: item.correctOption })),
 			rightOptions: normalizeOptions(question.rightOptions, MATCH_LABELS, "Mỗi câu Ghép hợp cần đủ 6 lựa chọn A–F"),
 		};
@@ -97,7 +123,7 @@ const normalizeSections = (sections = {}) => {
 
 	const shortAnswer = Array.isArray(sections.shortAnswer) ? sections.shortAnswer : [];
 	if (shortAnswer.length < 1 || shortAnswer.length > 100) throw new HttpError(400, "Phần IV cần từ 1 đến 100 câu Trả lời ngắn");
-	const normalizedShort = shortAnswer.map((question) => {
+	const normalizedShort = shortAnswer.map((question, index) => {
 		const acceptedAnswers = Array.isArray(question?.acceptedAnswers)
 			? question.acceptedAnswers.map(text).filter(Boolean)
 			: [];
@@ -107,8 +133,8 @@ const normalizeSections = (sections = {}) => {
 			prompt: text(question.prompt),
 			imageUrl: checkImageUrl(question.imageUrl),
 			points: normalizePoints(question.points, "câu Trả lời ngắn"),
+			...normalizeSolution(question, `câu Trả lời ngắn ${index + 1}`),
 			acceptedAnswers: [...new Set(acceptedAnswers)],
-			explanation: text(question.explanation),
 		};
 	});
 
@@ -122,7 +148,7 @@ const normalizeSections = (sections = {}) => {
 	return normalized;
 };
 
-const sanitizeExam = (exam) => {
+const sanitizeExam = (exam, { includeExplanations = false } = {}) => {
 	const source = exam.toObject ? exam.toObject() : exam;
 	return {
 		_id: source._id,
@@ -133,25 +159,38 @@ const sanitizeExam = (exam) => {
 		maxScore: source.maxScore ?? roundScore(getMaxScore(source.sections)),
 		questionCount: getQuestionCount(source.sections),
 		sections: {
-			trueFalse: source.sections.trueFalse.map(({ prompt, imageUrl, points, statements }) => ({
-				prompt,
-				imageUrl,
-				points,
-				statements: statements.map(({ content }) => ({ content })),
+			trueFalse: source.sections.trueFalse.map((question) => ({
+				prompt: question.prompt,
+				imageUrl: question.imageUrl,
+				points: question.points,
+				...publishedSolution(question, includeExplanations),
+				statements: question.statements.map(({ content }) => ({ content })),
 			})),
-			mcqGroups: source.sections.mcqGroups.map(({ passage, imageUrl, questions }) => ({
-				passage,
-				imageUrl,
-				questions: questions.map(({ prompt, imageUrl: questionImage, points, options }) => ({ prompt, imageUrl: questionImage, points, options })),
+			mcqGroups: source.sections.mcqGroups.map((group) => ({
+				passage: group.passage,
+				imageUrl: group.imageUrl,
+				questions: group.questions.map((question) => ({
+					prompt: question.prompt,
+					imageUrl: question.imageUrl,
+					points: question.points,
+					...publishedSolution(question, includeExplanations),
+					options: question.options,
+				})),
 			})),
-			matching: source.sections.matching.map(({ prompt, imageUrl, points, leftItems, rightOptions }) => ({
-				prompt,
-				imageUrl,
-				points,
-				leftItems: leftItems.map(({ content }) => ({ content })),
-				rightOptions,
+			matching: source.sections.matching.map((question) => ({
+				prompt: question.prompt,
+				imageUrl: question.imageUrl,
+				points: question.points,
+				...publishedSolution(question, includeExplanations),
+				leftItems: question.leftItems.map(({ content }) => ({ content })),
+				rightOptions: question.rightOptions,
 			})),
-			shortAnswer: source.sections.shortAnswer.map(({ prompt, imageUrl, points }) => ({ prompt, imageUrl, points })),
+			shortAnswer: source.sections.shortAnswer.map((question) => ({
+				prompt: question.prompt,
+				imageUrl: question.imageUrl,
+				points: question.points,
+				...publishedSolution(question, includeExplanations),
+			})),
 		},
 	};
 };
@@ -318,7 +357,7 @@ exports.getTakeExam = async (req, res) => {
 	}
 	const latest = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: { $ne: null } }).sort({ submittedAt: -1 }).select("_id rawScore maxScore breakdown submittedAt").lean();
 	res.json({
-		exam: sanitizeExam(exam),
+		exam: sanitizeExam(exam, { includeExplanations: !attempt && Boolean(latest) }),
 		activeAttempt: attempt ? {
 			_id: attempt._id,
 			startedAt: attempt.startedAt,
@@ -373,6 +412,7 @@ exports.submitExam = async (req, res) => {
 		maxScore: submitted.maxScore,
 		breakdown: submitted.breakdown,
 		submittedAt: submitted.submittedAt,
+		exam: sanitizeExam(exam, { includeExplanations: true }),
 	});
 };
 

@@ -11,6 +11,7 @@ const {
 	resetExamResults,
 	deleteExam,
 	updateExam,
+	uploadQuestionSolutionImage,
 } = require("../controllers/exam.controller");
 const validate = require("../middlewares/validator.middleware");
 const {
@@ -25,6 +26,8 @@ const { LEARNER_ROLES, TEACHER_ROLES } = require("../constants");
 
 const router = express.Router();
 const teacher = authorize(...TEACHER_ROLES);
+
+router.post("/upload-solution-image", protect, teacher, upload.single("file"), uploadQuestionSolutionImage);
 
 router.post(
 	"/",

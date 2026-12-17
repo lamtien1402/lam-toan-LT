@@ -90,6 +90,22 @@ const PointSetting = ({ value, onChange }) => (
 	</label>
 );
 
+const SolutionFields = ({ id, question, onChange }) => {
+	const enabled = Boolean(question.showExplanation ?? (question.explanation || question.explanationImageUrl));
+	return (
+		<div className="vsat-solution-editor">
+			<label className="vsat-solution-editor__toggle">
+				<input type="checkbox" checked={enabled} onChange={(event) => onChange({ showExplanation: event.target.checked })} />
+				<span><strong>Thêm lời giải chi tiết</strong><small>Chỉ hiện cho học sinh sau khi nộp bài.</small></span>
+			</label>
+			{enabled && <div className="vsat-solution-editor__fields">
+				<MathEditor id={`${id}-text`} label="Lời giải" value={question.explanation || ""} onChange={(explanation) => onChange({ explanation })} required={false} maxLength={20000} rows={2} />
+				<VSATImageField label="Ảnh lời giải (không bắt buộc)" value={question.explanationImageUrl || ""} onChange={(explanationImageUrl) => onChange({ explanationImageUrl })} />
+			</div>}
+		</div>
+	);
+};
+
 const toEditableExam = (exam) => ({
 	title: exam.title || "",
 	description: exam.description || "",
@@ -154,6 +170,12 @@ const VSATManager = () => {
 		matching: questionCounts.trueFalse + questionCounts.mcq + 1,
 		short: questionCounts.trueFalse + questionCounts.mcq + questionCounts.matching + 1,
 	};
+	const solutionRows = [
+		...form.sections.trueFalse.map((question, index) => ({ id: `tf-${index}`, label: `Phần I · Câu ${index + 1}`, question, update: (patch) => updateTF(index, patch) })),
+		...form.sections.mcqGroups.flatMap((group, groupIndex) => group.questions.map((question, questionIndex) => ({ id: `mcq-${groupIndex}-${questionIndex}`, label: `Phần II · Câu ${questionStarts.mcq + form.sections.mcqGroups.slice(0, groupIndex).reduce((sum, item) => sum + item.questions.length, 0) + questionIndex}`, question, update: (patch) => updateGroupQuestion(groupIndex, questionIndex, patch) }))),
+		...form.sections.matching.map((question, index) => ({ id: `matching-${index}`, label: `Phần III · Câu ${questionStarts.matching + index}`, question, update: (patch) => updateMatch(index, patch) })),
+		...form.sections.shortAnswer.map((question, index) => ({ id: `short-${index}`, label: `Phần IV · Câu ${questionStarts.short + index}`, question, update: (patch) => updateShort(index, patch) })),
+	];
 	const maxScore = [
 		...form.sections.trueFalse,
 		...form.sections.mcqGroups.flatMap((group) => group.questions),
@@ -170,6 +192,11 @@ const VSATManager = () => {
 		event.preventDefault();
 		if (!structureReady) {
 			toast.error("Mỗi phần cần có ít nhất một câu; phần trắc nghiệm nhóm cần ít nhất 2 câu và mỗi nhóm từ 2–5 câu. Tổng điểm phải lớn hơn 0.");
+			return;
+		}
+		const incompleteSolution = solutionRows.find(({ question }) => question.showExplanation && !String(question.explanation || "").trim() && !question.explanationImageUrl);
+		if (incompleteSolution) {
+			toast.error(`Vui lòng nhập nội dung hoặc thêm ảnh cho ${incompleteSolution.label}.`);
 			return;
 		}
 		const sections = {
@@ -242,9 +269,13 @@ const VSATManager = () => {
 
 					<details className="tm-sheet vsat-admin-section">
 						<summary><span className="vsat-part-number">IV</span><span><strong>Trắc nghiệm Trả lời ngắn</strong><small>{questionCounts.short} câu · chấp nhận số thập phân, phân số hoặc số âm</small></span><CountSetting label="Số câu" value={questionCounts.short} min={1} max={100} onChange={resizeShort} /></summary>
-						<div className="vsat-section-body">{form.sections.shortAnswer.map((question, index) => <article className="vsat-admin-question" key={index}><div className="vsat-admin-question__heading"><span className="vsat-question-number">{questionStarts.short + index}</span><strong>Câu Trả lời ngắn {index + 1}</strong><PointSetting value={question.points} onChange={(points) => updateShort(index, { points })}/>{form.sections.shortAnswer.length > 1 && <button type="button" className="tower-remove" onClick={() => resizeShort(form.sections.shortAnswer.length - 1)}>Xóa câu</button>}</div><MathEditor id={`vsat-short-${index}`} label="Câu hỏi" value={question.prompt} onChange={(value) => updateShort(index, { prompt: value })} rows={3} /><VSATImageField value={question.imageUrl} onChange={(imageUrl) => updateShort(index, { imageUrl })} /><div className="tm-field"><label className="tm-label" htmlFor={`vsat-answer-${index}`}>Đáp án chấp nhận</label><textarea id={`vsat-answer-${index}`} className="tm-input" required rows={2} value={question.acceptedAnswersText} onChange={(event) => updateShort(index, { acceptedAnswersText: event.target.value })} placeholder="Ví dụ: 3; 3.0; 6/2 (phân cách bằng dấu ; hoặc xuống dòng)" /><small>Hệ thống tự chuẩn hóa dấu phẩy thập phân và phân số tương đương.</small></div><div className="tm-field"><label className="tm-label" htmlFor={`vsat-explanation-${index}`}>Lời giải / ghi chú (không bắt buộc)</label><textarea id={`vsat-explanation-${index}`} className="tm-input" rows={2} value={question.explanation || ""} onChange={(event) => updateShort(index, { explanation: event.target.value })} /></div></article>)}<button type="button" className="tm-btn tm-btn--ghost vsat-add-question" disabled={questionCounts.short >= 100} onClick={() => resizeShort(questionCounts.short + 1)}>＋ Thêm câu Trả lời ngắn</button></div>
+						<div className="vsat-section-body">{form.sections.shortAnswer.map((question, index) => <article className="vsat-admin-question" key={index}><div className="vsat-admin-question__heading"><span className="vsat-question-number">{questionStarts.short + index}</span><strong>Câu Trả lời ngắn {index + 1}</strong><PointSetting value={question.points} onChange={(points) => updateShort(index, { points })}/>{form.sections.shortAnswer.length > 1 && <button type="button" className="tower-remove" onClick={() => resizeShort(form.sections.shortAnswer.length - 1)}>Xóa câu</button>}</div><MathEditor id={`vsat-short-${index}`} label="Câu hỏi" value={question.prompt} onChange={(value) => updateShort(index, { prompt: value })} rows={3} /><VSATImageField value={question.imageUrl} onChange={(imageUrl) => updateShort(index, { imageUrl })} /><div className="tm-field"><label className="tm-label" htmlFor={`vsat-answer-${index}`}>Đáp án chấp nhận</label><textarea id={`vsat-answer-${index}`} className="tm-input" required rows={2} value={question.acceptedAnswersText} onChange={(event) => updateShort(index, { acceptedAnswersText: event.target.value })} placeholder="Ví dụ: 3; 3.0; 6/2 (phân cách bằng dấu ; hoặc xuống dòng)" /><small>Hệ thống tự chuẩn hóa dấu phẩy thập phân và phân số tương đương.</small></div></article>)}<button type="button" className="tm-btn tm-btn--ghost vsat-add-question" disabled={questionCounts.short >= 100} onClick={() => resizeShort(questionCounts.short + 1)}>＋ Thêm câu Trả lời ngắn</button></div>
 					</details>
 
+					<section className="tm-sheet vsat-solution-list">
+						<header><div><h2>Lời giải chi tiết theo câu</h2><p>Bật riêng cho từng câu; học sinh chỉ xem được sau khi hoàn thành bài thi.</p></div><span>{solutionRows.filter(({ question }) => Boolean(question.showExplanation ?? (question.explanation || question.explanationImageUrl))).length} câu bật</span></header>
+						{solutionRows.map(({ id, label, question, update }) => <article key={id}><h3>{label}</h3><SolutionFields id={`vsat-${id}`} question={question} onChange={update} /></article>)}
+					</section>
 					<div className="vsat-admin-submit"><button type="button" className="tm-btn tm-btn--ghost" onClick={resetForm}>Tạo đề mới</button><button type="submit" className="tm-btn tm-btn--primary" disabled={saving || !structureReady}>{saving ? "Đang lưu đề..." : editingId ? "Lưu thay đổi" : "Tạo đề V-SAT"}</button></div>
 				</form>
 

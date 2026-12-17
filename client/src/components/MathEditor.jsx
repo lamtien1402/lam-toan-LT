@@ -9,6 +9,8 @@ const MathEditor = ({
 	placeholder = "Nhập nội dung; dùng Chèn công thức để thêm LaTeX.",
 	id,
 	className = "",
+	required = true,
+	maxLength,
 }) => (
 	<div className={`tm-field ${className}`.trim()}>
 		{label && <label className="tm-label" htmlFor={id}>{label}</label>}
@@ -18,7 +20,8 @@ const MathEditor = ({
 			aria-label={label || "Nội dung có hỗ trợ LaTeX"}
 			className="tm-input tm-math-textarea"
 			containerClassName="tm-math-input tm-math-input--editor"
-			required
+			required={required}
+			maxLength={maxLength}
 			rows={rows}
 			value={value}
 			onValueChange={onChange}

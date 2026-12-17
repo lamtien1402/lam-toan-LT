@@ -6,6 +6,19 @@ const answerKeySchema = new mongoose.Schema(
 		type: { type: String, enum: ["mcq", "tf", "short"], required: true },
 		correctAnswer: { type: String, required: true },
 		points: { type: Number, default: 0.25, min: 0 },
+		showExplanation: { type: Boolean, default: null },
+		explanation: { type: String, default: "", maxlength: 20000 },
+		explanationImageUrl: { type: String, default: "" },
+	},
+	{ _id: false },
+);
+
+const questionSolutionSchema = new mongoose.Schema(
+	{
+		questionId: { type: mongoose.Schema.Types.ObjectId, ref: "Question", required: true },
+		showExplanation: { type: Boolean, default: null },
+		explanation: { type: String, default: "", maxlength: 20000 },
+		explanationImageUrl: { type: String, default: "" },
 	},
 	{ _id: false },
 );
@@ -20,6 +33,7 @@ const examSchema = new mongoose.Schema(
 		pdfUrl: { type: String },
 		answerKey: [answerKeySchema],
 		questions: [{ type: mongoose.Schema.Types.ObjectId, ref: "Question" }],
+		questionSolutions: { type: [questionSolutionSchema], default: [] },
 		createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 		isActive: { type: Boolean, default: true },
 		maxAttempts: { type: Number, default: 0, min: 0 },

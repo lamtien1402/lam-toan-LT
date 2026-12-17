@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
+import MathEditor from "../../components/MathEditor";
+import VSATImageField from "../../components/VSATImageField";
 import LoadingState from "../../components/LoadingState";
 import {
 	canManage,
@@ -48,6 +50,9 @@ const buildInitialRows = (mcqCount, tfCount, shortCount, existing = []) => {
 			type: "mcq",
 			correctAnswer: prev?.correctAnswer ?? "",
 			points: prev?.points !== undefined ? prev.points : 0.25,
+			showExplanation: prev?.showExplanation ?? Boolean(prev?.explanation || prev?.explanationImageUrl),
+			explanation: prev?.explanation || "",
+			explanationImageUrl: prev?.explanationImageUrl || "",
 		});
 	}
 
@@ -60,6 +65,9 @@ const buildInitialRows = (mcqCount, tfCount, shortCount, existing = []) => {
 			type: "tf",
 			correctAnswer: prev?.correctAnswer ?? "",
 			points: prev?.points !== undefined ? prev.points : 0.25,
+			showExplanation: prev?.showExplanation ?? Boolean(prev?.explanation || prev?.explanationImageUrl),
+			explanation: prev?.explanation || "",
+			explanationImageUrl: prev?.explanationImageUrl || "",
 		});
 	}
 
@@ -75,10 +83,49 @@ const buildInitialRows = (mcqCount, tfCount, shortCount, existing = []) => {
 					? String(prev.correctAnswer).slice(0, 4)
 					: "",
 			points: prev?.points !== undefined ? prev.points : 0.5,
+			showExplanation: prev?.showExplanation ?? Boolean(prev?.explanation || prev?.explanationImageUrl),
+			explanation: prev?.explanation || "",
+			explanationImageUrl: prev?.explanationImageUrl || "",
 		});
 	}
 
 	return rows;
+};
+
+const QuestionSolutionEditor = ({ questionNumber, questionPreview = "", idPrefix, value = {}, onChange }) => {
+	const enabled = Boolean(value.showExplanation ?? (value.explanation || value.explanationImageUrl));
+	return (
+		<div className="exam-question-solution">
+			<label className="exam-question-solution__toggle">
+				<input
+					type="checkbox"
+					checked={enabled}
+					onChange={(event) => onChange({ showExplanation: event.target.checked })}
+				/>
+				<span><strong>Thêm lời giải chi tiết · Câu {questionNumber}</strong><small>Có thể nhập công thức và dán ảnh từ clipboard.</small></span>
+			</label>
+			{questionPreview && <div className="exam-question-solution__question"><MathText>{questionPreview}</MathText></div>}
+			{enabled && (
+				<div className="exam-question-solution__fields">
+					<MathEditor
+						id={`${idPrefix}-explanation`}
+						label={`Lời giải câu ${questionNumber}`}
+						value={value.explanation || ""}
+						onChange={(explanation) => onChange({ explanation })}
+						required={false}
+						maxLength={20000}
+						rows={2}
+					/>
+					<VSATImageField
+						label="Ảnh lời giải (không bắt buộc)"
+						value={value.explanationImageUrl || ""}
+						onChange={(explanationImageUrl) => onChange({ explanationImageUrl })}
+						uploadUrl="/exams/upload-solution-image"
+					/>
+				</div>
+			)}
+		</div>
+	);
 };
 
 const ExamCreate = () => {
@@ -116,6 +163,7 @@ const ExamCreate = () => {
 	const [bankQuestions, setBankQuestions] = useState([]);
 	const [bankLoading, setBankLoading] = useState(isEdit);
 	const [selectedQuestions, setSelectedQuestions] = useState([]);
+	const [questionSolutions, setQuestionSolutions] = useState({});
 	const [bankSearch, setBankSearch] = useState("");
 
 	// Tải dữ liệu đề thi khi ở chế độ Sửa
@@ -138,6 +186,7 @@ const ExamCreate = () => {
 				setExamType(data.examType || "bank");
 
 				if (data.examType === "pdf") {
+					setQuestionSolutions({});
 					setExistingPdfUrl(data.pdfUrl || "");
 					const savedKey = Array.isArray(data.answerKey) ? data.answerKey : [];
 					const mcqs = savedKey.filter((q) => q.type === "mcq").length;
@@ -158,10 +207,18 @@ const ExamCreate = () => {
 									: item.type === "short"
 										? 0.5
 										: 0.25,
+							showExplanation: item.showExplanation ?? Boolean(item.explanation || item.explanationImageUrl),
+							explanation: item.explanation || "",
+							explanationImageUrl: item.explanationImageUrl || "",
 						})),
 					);
 				} else {
 					setSelectedQuestions((data.questions || []).map((q) => q._id || q));
+					setQuestionSolutions(Object.fromEntries((data.questionSolutions || []).map((solution) => [String(solution.questionId), {
+						showExplanation: solution.showExplanation ?? Boolean(solution.explanation || solution.explanationImageUrl),
+						explanation: solution.explanation || "",
+						explanationImageUrl: solution.explanationImageUrl || "",
+					}])));
 				}
 			} catch (error) {
 				toast.error(getErrorMessage(error, "Không thể tải thông tin đề thi"));
@@ -282,10 +339,27 @@ const ExamCreate = () => {
 	};
 
 	const toggleBankQuestion = (qId) => {
-		setSelectedQuestions((prev) =>
-			prev.includes(qId) ? prev.filter((item) => item !== qId) : [...prev, qId],
-		);
+		if (selectedQuestions.includes(qId)) {
+			setSelectedQuestions((prev) => prev.filter((item) => item !== qId));
+			return;
+		}
+		const bankQuestion = bankQuestions.find((question) => question._id === qId);
+		setQuestionSolutions((current) => current[qId] ? current : ({
+			...current,
+			[qId]: {
+				showExplanation: Boolean(bankQuestion?.explanation),
+				explanation: bankQuestion?.explanation || "",
+				explanationImageUrl: "",
+			},
+		}));
+		setSelectedQuestions((prev) => prev.includes(qId) ? prev : [...prev, qId]);
 	};
+
+	const updatePdfSolution = (rowId, patch) => updateRow(rowId, patch);
+	const updateBankSolution = (questionId, patch) => setQuestionSolutions((current) => ({
+		...current,
+		[questionId]: { ...(current[questionId] || {}), ...patch },
+	}));
 
 	const totalMaxScore = answerKey.reduce((sum, item) => {
 		const pts = Number(item.points) || 0;
@@ -424,6 +498,17 @@ const ExamCreate = () => {
 			}
 		}
 
+		const incompleteSolution = examType === "pdf"
+			? answerKey.find((question) => question.showExplanation && !String(question.explanation || "").trim() && !question.explanationImageUrl)
+			: selectedQuestions.find((questionId) => {
+				const solution = questionSolutions[questionId] || {};
+				return solution.showExplanation && !String(solution.explanation || "").trim() && !solution.explanationImageUrl;
+			});
+		if (incompleteSolution) {
+			toast.error("Vui lòng nhập nội dung hoặc thêm ảnh cho mỗi lời giải đã bật.");
+			return;
+		}
+
 		setSubmitting(true);
 		try {
 			const normalizedKey = answerKey.map((item) => ({
@@ -434,7 +519,24 @@ const ExamCreate = () => {
 						? String(item.correctAnswer || "").trim().slice(0, 4)
 						: String(item.correctAnswer).trim(),
 				points: Math.max(0, Number(item.points) || 0),
+				showExplanation: Boolean(item.showExplanation),
+				explanation: String(item.explanation || "").trim(),
+				explanationImageUrl: item.explanationImageUrl || "",
 			}));
+			const normalizedSolutions = selectedQuestions.map((questionId) => {
+				const question = bankQuestions.find((item) => item._id === questionId);
+				const solution = questionSolutions[questionId] || {
+					showExplanation: Boolean(question?.explanation),
+					explanation: question?.explanation || "",
+					explanationImageUrl: "",
+				};
+				return {
+					questionId,
+					showExplanation: Boolean(solution.showExplanation),
+					explanation: String(solution.explanation || "").trim(),
+					explanationImageUrl: solution.explanationImageUrl || "",
+				};
+			});
 
 			if (isEdit) {
 				const payload = {
@@ -455,6 +557,7 @@ const ExamCreate = () => {
 						return;
 					}
 					payload.questions = selectedQuestions;
+					payload.questionSolutions = normalizedSolutions;
 				}
 
 				await axiosClient.put(`/exams/${id}`, payload);
@@ -501,6 +604,7 @@ const ExamCreate = () => {
 					maxAttempts: Number(maxAttempts) || 0,
 					examType: "bank",
 					questions: selectedQuestions,
+					questionSolutions: normalizedSolutions,
 				});
 				toast.success("Tạo đề thi thành công!");
 				navigate("/exams");
@@ -1185,6 +1289,22 @@ const ExamCreate = () => {
 								</div>
 							</div>
 						)}
+
+						<div className="exam-solutions-list">
+							<div className="exam-solutions-list__heading">
+								<h3>Lời giải chi tiết theo câu</h3>
+								<p>Bật lời giải cho những câu cần giải thích sau khi học sinh nộp bài.</p>
+							</div>
+							{answerKey.map((item) => (
+								<QuestionSolutionEditor
+									key={item.id}
+									idPrefix={`pdf-${item.id}`}
+									questionNumber={`${item.type === "mcq" ? "I" : item.type === "tf" ? "II" : "III"} · ${item.number}`}
+									value={item}
+									onChange={(patch) => updatePdfSolution(item.id, patch)}
+								/>
+							))}
+						</div>
 					</section>
 				) : (
 					<section className="tm-sheet tm-stack">
@@ -1252,6 +1372,32 @@ const ExamCreate = () => {
 								})
 							)}
 						</div>
+						{selectedQuestions.length > 0 && (
+							<div className="exam-solutions-list">
+								<div className="exam-solutions-list__heading">
+									<h3>Lời giải chi tiết theo câu</h3>
+									<p>Bật lời giải cho câu đã chọn; lời giải có thể gồm công thức và ảnh.</p>
+								</div>
+								{selectedQuestions.map((questionId, index) => {
+									const question = bankQuestions.find((item) => item._id === questionId);
+									const solution = questionSolutions[questionId] || {
+										showExplanation: Boolean(question?.explanation),
+										explanation: question?.explanation || "",
+										explanationImageUrl: "",
+									};
+									return (
+										<QuestionSolutionEditor
+											key={questionId}
+											idPrefix={`bank-${questionId}`}
+											questionNumber={index + 1}
+											questionPreview={question?.content || ""}
+											value={solution}
+											onChange={(patch) => updateBankSolution(questionId, patch)}
+										/>
+									);
+								})}
+							</div>
+						)}
 					</section>
 				)}
 

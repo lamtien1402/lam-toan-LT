@@ -27,6 +27,19 @@ const statusOf = (item) => {
 		: { key: "wrong", label: "Sai" };
 };
 
+const QuestionSolutionDisclosure = ({ item, questionNumber }) => {
+	if (!item?.showExplanation || (!item.explanation && !item.explanationImageUrl)) return null;
+	return (
+		<details className="tm-solution-disclosure">
+			<summary><span className="tm-solution-disclosure__closed">Xem chi tiết lời giải</span><span className="tm-solution-disclosure__open">Thu lời giải</span></summary>
+			<div className="tm-solution-disclosure__body">
+				{item.explanation && <MathText>{item.explanation}</MathText>}
+				{item.explanationImageUrl && <img src={item.explanationImageUrl} alt={`Hình lời giải câu ${questionNumber}`} loading="lazy" />}
+			</div>
+		</details>
+	);
+};
+
 // Modal gửi báo cáo góp ý sai đáp án / đề lỗi
 const ReportIssueModal = ({ examId, resultId, initialQuestionNumber, onClose }) => {
 	const [questionNumber, setQuestionNumber] = useState(
@@ -953,6 +966,14 @@ const ResultDetail = () => {
 							</div>
 						</section>
 					)}
+					{result.review?.some((item) => item.showExplanation && (item.explanation || item.explanationImageUrl)) && (
+						<section className="tm-sheet tm-stack tm-solution-section">
+							<div><h2 className="tm-heading">Lời giải chi tiết</h2><p className="tm-meta">Mở từng câu để xem nội dung và hình ảnh lời giải.</p></div>
+							{result.review.filter((item) => item.showExplanation && (item.explanation || item.explanationImageUrl)).map((item) => (
+								<QuestionSolutionDisclosure key={item._id} item={item} questionNumber={item.number} />
+							))}
+						</section>
+					)}
 				</div>
 			</div>
 		);
@@ -1226,12 +1247,7 @@ const ResultDetail = () => {
 									</div>
 								))}
 							</div>
-							{!effectiveHideAnswers && item.explanation && (
-								<p className="tm-explain">
-									<strong>Lời giải: </strong>
-									<MathText>{item.explanation}</MathText>
-								</p>
-							)}
+							<QuestionSolutionDisclosure item={item} questionNumber={questionNum} />
 						</article>
 					);
 				})}

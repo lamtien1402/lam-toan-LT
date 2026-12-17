@@ -95,6 +95,38 @@ const normalizePdfAnswerKey = (items) => {
 					: type === "short"
 						? 0.5
 						: 0.25,
+			...normalizeSolutionFields(item, `câu ${number}`),
+		};
+	});
+};
+
+const normalizeSolutionFields = (source = {}, label = "câu hỏi") => {
+	const explanation = String(source.explanation || "").trim();
+	if (explanation.length > 20_000)
+		throw new HttpError(400, `Lời giải ${label} không được dài quá 20.000 ký tự`);
+	const explanationImageUrl = String(source.explanationImageUrl || "").trim();
+	if (explanationImageUrl && !/^https:\/\/\S+$/i.test(explanationImageUrl))
+		throw new HttpError(400, `Ảnh lời giải ${label} cần được tải lên từ trình quản lý đề`);
+	const showExplanation = typeof source.showExplanation === "boolean"
+		? source.showExplanation
+		: Boolean(explanation || explanationImageUrl);
+	if (showExplanation && !explanation && !explanationImageUrl)
+		throw new HttpError(400, `Vui lòng nhập nội dung hoặc thêm ảnh cho lời giải ${label}`);
+	return { showExplanation, explanation, explanationImageUrl };
+};
+
+const normalizeQuestionSolutions = (solutions, questionIds) => {
+	if (!Array.isArray(solutions)) return [];
+	const allowedIds = new Set(questionIds.map(String));
+	const seen = new Set();
+	return solutions.map((solution) => {
+		const questionId = String(solution?.questionId || "");
+		if (!allowedIds.has(questionId) || seen.has(questionId))
+			throw new HttpError(400, "Lời giải cần gắn với một câu hỏi đã chọn trong đề");
+		seen.add(questionId);
+		return {
+			questionId,
+			...normalizeSolutionFields(solution, `câu hỏi ${questionId}`),
 		};
 	});
 };
@@ -417,6 +449,8 @@ exports.createExam = async (req, res) => {
 	}
 
 	// Chế độ đề từ ngân hàng câu hỏi cũ
+	const questionIds = await resolveQuestionIds(questions);
+	const questionSolutions = normalizeQuestionSolutions(req.body.questionSolutions, questionIds);
 	const exam = await Exam.create({
 		title,
 		description,
@@ -424,7 +458,8 @@ exports.createExam = async (req, res) => {
 		duration,
 		maxAttempts,
 		examType: "bank",
-		questions: await resolveQuestionIds(questions),
+		questions: questionIds,
+		questionSolutions,
 		createdBy: req.user._id,
 	});
 	res.status(201).json(exam);
@@ -519,6 +554,7 @@ exports.getExamForStudent = async (req, res) => {
 	}
 
 	const examData = exam.toObject();
+	delete examData.questionSolutions;
 	if (isPdf) {
 		examData.answerSheet = exam.answerKey.map(({ number, type, points }) => ({
 			number,
@@ -924,6 +960,7 @@ exports.getExams = async (req, res) => {
 	res.json(
 		exams.map(({ questions, answerKey, ...exam }) => {
 			delete exam.pdfUrl;
+			delete exam.questionSolutions;
 			return {
 				...exam,
 				questionCount:
@@ -954,6 +991,17 @@ exports.getExamByIdForTeacher = async (req, res) => {
 	res.json(exam);
 };
 
+exports.uploadQuestionSolutionImage = async (req, res, next) => {
+	if (!req.file) throw new HttpError(400, "Vui lòng chọn ảnh lời giải");
+	const extension = String(req.file.originalname || "").toLowerCase().split(".").pop();
+	if (!["jpg", "jpeg", "png"].includes(extension)) {
+		const { removeStoredFile } = require("../utils/materialStorage");
+		await removeStoredFile({ cloudinaryId: req.file.filename, fileUrl: req.file.path });
+		return next(new HttpError(400, "Chỉ chấp nhận ảnh JPG hoặc PNG"));
+	}
+	res.status(201).json({ imageUrl: req.file.path });
+};
+
 exports.toggleExamStatus = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
 	exam.isActive = !exam.isActive;
@@ -974,6 +1022,7 @@ exports.updateExam = async (req, res) => {
 		maxAttempts,
 		questions,
 		answerKey,
+		questionSolutions,
 	} = req.body;
 
 	let shouldRegrade = false;
@@ -991,8 +1040,13 @@ exports.updateExam = async (req, res) => {
 					"Đề thi đã có học sinh làm bài, không thể đổi danh sách câu hỏi",
 				);
 			exam.questions = ids;
+			exam.questionSolutions = questionSolutions !== undefined
+				? normalizeQuestionSolutions(questionSolutions, ids)
+				: (exam.questionSolutions || []).filter((solution) => ids.some((id) => String(id) === String(solution.questionId)));
 		}
 	}
+	if (questionSolutions !== undefined)
+		exam.questionSolutions = normalizeQuestionSolutions(questionSolutions, exam.questions);
 
 	if (exam.examType === "pdf" && answerKey !== undefined) {
 		exam.answerKey = normalizePdfAnswerKey(answerKey);
