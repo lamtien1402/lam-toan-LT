@@ -6,18 +6,21 @@ import { useAuth } from "../../context/AuthContext";
 import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-import { canManage, GRADES } from "../../constants";
+import { canManage } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 
-const EXAM_CATEGORY_FILTERS = [
-	{ value: "", label: "Tất cả thể loại đề" },
+const GRADE_BUTTONS = [7, 8, 9, 10, 11, 12];
+const HIGHLIGHT_GRADES = new Set([9, 12]);
+
+const CATEGORY_BUTTONS = [
+	{ value: "", label: "Tất cả", isAll: true },
 	{ value: "gk1", label: "GK1" },
 	{ value: "ck1", label: "CK1" },
 	{ value: "gk2", label: "GK2" },
 	{ value: "ck2", label: "CK2" },
 	{ value: "chapter", label: "Đề theo chương" },
 	{ value: "topic", label: "Đề theo chuyên đề" },
-	{ value: "vsat", label: "Đề VSAT" },
+	{ value: "vsat", label: "Đề VSAT", highlight: true },
 ];
 
 const normalizeText = (str = "") =>
@@ -78,8 +81,39 @@ const getExamStructureText = (exam) => {
 	return parts.join(" · ");
 };
 
+const computeCountsFromList = (list = []) => {
+	const byGrade = GRADE_BUTTONS.reduce((acc, g) => {
+		acc[g] = 0;
+		return acc;
+	}, {});
+
+	const byCategory = CATEGORY_BUTTONS.reduce((acc, item) => {
+		if (!item.isAll) acc[item.value] = 0;
+		return acc;
+	}, {});
+
+	for (const exam of list) {
+		const g = Number(exam.grade);
+		if (Object.prototype.hasOwnProperty.call(byGrade, g)) {
+			byGrade[g] += 1;
+		}
+		const cat = detectExamCategory(exam);
+		if (cat && Object.prototype.hasOwnProperty.call(byCategory, cat)) {
+			byCategory[cat] += 1;
+		}
+	}
+
+	return {
+		total: list.length,
+		byGrade,
+		byCategory,
+		vsat: byCategory.vsat ?? 0,
+	};
+};
+
 const ExamList = () => {
 	const [exams, setExams] = useState([]);
+	const [fixedCounts, setFixedCounts] = useState(null);
 	const [loading, setLoading] = useState(true);
 	const [resettingId, setResettingId] = useState(null);
 	const { user } = useAuth();
@@ -97,6 +131,22 @@ const ExamList = () => {
 	});
 	const appliedFilters = useDebounced(filters);
 
+	// Lấy số lượng đề 1 lần từ cơ sở dữ liệu và giữ cố định
+	useEffect(() => {
+		let active = true;
+		axiosClient
+			.get("/exams")
+			.then(({ data }) => {
+				if (!active) return;
+				const list = Array.isArray(data) ? data : data.exams || [];
+				setFixedCounts(computeCountsFromList(list));
+			})
+			.catch(() => {});
+		return () => {
+			active = false;
+		};
+	}, []);
+
 	const fetchExams = useCallback(async () => {
 		setLoading(true);
 		try {
@@ -105,7 +155,17 @@ const ExamList = () => {
 				if (value && key !== "category") params.append(key, value);
 			});
 			const { data } = await axiosClient.get(`/exams?${params.toString()}`);
-			setExams(Array.isArray(data) ? data : data.exams || []);
+			const list = Array.isArray(data) ? data : data.exams || [];
+			setExams(list);
+
+			setFixedCounts((prev) => {
+				if (prev !== null) return prev;
+				const hasFilter =
+					appliedFilters.grade ||
+					appliedFilters.search ||
+					appliedFilters.mine;
+				return hasFilter ? prev : computeCountsFromList(list);
+			});
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi tải danh sách đề thi"));
 		} finally {
@@ -121,6 +181,8 @@ const ExamList = () => {
 	const visibleExams = appliedFilters.category
 		? exams.filter((exam) => detectExamCategory(exam) === appliedFilters.category)
 		: exams;
+
+	const displayCounts = fixedCounts || computeCountsFromList(exams);
 
 	const toggleStatus = async (exam) => {
 		try {
@@ -179,6 +241,38 @@ const ExamList = () => {
 
 	const setFilter = (key) => (e) =>
 		setFilters({ ...filters, [key]: e.target.value });
+
+	const handleSelectAll = () => {
+		setFilters((prev) => ({
+			...prev,
+			grade: "",
+			category: prev.category === "vsat" ? "" : prev.category,
+		}));
+	};
+
+	const handleSelectGrade = (g) => {
+		const target = String(g);
+		setFilters((prev) => ({
+			...prev,
+			grade: prev.grade === target ? "" : target,
+			category: prev.category === "vsat" ? "" : prev.category,
+		}));
+	};
+
+	const handleSelectVsat = () => {
+		setFilters((prev) => ({
+			...prev,
+			grade: "",
+			category: prev.category === "vsat" ? "" : "vsat",
+		}));
+	};
+
+	const handleSelectCategory = (catValue) => {
+		setFilters((prev) => ({
+			...prev,
+			category: prev.category === catValue ? "" : catValue,
+		}));
+	};
 
 	const renderStudentAction = (exam) => {
 		const wrongGrade =
@@ -290,6 +384,10 @@ const ExamList = () => {
 		);
 	};
 
+	const isAllGradesActive =
+		String(filters.grade) === "" && filters.category !== "vsat";
+	const isVsatActive = filters.category === "vsat";
+
 	return (
 		<div className="tm-page">
 			<header className="tm-pagehead">
@@ -302,6 +400,242 @@ const ExamList = () => {
 					</Link>
 				)}
 			</header>
+
+			{/* 1. Thanh nút chọn lớp & VSAT nổi bật ở phía trên */}
+			<div
+				role="group"
+				aria-label="Chọn đề theo lớp và VSAT"
+				style={{
+					display: "flex",
+					flexWrap: "wrap",
+					alignItems: "stretch",
+					gap: "0.55rem",
+					padding: "0.75rem 0.95rem",
+					marginBottom: "0.65rem",
+					borderRadius: "14px",
+					background: "#ecfdf5",
+					border: "1.5px solid #6ee7b7",
+				}}>
+				<button
+					type="button"
+					onClick={handleSelectAll}
+					style={{
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "center",
+						justifyContent: "center",
+						minWidth: "82px",
+						padding: "0.48rem 0.85rem",
+						borderRadius: "12px",
+						border: isAllGradesActive
+							? "2px solid #064e3b"
+							: "1px solid #a7f3d0",
+						background: isAllGradesActive ? "#065f46" : "#ffffff",
+						color: isAllGradesActive ? "#ffffff" : "#064e3b",
+						cursor: "pointer",
+						boxShadow: isAllGradesActive
+							? "0 3px 10px rgba(6, 95, 70, 0.28)"
+							: "0 1px 2px rgba(0, 0, 0, 0.04)",
+						transition: "all 0.15s ease",
+					}}>
+					<span style={{ fontWeight: 700, fontSize: "0.9rem", lineHeight: 1.2 }}>
+						Tất cả
+					</span>
+					<span
+						style={{
+							fontSize: "0.75rem",
+							fontWeight: 600,
+							marginTop: "0.18rem",
+							opacity: isAllGradesActive ? 0.92 : 0.78,
+						}}>
+						{displayCounts.total} đề
+					</span>
+				</button>
+
+				{GRADE_BUTTONS.map((g) => {
+					const active = String(filters.grade) === String(g);
+					const isFeatured = HIGHLIGHT_GRADES.has(g);
+
+					return (
+						<button
+							key={g}
+							type="button"
+							onClick={() => handleSelectGrade(g)}
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								alignItems: "center",
+								justifyContent: "center",
+								minWidth: isFeatured ? "96px" : "80px",
+								padding: isFeatured ? "0.62rem 1.05rem" : "0.46rem 0.8rem",
+								borderRadius: "12px",
+								border: active
+									? isFeatured
+										? "2.5px solid #022c22"
+										: "2px solid #064e3b"
+									: isFeatured
+										? "2px solid #047857"
+										: "1px solid #cbd5e1",
+								background: active
+									? isFeatured
+										? "#022c22"
+										: "#065f46"
+									: isFeatured
+										? "#d1fae5"
+										: "#ffffff",
+								color: active
+									? "#ffffff"
+									: isFeatured
+										? "#022c22"
+										: "#1e293b",
+								cursor: "pointer",
+								boxShadow: active
+									? "0 4px 12px rgba(2, 44, 34, 0.34)"
+									: isFeatured
+										? "0 2px 8px rgba(4, 120, 87, 0.22)"
+										: "none",
+								transition: "all 0.15s ease",
+							}}>
+							<span
+								style={{
+									fontWeight: isFeatured ? 800 : 700,
+									fontSize: isFeatured ? "1.02rem" : "0.88rem",
+									lineHeight: 1.2,
+								}}>
+								Lớp {g}
+							</span>
+							<span
+								style={{
+									fontSize: isFeatured ? "0.78rem" : "0.74rem",
+									fontWeight: isFeatured ? 700 : 600,
+									marginTop: "0.2rem",
+									opacity: active ? 0.95 : 0.82,
+								}}>
+								{displayCounts.byGrade[g] ?? 0} đề
+							</span>
+						</button>
+					);
+				})}
+
+				<button
+					type="button"
+					onClick={handleSelectVsat}
+					style={{
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "center",
+						justifyContent: "center",
+						minWidth: "102px",
+						padding: "0.62rem 1.1rem",
+						borderRadius: "12px",
+						border: isVsatActive
+							? "2.5px solid #450a0a"
+							: "2px solid #b91c1c",
+						background: isVsatActive ? "#991b1b" : "#fee2e2",
+						color: isVsatActive ? "#ffffff" : "#7f1d1d",
+						cursor: "pointer",
+						boxShadow: isVsatActive
+							? "0 4px 12px rgba(153, 27, 27, 0.35)"
+							: "0 2px 8px rgba(185, 28, 28, 0.22)",
+						transition: "all 0.15s ease",
+					}}>
+					<span
+						style={{
+							fontWeight: 800,
+							fontSize: "1.02rem",
+							lineHeight: 1.2,
+							letterSpacing: "0.02em",
+						}}>
+						VSAT
+					</span>
+					<span
+						style={{
+							fontSize: "0.78rem",
+							fontWeight: 700,
+							marginTop: "0.2rem",
+							opacity: isVsatActive ? 0.95 : 0.85,
+						}}>
+						{displayCounts.vsat} đề
+					</span>
+				</button>
+			</div>
+
+			{/* 2. Thanh nút chọn thể loại đề nằm ngay dưới thanh lớp */}
+			<div
+				role="group"
+				aria-label="Chọn đề theo thể loại"
+				style={{
+					display: "flex",
+					flexWrap: "wrap",
+					alignItems: "stretch",
+					gap: "0.5rem",
+					padding: "0.65rem 0.9rem",
+					marginBottom: "0.9rem",
+					borderRadius: "14px",
+					background: "#f8fafc",
+					border: "1px solid #cbd5e1",
+				}}>
+				{CATEGORY_BUTTONS.map((cat) => {
+					const active = filters.category === cat.value;
+					const countValue = cat.isAll
+						? displayCounts.total
+						: (displayCounts.byCategory[cat.value] ?? 0);
+
+					return (
+						<button
+							key={cat.value || "all-categories"}
+							type="button"
+							onClick={() => handleSelectCategory(cat.value)}
+							style={{
+								display: "flex",
+								flexDirection: "column",
+								alignItems: "center",
+								justifyContent: "center",
+								minWidth: "88px",
+								padding: "0.42rem 0.8rem",
+								borderRadius: "11px",
+								border: active
+									? "2px solid #064e3b"
+									: cat.highlight
+										? "1.5px solid #dc2626"
+										: "1px solid #cbd5e1",
+								background: active
+									? "#065f46"
+									: cat.highlight
+										? "#fef2f2"
+										: "#ffffff",
+								color: active
+									? "#ffffff"
+									: cat.highlight
+										? "#991b1b"
+										: "#1e293b",
+								cursor: "pointer",
+								boxShadow: active
+									? "0 2px 8px rgba(6, 95, 70, 0.24)"
+									: "none",
+								transition: "all 0.15s ease",
+							}}>
+							<span
+								style={{
+									fontWeight: 700,
+									fontSize: "0.86rem",
+									lineHeight: 1.2,
+								}}>
+								{cat.label}
+							</span>
+							<span
+								style={{
+									fontSize: "0.73rem",
+									fontWeight: 600,
+									marginTop: "0.16rem",
+									opacity: active ? 0.92 : 0.78,
+								}}>
+								{countValue} đề
+							</span>
+						</button>
+					);
+				})}
+			</div>
 
 			<div
 				className={
@@ -318,33 +652,6 @@ const ExamList = () => {
 					value={filters.search}
 					onChange={setFilter("search")}
 				/>
-				<select
-					aria-label="Lọc theo lớp"
-					className="tm-input"
-					value={filters.grade}
-					onChange={setFilter("grade")}>
-					<option value="">Tất cả các lớp</option>
-					{GRADES.map((g) => (
-						<option
-							key={g}
-							value={g}>
-							Lớp {g}
-						</option>
-					))}
-				</select>
-				<select
-					aria-label="Lọc theo thể loại đề"
-					className="tm-input"
-					value={filters.category}
-					onChange={setFilter("category")}>
-					{EXAM_CATEGORY_FILTERS.map((opt) => (
-						<option
-							key={opt.value}
-							value={opt.value}>
-							{opt.label}
-						</option>
-					))}
-				</select>
 				<select
 					aria-label="Sắp xếp đề thi"
 					className="tm-input"
