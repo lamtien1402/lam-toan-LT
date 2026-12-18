@@ -9,7 +9,7 @@ import axiosClient from "../../services/axiosClient";
 import { canManage, STUDENT_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 
-const GRADE_BUTTONS = [7, 8, 9, 10, 11, 12];
+const GRADE_BUTTONS = [6, 7, 8, 9, 10, 11, 12];
 const HIGHLIGHT_GRADES = new Set([9, 12]);
 
 const CATEGORY_BUTTONS = [
@@ -122,11 +122,8 @@ const ExamList = () => {
 	const isGuest = user?.role === "guest";
 	const isLearner = isStudent || isGuest;
 	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
-	const visibleGradeButtons = isStudent
-		? user?.role === "vsat"
-			? [12]
-			: GRADE_BUTTONS.filter((grade) => Number(grade) === Number(studentGrade))
-		: GRADE_BUTTONS;
+	// Luôn hiển thị đầy đủ các khối 6-12 cho mọi tài khoản; quyền làm bài vẫn do renderStudentAction & backend kiểm soát.
+	const visibleGradeButtons = GRADE_BUTTONS;
 
 	const [filters, setFilters] = useState({
 		search: "",
@@ -137,7 +134,6 @@ const ExamList = () => {
 	});
 	const appliedFilters = useDebounced(filters);
 
-	// Lấy số lượng đề 1 lần từ cơ sở dữ liệu và giữ cố định
 	useEffect(() => {
 		let active = true;
 		axiosClient
@@ -180,7 +176,6 @@ const ExamList = () => {
 	}, [appliedFilters]);
 
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchExams();
 	}, [fetchExams]);
 
@@ -407,7 +402,6 @@ const ExamList = () => {
 				)}
 			</header>
 
-			{/* 1. Thanh nút chọn lớp & VSAT nổi bật ở phía trên */}
 			<div
 				role="group"
 				aria-label="Chọn đề theo lớp và VSAT"
@@ -566,7 +560,6 @@ const ExamList = () => {
 				</button>
 			</div>
 
-			{/* 2. Thanh nút chọn thể loại đề nằm ngay dưới thanh lớp */}
 			<div
 				role="group"
 				aria-label="Chọn đề theo thể loại"

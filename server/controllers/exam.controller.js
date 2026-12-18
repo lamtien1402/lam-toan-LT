@@ -929,9 +929,9 @@ exports.getExams = async (req, res) => {
 	const isGuest = req.user.role === "guest";
 	const query = {};
 
-	if (req.user.role === "vsat") query.grade = 12;
-	else if (req.user.role === "student") query.grade = req.user.grade ?? -1;
-	else if (grade) query.grade = Number(grade);
+	// if (req.user.role === "vsat") query.grade = 12;
+	// else if (req.user.role === "student") query.grade = req.user.grade ?? -1;
+	// else if (grade) query.grade = Number(grade);
 	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
 	if (mine === "true" && !isStudent) query.createdBy = req.user._id;
 
