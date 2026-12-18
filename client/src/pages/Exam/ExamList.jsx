@@ -122,7 +122,6 @@ const ExamList = () => {
 	const isGuest = user?.role === "guest";
 	const isLearner = isStudent || isGuest;
 	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
-	// Luôn hiển thị đầy đủ các khối 6-12 cho mọi tài khoản; quyền làm bài vẫn do renderStudentAction & backend kiểm soát.
 	const visibleGradeButtons = GRADE_BUTTONS;
 
 	const [filters, setFilters] = useState({
@@ -134,20 +133,19 @@ const ExamList = () => {
 	});
 	const appliedFilters = useDebounced(filters);
 
-	useEffect(() => {
-		let active = true;
-		axiosClient
-			.get("/exams")
-			.then(({ data }) => {
-				if (!active) return;
-				const list = Array.isArray(data) ? data : data.exams || [];
-				setFixedCounts(computeCountsFromList(list));
-			})
-			.catch(() => {});
-		return () => {
-			active = false;
-		};
+	const loadFixedCounts = useCallback(async () => {
+		try {
+			const { data } = await axiosClient.get("/exams");
+			const list = Array.isArray(data) ? data : data.exams || [];
+			setFixedCounts(computeCountsFromList(list));
+		} catch {
+			// Giữ fallback từ danh sách hiện tại nếu lỗi
+		}
 	}, []);
+
+	useEffect(() => {
+		loadFixedCounts();
+	}, [loadFixedCounts]);
 
 	const fetchExams = useCallback(async () => {
 		setLoading(true);
@@ -156,18 +154,18 @@ const ExamList = () => {
 			Object.entries(appliedFilters).forEach(([key, value]) => {
 				if (value && key !== "category") params.append(key, value);
 			});
-			const { data } = await axiosClient.get(`/exams?${params.toString()}`);
+			const query = params.toString();
+			const { data } = await axiosClient.get(
+				query ? `/exams?${query}` : "/exams",
+			);
 			const list = Array.isArray(data) ? data : data.exams || [];
 			setExams(list);
 
-			setFixedCounts((prev) => {
-				if (prev !== null) return prev;
-				const hasFilter =
-					appliedFilters.grade ||
-					appliedFilters.search ||
-					appliedFilters.mine;
-				return hasFilter ? prev : computeCountsFromList(list);
-			});
+			const hasFilter =
+				appliedFilters.grade || appliedFilters.search || appliedFilters.mine;
+			if (!hasFilter) {
+				setFixedCounts((prev) => prev ?? computeCountsFromList(list));
+			}
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi tải danh sách đề thi"));
 		} finally {
@@ -179,9 +177,20 @@ const ExamList = () => {
 		fetchExams();
 	}, [fetchExams]);
 
-	const visibleExams = appliedFilters.category
-		? exams.filter((exam) => detectExamCategory(exam) === appliedFilters.category)
-		: exams;
+	const visibleExams = exams.filter((exam) => {
+		const matchesGrade =
+			!appliedFilters.grade ||
+			Number(exam.grade) === Number(appliedFilters.grade);
+		const matchesCategory =
+			!appliedFilters.category ||
+			detectExamCategory(exam) === appliedFilters.category;
+		const matchesSearch =
+			!appliedFilters.search ||
+			normalizeText(`${exam.title || ""} ${exam.description || ""}`).includes(
+				normalizeText(appliedFilters.search),
+			);
+		return matchesGrade && matchesCategory && matchesSearch;
+	});
 
 	const displayCounts = fixedCounts || computeCountsFromList(exams);
 
@@ -189,7 +198,7 @@ const ExamList = () => {
 		try {
 			const { data } = await axiosClient.put(`/exams/${exam._id}/toggle-status`);
 			toast.success(data.message);
-			fetchExams();
+			await Promise.all([fetchExams(), loadFixedCounts()]);
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Không thể đổi trạng thái"));
 		}
@@ -234,7 +243,7 @@ const ExamList = () => {
 		try {
 			await axiosClient.delete(`/exams/${exam._id}`);
 			toast.success("Đã xóa đề thi");
-			fetchExams();
+			await Promise.all([fetchExams(), loadFixedCounts()]);
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Không thể xóa đề thi"));
 		}
