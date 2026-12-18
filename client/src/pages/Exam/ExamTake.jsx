@@ -18,6 +18,57 @@ const parseShortChars = (str = "") => {
 	return cleaned;
 };
 
+const getBankOptionLayout = (options = []) => {
+	const items = Array.isArray(options) ? options : [];
+	const texts = items.map((opt) =>
+		String(typeof opt === "string" ? opt : opt?.text ?? opt?.label ?? "").trim(),
+	);
+	const maxLen = texts.reduce((max, t) => Math.max(max, t.length), 0);
+	const hasHeavyFormula = texts.some(
+		(t) =>
+			t.includes("\n") ||
+			t.includes("$$") ||
+			t.includes("\\frac") ||
+			t.includes("\\dfrac") ||
+			t.includes("\\begin") ||
+			t.includes("\\sqrt"),
+	);
+
+	// Phương án 1: A B C D cùng 1 dòng nếu đáp án ngắn
+	if (!hasHeavyFormula && items.length <= 4 && maxLen <= 14) {
+		return {
+			mode: "row",
+			gridStyle: {
+				display: "grid",
+				gridTemplateColumns: `repeat(${Math.max(items.length, 1)}, minmax(0, 1fr))`,
+				gap: "0.75rem",
+			},
+		};
+	}
+
+	// Phương án 2: A B một dòng, C D một dòng
+	if (!hasHeavyFormula && items.length <= 4 && maxLen <= 42) {
+		return {
+			mode: "pair",
+			gridStyle: {
+				display: "grid",
+				gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+				gap: "0.85rem",
+			},
+		};
+	}
+
+	// Phương án 3: mỗi đáp án 1 dòng
+	return {
+		mode: "stack",
+		gridStyle: {
+			display: "grid",
+			gridTemplateColumns: "minmax(0, 1fr)",
+			gap: "0.85rem",
+		},
+	};
+};
+
 const ExamCaptureOverlay = ({ label, title }) =>
 	createPortal(
 		<div
@@ -56,6 +107,7 @@ const overwriteClipboardWithExamWarning = () => {
 };
 
 const draftPrefix = (examId) => `exam-draft-${examId}-`;
+const flagPrefix = (examId) => `exam-flags-${examId}-`;
 
 const loadDraft = (exam) => {
 	const key = `${draftPrefix(exam._id)}${exam.startedAt}`;
@@ -66,6 +118,19 @@ const loadDraft = (exam) => {
 		return { key, answers: JSON.parse(localStorage.getItem(key)) ?? [] };
 	} catch {
 		return { key, answers: [] };
+	}
+};
+
+const loadFlags = (exam) => {
+	const key = `${flagPrefix(exam._id)}${exam.startedAt}`;
+	try {
+		Object.keys(localStorage)
+			.filter((k) => k.startsWith(flagPrefix(exam._id)) && k !== key)
+			.forEach((k) => localStorage.removeItem(k));
+		const parsed = JSON.parse(localStorage.getItem(key));
+		return { key, flags: Array.isArray(parsed) ? parsed : [] };
+	} catch {
+		return { key, flags: [] };
 	}
 };
 
@@ -348,6 +413,7 @@ const ExamTake = () => {
 	const navigate = useNavigate();
 	const [exam, setExam] = useState(null);
 	const [answers, setAnswers] = useState([]);
+	const [flaggedIds, setFlaggedIds] = useState([]);
 	const [examLoadError, setExamLoadError] = useState("");
 	const [examRetryKey, setExamRetryKey] = useState(0);
 	const [loadedExamRequest, setLoadedExamRequest] = useState(null);
@@ -363,9 +429,11 @@ const ExamTake = () => {
 	const submittingRef = useRef(false);
 	const kickedRef = useRef(false);
 	const draftKeyRef = useRef(null);
+	const flagKeyRef = useRef(null);
 	const submitRef = useRef(null);
 	const answersRef = useRef(answers);
 	const shortInputRefs = useRef({});
+	const bankMainRef = useRef(null);
 
 	useEffect(() => {
 		answersRef.current = answers;
@@ -395,10 +463,13 @@ const ExamTake = () => {
 				const { data } = await axiosClient.get(`/exams/${id}/take`);
 				if (cancelled) return;
 				const draft = loadDraft(data);
+				const flagDraft = loadFlags(data);
 				draftKeyRef.current = draft.key;
+				flagKeyRef.current = flagDraft.key;
 				kickedRef.current = false;
 				submittingRef.current = false;
 				setAnswers(draft.answers);
+				setFlaggedIds(flagDraft.flags);
 				setExam(data);
 				setExamLoadError("");
 				setIsExamActive(false);
@@ -428,6 +499,7 @@ const ExamTake = () => {
 
 	const clearDraft = () => {
 		if (draftKeyRef.current) localStorage.removeItem(draftKeyRef.current);
+		if (flagKeyRef.current) localStorage.removeItem(flagKeyRef.current);
 	};
 
 	const handleWaitExit = async () => {
@@ -662,11 +734,27 @@ const ExamTake = () => {
 		}
 	};
 
+	const toggleFlagQuestion = (questionKey) => {
+		const idStr = String(questionKey);
+		const next = flaggedIds.includes(idStr)
+			? flaggedIds.filter((item) => item !== idStr)
+			: [...flaggedIds, idStr];
+		setFlaggedIds(next);
+		try {
+			if (flagKeyRef.current) {
+				localStorage.setItem(flagKeyRef.current, JSON.stringify(next));
+			}
+		} catch {
+			// Bỏ qua lỗi bộ nhớ trình duyệt
+		}
+	};
+
 	const handleSubmitClick = async () => {
 		const isPdf = exam.examType === "pdf";
+		const bankQuestions = exam.questions || [];
 		const totalCount = isPdf
 			? (exam.answerSheet?.length ?? 0)
-			: (exam.questions?.length ?? 0);
+			: bankQuestions.length;
 		const completedCount = isPdf
 			? (exam.answerSheet || []).filter((q) => {
 					const val =
@@ -678,7 +766,12 @@ const ExamTake = () => {
 					}
 					return true;
 				}).length
-			: answers.length;
+			: bankQuestions.filter((q, index) => {
+					const qId = q._id || index;
+					return Boolean(
+						answers.find((a) => a.questionId === qId)?.selectedOption,
+					);
+				}).length;
 
 		const missing = totalCount - completedCount;
 		if (
@@ -1221,15 +1314,35 @@ const ExamTake = () => {
 	const bankQuestions = exam.questions || [];
 	const selectedAnswerOf = (qId) =>
 		answers.find((a) => a.questionId === qId)?.selectedOption || "";
+	const completedBankCount = bankQuestions.filter((q, index) =>
+		Boolean(selectedAnswerOf(q._id || index)),
+	).length;
+	const flaggedBankCount = bankQuestions.filter((q, index) =>
+		flaggedIds.includes(String(q._id || index)),
+	).length;
+
+	const scrollToQuestion = (index) => {
+		const el = document.getElementById(`question-${index + 1}`);
+		if (!el) return;
+		el.scrollIntoView({ behavior: "smooth", block: "center" });
+	};
 
 	return (
 		<div
-			className="tm-page"
+			className="tm-exam-pdf__shell tm-exam-bank__shell"
 			onContextMenu={(e) => e.preventDefault()}
 			onCopy={blockExamContentExport}
 			onCut={blockExamContentExport}
 			onDragStart={blockExamContentExport}
-			style={{ userSelect: "none" }}>
+			style={{
+				position: "fixed",
+				inset: 0,
+				zIndex: 1000,
+				background: "#eef2f6",
+				display: "flex",
+				flexDirection: "column",
+				userSelect: "none",
+			}}>
 			{showLuckyModal && (
 				<LuckyStartModal
 					onStart={handleStartExam}
@@ -1243,21 +1356,87 @@ const ExamTake = () => {
 				/>
 			)}
 
-			<header className="tm-pagehead">
-				<div>
-					<h1 className="tm-title">{exam.title}</h1>
-					<p className="tm-meta">
-						<span className="tm-tag">Lớp {exam.grade}</span>
-						<span>{exam.duration} phút</span>
-						<span>
-							Đã làm: <strong>{answers.length}</strong>/{bankQuestions.length} câu
+			<header
+				className="tm-exam-pdf__header"
+				style={{
+					height: "48px",
+					minHeight: "48px",
+					background: "#ffffff",
+					borderBottom: "1px solid #cbd5e1",
+					padding: "0 1rem",
+					display: "flex",
+					alignItems: "center",
+					justifyContent: "space-between",
+					gap: "1rem",
+				}}>
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: "0.75rem",
+						overflow: "hidden",
+					}}>
+					<h1
+						style={{
+							fontSize: "1.02rem",
+							fontWeight: 700,
+							color: "#0f172a",
+							margin: 0,
+							whiteSpace: "nowrap",
+							overflow: "hidden",
+							textOverflow: "ellipsis",
+						}}>
+						{exam.title}
+					</h1>
+					<span
+						style={{
+							fontSize: "0.84rem",
+							color: "#334155",
+							background: "#f1f5f9",
+							padding: "0.18rem 0.6rem",
+							borderRadius: "999px",
+							whiteSpace: "nowrap",
+							fontWeight: 600,
+						}}>
+						Lớp {exam.grade} · {exam.duration} phút
+					</span>
+					<span
+						style={{
+							fontSize: "0.85rem",
+							color: "#14532d",
+							background: "#dcfce7",
+							padding: "0.18rem 0.65rem",
+							borderRadius: "999px",
+							whiteSpace: "nowrap",
+							fontWeight: 700,
+						}}>
+						Đã làm: {completedBankCount}/{bankQuestions.length}
+					</span>
+					{flaggedBankCount > 0 && (
+						<span
+							style={{
+								fontSize: "0.84rem",
+								color: "#92400e",
+								background: "#fef3c7",
+								padding: "0.18rem 0.65rem",
+								borderRadius: "999px",
+								whiteSpace: "nowrap",
+								fontWeight: 700,
+							}}>
+							Làm sau: {flaggedBankCount}
 						</span>
-					</p>
+					)}
 				</div>
-				<div className="tm-actions">
+
+				<div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
 					<div
-						className={`tm-timer${timeLeft <= 300 ? " tm-timer--urgent" : ""}`}
-						role="timer">
+						className={`tm-timer${timeLeft <= 300 ? " tm-timer--urgent" : ""} tm-exam-pdf__timer`}
+						role="timer"
+						style={{
+							margin: 0,
+							padding: "0.2rem 0.7rem",
+							fontSize: "0.98rem",
+						}}>
 						<span className="tm-timer__value">
 							{Math.floor(timeLeft / 60)}:
 							{(timeLeft % 60).toString().padStart(2, "0")}
@@ -1265,109 +1444,430 @@ const ExamTake = () => {
 					</div>
 					<button
 						type="button"
+						className="tm-btn tm-btn--ghost tm-exam__toggle"
+						aria-expanded={showAnswerSheet}
+						aria-controls="exam-bank-tracker"
+						onClick={() => setShowAnswerSheet((visible) => !visible)}>
+						{showAnswerSheet ? "Ẩn danh sách" : "Hiện danh sách"}
+					</button>
+					<button
+						type="button"
 						onClick={handleSubmitClick}
 						disabled={submitting}
-						className="tm-btn tm-btn--primary">
+						className="tm-btn tm-btn--primary"
+						style={{ padding: "0.38rem 1.1rem", fontSize: "0.92rem" }}>
 						{submitting ? "Đang nộp..." : "Nộp bài"}
 					</button>
 				</div>
 			</header>
 
-			<section className="tm-stack">
-				{bankQuestions.map((q, index) => {
-					const qId = q._id || index;
-					const chosen = selectedAnswerOf(qId);
-					const questionImage = q.image || q.imageUrl || q.img;
+			<div
+				style={{
+					flex: 1,
+					minHeight: 0,
+					display: "grid",
+					gridTemplateColumns: showAnswerSheet
+						? "minmax(0, 1fr) 300px"
+						: "minmax(0, 1fr)",
+					gap: "10px",
+					padding: "10px",
+				}}>
+				<main
+					ref={bankMainRef}
+					style={{
+						minHeight: 0,
+						overflowY: "auto",
+						background: "#ffffff",
+						borderRadius: "14px",
+						border: "1px solid #cbd5e1",
+						padding: "1.5rem 1.75rem 2.5rem",
+						boxShadow: "0 2px 8px rgba(15, 23, 42, 0.05)",
+					}}>
+					<div
+						style={{
+							maxWidth: "1040px",
+							margin: "0 auto",
+							display: "flex",
+							flexDirection: "column",
+							gap: "1.35rem",
+						}}>
+						{bankQuestions.map((q, index) => {
+							const qId = q._id || index;
+							const chosen = selectedAnswerOf(qId);
+							const isFlagged = flaggedIds.includes(String(qId));
+							const questionImage = q.image || q.imageUrl || q.img;
+							const optionLayout = getBankOptionLayout(q.options);
+							const isStacked = optionLayout.mode === "stack";
 
-					return (
-						<article
-							key={qId}
-							id={`question-${index + 1}`}
-							className="tm-q"
-							style={{
-								borderColor: chosen ? "#86efac" : undefined,
-							}}>
-							<div className="tm-q__head">
-								<div className="tm-q__content">
-									<strong>Câu {index + 1}. </strong>
-									<MathText>{q.content}</MathText>
-									{questionImage && (
+							const cardBackground = isFlagged && !chosen
+								? "#fffbeb"
+								: chosen
+									? "#f8fefb"
+									: "#ffffff";
+							const cardBorder = isFlagged
+								? "2px solid #d97706"
+								: chosen
+									? "2px solid #166534"
+									: "1.5px solid #cbd5e1";
+							const cardShadow = isFlagged
+								? "0 6px 18px rgba(217, 119, 6, 0.14)"
+								: chosen
+									? "0 6px 18px rgba(22, 101, 52, 0.08)"
+									: "0 2px 6px rgba(15, 23, 42, 0.03)";
+
+							return (
+								<article
+									key={qId}
+									id={`question-${index + 1}`}
+									style={{
+										background: cardBackground,
+										border: cardBorder,
+										borderRadius: "16px",
+										padding: "1.35rem 1.5rem",
+										boxShadow: cardShadow,
+									}}>
+									<div
+										style={{
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "space-between",
+											gap: "0.75rem",
+											marginBottom: "0.85rem",
+											paddingBottom: "0.6rem",
+											borderBottom: isFlagged
+												? "1px solid #fde68a"
+												: "1px solid #e2e8f0",
+										}}>
 										<div
-											className="tm-q__media"
-											style={{ marginTop: "0.75rem" }}>
-											<img
-												src={questionImage}
-												alt={`Hình minh họa câu ${index + 1}`}
-												className="tm-q__image"
-												draggable={false}
-												style={{
-													maxWidth: "100%",
-													maxHeight: "360px",
-													objectFit: "contain",
-													borderRadius: "8px",
-												}}
-											/>
-										</div>
-									)}
-								</div>
-							</div>
-
-							<div className="tm-answers">
-								{(q.options || []).map((opt) => {
-									const isSelected = chosen === opt.label;
-									return (
-										<button
-											key={opt.label}
-											type="button"
-											onClick={() => handleSelect(qId, opt.label)}
-											aria-pressed={isSelected}
-											className={
-												isSelected
-													? "tm-answer tm-answer--selected tm-answer--correct"
-													: "tm-answer"
-											}
 											style={{
-												textAlign: "left",
-												width: "100%",
-												cursor: "pointer",
-												border: isSelected
-													? "1.5px solid #164e3f"
-													: "1px solid #cbd5e1",
-												background: isSelected ? "#f0fdf4" : "#ffffff",
-												color: isSelected ? "#14532d" : "#0f172a",
-												fontWeight: isSelected ? 600 : 400,
-												boxShadow: isSelected
-													? "0 0 0 2px rgba(22, 78, 63, 0.14)"
-													: "none",
-												transition: "all 0.15s ease",
+												display: "flex",
+												alignItems: "center",
+												gap: "0.55rem",
+												flexWrap: "wrap",
 											}}>
 											<span
-												className={
-													isSelected
-														? "tm-bubble tm-bubble--active"
-														: "tm-bubble"
-												}
 												style={{
-													background: isSelected ? "#164e3f" : "#f1f5f9",
-													color: isSelected ? "#ffffff" : "#1e293b",
-													border: isSelected
-														? "1px solid #164e3f"
-														: "1px solid #cbd5e1",
-													fontWeight: 700,
+													fontSize: "1.08rem",
+													fontWeight: 800,
+													color: isFlagged ? "#92400e" : "#14532d",
 												}}>
-												{opt.label}
+												Câu {index + 1}
 											</span>
-											<span>
-												<MathText>{opt.text}</MathText>
+											{isFlagged && (
+												<span
+													style={{
+														fontSize: "0.78rem",
+														fontWeight: 800,
+														padding: "0.18rem 0.6rem",
+														borderRadius: "999px",
+														background: "#fef3c7",
+														color: "#92400e",
+														border: "1px solid #f59e0b",
+													}}>
+													Đánh dấu làm sau
+												</span>
+											)}
+										</div>
+
+										<div
+											style={{
+												display: "flex",
+												alignItems: "center",
+												gap: "0.5rem",
+												flexWrap: "wrap",
+											}}>
+											<button
+												type="button"
+												onClick={() => toggleFlagQuestion(qId)}
+												aria-pressed={isFlagged}
+												style={{
+													fontSize: "0.82rem",
+													fontWeight: 700,
+													padding: "0.24rem 0.75rem",
+													borderRadius: "999px",
+													cursor: "pointer",
+													border: isFlagged
+														? "1.5px solid #d97706"
+														: "1px solid #cbd5e1",
+													background: isFlagged ? "#d97706" : "#ffffff",
+													color: isFlagged ? "#ffffff" : "#92400e",
+													transition: "all 0.14s ease",
+												}}>
+												{isFlagged ? "Đã đánh dấu làm sau" : "Đánh dấu làm sau"}
+											</button>
+											<span
+												style={{
+													fontSize: "0.82rem",
+													fontWeight: 700,
+													padding: "0.24rem 0.7rem",
+													borderRadius: "999px",
+													background: chosen ? "#166534" : "#f1f5f9",
+													color: chosen ? "#ffffff" : "#64748b",
+												}}>
+												{chosen ? `Đã làm rồi · ${chosen}` : "Chưa làm"}
 											</span>
-										</button>
-									);
-								})}
+										</div>
+									</div>
+
+									<div
+										style={{
+											fontSize: "1.18rem",
+											lineHeight: 1.72,
+											color: "#0f172a",
+											marginBottom: "1.1rem",
+										}}>
+										<MathText>{q.content}</MathText>
+										{questionImage && (
+											<div style={{ marginTop: "1rem" }}>
+												<img
+													src={questionImage}
+													alt={`Hình minh họa câu ${index + 1}`}
+													draggable={false}
+													style={{
+														maxWidth: "100%",
+														maxHeight: "440px",
+														objectFit: "contain",
+														borderRadius: "12px",
+														border: "1px solid #e2e8f0",
+														background: "#f8fafc",
+														padding: "0.35rem",
+													}}
+												/>
+											</div>
+										)}
+									</div>
+
+									<div style={optionLayout.gridStyle}>
+										{(q.options || []).map((opt) => {
+											const isSelected = chosen === opt.label;
+											return (
+												<button
+													key={opt.label}
+													type="button"
+													onClick={() => handleSelect(qId, opt.label)}
+													aria-pressed={isSelected}
+													style={{
+														display: "flex",
+														alignItems: "center",
+														gap: "0.8rem",
+														textAlign: "left",
+														width: "100%",
+														minWidth: 0,
+														padding: isStacked
+															? "0.9rem 1.1rem"
+															: "0.82rem 0.95rem",
+														borderRadius: isStacked ? "16px" : "999px",
+														cursor: "pointer",
+														fontSize: "1.05rem",
+														lineHeight: 1.5,
+														border: isSelected
+															? "2px solid #166534"
+															: "1.5px solid #cbd5e1",
+														background: isSelected
+															? "linear-gradient(135deg, #166534 0%, #15803d 100%)"
+															: "#f8fafc",
+														color: isSelected ? "#ffffff" : "#0f172a",
+														fontWeight: isSelected ? 700 : 500,
+														boxShadow: isSelected
+															? "0 6px 16px rgba(21, 128, 61, 0.24)"
+															: "none",
+														transition: "all 0.16s ease",
+													}}>
+													<span
+														style={{
+															width: "34px",
+															height: "34px",
+															minWidth: "34px",
+															borderRadius: "999px",
+															display: "inline-flex",
+															alignItems: "center",
+															justifyContent: "center",
+															fontWeight: 800,
+															fontSize: "0.95rem",
+															background: isSelected ? "#ffffff" : "#e2e8f0",
+															color: isSelected ? "#14532d" : "#0f172a",
+														}}>
+														{opt.label}
+													</span>
+													<span
+														style={{
+															flex: 1,
+															minWidth: 0,
+															overflowWrap: "anywhere",
+														}}>
+														<MathText>{opt.text}</MathText>
+													</span>
+												</button>
+											);
+										})}
+									</div>
+								</article>
+							);
+						})}
+					</div>
+				</main>
+
+				{showAnswerSheet && (
+					<aside
+						id="exam-bank-tracker"
+						style={{
+							minHeight: 0,
+							background: "#ffffff",
+							borderRadius: "14px",
+							border: "1px solid #cbd5e1",
+							padding: "0.9rem",
+							display: "flex",
+							flexDirection: "column",
+							boxShadow: "0 2px 8px rgba(15, 23, 42, 0.05)",
+						}}>
+						<div
+							style={{
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "space-between",
+								gap: "0.4rem",
+								paddingBottom: "0.65rem",
+								marginBottom: "0.75rem",
+								borderBottom: "1px solid #e2e8f0",
+							}}>
+							<h2
+								style={{
+									margin: 0,
+									fontSize: "1rem",
+									fontWeight: 800,
+									color: "#0f172a",
+								}}>
+								Danh sách câu hỏi
+							</h2>
+							<div style={{ display: "flex", gap: "0.35rem" }}>
+								{flaggedBankCount > 0 && (
+									<span
+										style={{
+											fontSize: "0.76rem",
+											fontWeight: 700,
+											color: "#92400e",
+											background: "#fef3c7",
+											padding: "0.18rem 0.5rem",
+											borderRadius: "999px",
+										}}>
+										Làm sau: {flaggedBankCount}
+									</span>
+								)}
+								<span
+									style={{
+										fontSize: "0.8rem",
+										fontWeight: 700,
+										color: "#166534",
+										background: "#dcfce7",
+										padding: "0.18rem 0.55rem",
+										borderRadius: "999px",
+									}}>
+									{completedBankCount}/{bankQuestions.length}
+								</span>
 							</div>
-						</article>
-					);
-				})}
-			</section>
+						</div>
+
+						<div
+							style={{
+								flex: 1,
+								minHeight: 0,
+								overflowY: "auto",
+								display: "flex",
+								flexDirection: "column",
+								gap: "0.45rem",
+								paddingRight: "0.15rem",
+							}}>
+							{bankQuestions.map((q, index) => {
+								const qId = q._id || index;
+								const chosen = selectedAnswerOf(qId);
+								const isDone = Boolean(chosen);
+								const isFlagged = flaggedIds.includes(String(qId));
+
+								const itemBg = isDone
+									? "linear-gradient(135deg, #14532d 0%, #166534 100%)"
+									: isFlagged
+										? "#fef3c7"
+										: "#f8fafc";
+								const itemColor = isDone
+									? "#ffffff"
+									: isFlagged
+										? "#92400e"
+										: "#334155";
+								const itemBorder = isFlagged
+									? "1.5px solid #d97706"
+									: isDone
+										? "1.5px solid #14532d"
+										: "1px solid #e2e8f0";
+
+								return (
+									<button
+										key={qId}
+										type="button"
+										onClick={() => scrollToQuestion(index)}
+										style={{
+											width: "100%",
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "space-between",
+											gap: "0.5rem",
+											padding: "0.62rem 0.8rem",
+											borderRadius: "10px",
+											cursor: "pointer",
+											border: itemBorder,
+											background: itemBg,
+											color: itemColor,
+											fontWeight: isDone || isFlagged ? 700 : 600,
+											fontSize: "0.92rem",
+											textAlign: "left",
+											transition: "all 0.14s ease",
+										}}>
+										<span
+											style={{
+												display: "inline-flex",
+												alignItems: "center",
+												gap: "0.35rem",
+											}}>
+											<span>Câu {index + 1}</span>
+											{isFlagged && (
+												<span
+													style={{
+														fontSize: "0.72rem",
+														fontWeight: 800,
+														padding: "0.08rem 0.4rem",
+														borderRadius: "999px",
+														background: isDone ? "#fbbf24" : "#d97706",
+														color: isDone ? "#451a03" : "#ffffff",
+													}}>
+													Làm sau
+												</span>
+											)}
+										</span>
+										<span
+											style={{
+												fontSize: "0.78rem",
+												fontWeight: 800,
+												padding: "0.16rem 0.52rem",
+												borderRadius: "999px",
+												background: isDone
+													? "rgba(255, 255, 255, 0.2)"
+													: isFlagged
+														? "rgba(217, 119, 6, 0.16)"
+														: "#e2e8f0",
+												color: isDone
+													? "#ffffff"
+													: isFlagged
+														? "#92400e"
+														: "#475569",
+											}}>
+											{isDone ? `Đã làm rồi (${chosen})` : "Chưa làm"}
+										</span>
+									</button>
+								);
+							})}
+						</div>
+					</aside>
+				)}
+			</div>
 		</div>
 	);
 };

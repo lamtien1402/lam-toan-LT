@@ -469,7 +469,7 @@ exports.createExam = async (req, res) => {
 exports.getExamForStudent = async (req, res) => {
 	const exam = await Exam.findById(req.params.id).populate({
 		path: "questions",
-		select: "content options topic grade difficulty",
+		select: "content image options topic grade difficulty",
 	});
 	if (!exam)
 		return res.status(404).json({ message: "Không tìm thấy đề thi" });
