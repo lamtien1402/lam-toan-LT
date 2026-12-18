@@ -11,6 +11,7 @@ const materialRoutes = require("./routes/material.routes");
 const towerRoutes = require("./routes/tower.routes");
 const vsatRoutes = require("./routes/vsat.routes");
 const resultRoutes = require("./routes/result.routes");
+const announcementRoutes = require("./routes/announcement.routes");
 const { notFound, errorHandler } = require("./middlewares/error.middleware");
 const escapeRegex = require("./utils/escapeRegex");
 
@@ -19,8 +20,6 @@ const app = express();
 if (!process.env.CLIENT_URL)
 	throw new Error("Thiếu biến môi trường CLIENT_URL");
 
-// CLIENT_URL chứa các địa chỉ frontend, cách nhau bằng dấu phẩy. Dấu * khớp
-// một phần tên miền, ví dụ https://math-platform-*.vercel.app cho bản preview
 const toOriginPattern = (origin) =>
 	new RegExp(
 		`^${origin.replace(/\/+$/, "").split("*").map(escapeRegex).join("[a-z0-9-]+")}$`,
@@ -32,7 +31,6 @@ const allowedOrigins = process.env.CLIENT_URL.split(",")
 	.filter(Boolean)
 	.map(toOriginPattern);
 
-// Request không có Origin (health check, curl) không chịu ràng buộc CORS
 app.use(
 	cors({
 		origin: (origin, callback) =>
@@ -43,7 +41,6 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
-// File PDF của dữ liệu mẫu (không lưu trên Cloudinary)
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.use("/api/auth", authRoutes);
@@ -54,6 +51,7 @@ app.use("/api/materials", materialRoutes);
 app.use("/api/towers", towerRoutes);
 app.use("/api/vsat", vsatRoutes);
 app.use("/api/results", resultRoutes);
+app.use("/api/announcements", announcementRoutes);
 app.use("/api/reports", require("./routes/report.routes"));
 app.use(notFound);
 app.use(errorHandler);
