@@ -210,11 +210,15 @@ const ResultDetail = () => {
 	// effectiveHideAnswers === true nghĩa là đang ẩn đáp án và KHÔNG tô đỏ/xanh đúng sai
 	const effectiveHideAnswers = !canRevealAnswers ? true : hideAnswers;
 
+	const examId =
+		typeof result.exam === "string" ? result.exam : result.exam?._id;
+	const retakePath = examId ? `/exams/${examId}/take` : "/exams";
+
 	const backLink = isStudent
 		? { to: "/my-results", label: "Về lịch sử làm bài" }
 		: isGuest
 			? { to: "/exams", label: "Về danh sách thi thử" }
-			: { to: `/exams/${result.exam._id}/results`, label: "Về bảng điểm" };
+			: { to: `/exams/${examId}/results`, label: "Về bảng điểm" };
 
 	const handleToggleAnswers = async () => {
 		if (!canRevealAnswers) {
@@ -233,9 +237,9 @@ const ResultDetail = () => {
 					setUser((currentUser) =>
 						currentUser
 							? {
-								...currentUser,
-								elo: (currentUser.elo ?? 1000) + data.eloAdjustment,
-							}
+									...currentUser,
+									elo: (currentUser.elo ?? 1000) + data.eloAdjustment,
+								}
 							: currentUser,
 					);
 				}
@@ -277,6 +281,12 @@ const ResultDetail = () => {
 
 	const renderToolbar = () => (
 		<div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+			{examId && (
+				<Link to={retakePath} className="tm-btn tm-btn--primary">
+					🔁 Làm đề thi lại
+				</Link>
+			)}
+
 			<button
 				type="button"
 				disabled={!canRevealAnswers || revealingAnswers}
@@ -453,7 +463,7 @@ const ResultDetail = () => {
 			<div className="tm-page">
 				{reportModal.open && (
 					<ReportIssueModal
-						examId={result.exam._id}
+						examId={examId}
 						resultId={result._id}
 						initialQuestionNumber={reportModal.questionNumber}
 						onClose={() => setReportModal({ open: false, questionNumber: null })}
@@ -525,7 +535,6 @@ const ResultDetail = () => {
 						gap: "1.25rem",
 						alignItems: "start",
 					}}>
-					{/* CỘT 1: TRẮC NGHIỆM 4 LỰA CHỌN */}
 					{mcqItems.length > 0 && (
 						<section className="tm-sheet tm-stack">
 							<div
@@ -656,7 +665,7 @@ const ResultDetail = () => {
 												{!effectiveHideAnswers && (
 													<>
 														{" "}
-- Đáp án: <strong>{item.correctAnswer}</strong>
+														- Đáp án: <strong>{item.correctAnswer}</strong>
 													</>
 												)}
 											</div>
@@ -667,7 +676,6 @@ const ResultDetail = () => {
 						</section>
 					)}
 
-					{/* CỘT 2: ĐÚNG / SAI */}
 					{tfItems.length > 0 && (
 						<section className="tm-sheet tm-stack">
 							<div
@@ -801,7 +809,6 @@ const ResultDetail = () => {
 						</section>
 					)}
 
-					{/* CỘT 3: TRẢ LỜI NGẮN (4 Ô KÝ TỰ) */}
 					{shortItems.length > 0 && (
 						<section className="tm-sheet tm-stack">
 							<div
@@ -894,7 +901,6 @@ const ResultDetail = () => {
 												</div>
 											</div>
 
-											{/* Hàng 4 ô bài làm của học sinh */}
 											<div
 												style={{
 													display: "flex",
@@ -927,7 +933,6 @@ const ResultDetail = () => {
 												</div>
 											</div>
 
-											{/* Hàng 4 ô đáp án đúng (chỉ hiện khi bấm Hiện đáp án) */}
 											{!effectiveHideAnswers && (
 												<div
 													style={{
@@ -966,6 +971,7 @@ const ResultDetail = () => {
 							</div>
 						</section>
 					)}
+
 					{result.review?.some((item) => item.showExplanation && (item.explanation || item.explanationImageUrl)) && (
 						<section className="tm-sheet tm-stack tm-solution-section">
 							<div><h2 className="tm-heading">Lời giải chi tiết</h2><p className="tm-meta">Mở từng câu để xem nội dung và hình ảnh lời giải.</p></div>
@@ -995,7 +1001,7 @@ const ResultDetail = () => {
 		<div className="tm-page">
 			{reportModal.open && (
 				<ReportIssueModal
-					examId={result.exam._id}
+					examId={examId}
 					resultId={result._id}
 					initialQuestionNumber={reportModal.questionNumber}
 					onClose={() => setReportModal({ open: false, questionNumber: null })}
@@ -1169,7 +1175,7 @@ const ResultDetail = () => {
 									{!effectiveHideAnswers && (
 										<>
 											{" "}
-- Đáp án: <strong>{item.correctAnswer}</strong>
+											- Đáp án: <strong>{item.correctAnswer}</strong>
 										</>
 									)}
 								</div>

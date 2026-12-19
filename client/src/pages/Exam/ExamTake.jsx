@@ -434,7 +434,7 @@ const ExamTake = () => {
 	const [answers, setAnswers] = useState([]);
 	const [flaggedIds, setFlaggedIds] = useState([]);
 	const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-	const [autoAdvance, setAutoAdvance] = useState(false);
+	const [autoAdvance, setAutoAdvance] = useState(true);
 	const [isMobile, setIsMobile] = useState(() =>
 		typeof window !== "undefined"
 			? window.matchMedia("(max-width: 768px)").matches
@@ -516,6 +516,7 @@ const ExamTake = () => {
 				setAnswers(draft.answers);
 				setFlaggedIds(flagDraft.flags);
 				setCurrentQuestionIndex(0);
+				setAutoAdvance(true);
 				setExam(data);
 				setExamLoadError("");
 				setIsExamActive(false);
