@@ -7,6 +7,87 @@ import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
 
+const QUESTION_TYPE_META = {
+	mcq: {
+		label: "Trắc nghiệm",
+		bg: "#eff6ff",
+		color: "#1d4ed8",
+		border: "#bfdbfe",
+	},
+	tf: {
+		label: "Đúng / Sai",
+		bg: "#f0fdf4",
+		color: "#15803d",
+		border: "#bbf7d0",
+	},
+	short: {
+		label: "Trả lời ngắn",
+		bg: "#fefce8",
+		color: "#a16207",
+		border: "#fef08a",
+	},
+	matching: {
+		label: "Nối từ",
+		bg: "#faf5ff",
+		color: "#7e22ce",
+		border: "#e9d5ff",
+	},
+};
+
+const getQuestionTypeMeta = (type) =>
+	QUESTION_TYPE_META[type] || {
+		label: type || "Khác",
+		bg: "#f1f5f9",
+		color: "#334155",
+		border: "#cbd5e1",
+	};
+
+const resolveExamScoringMeta = (exam) => {
+	const isPdf = exam?.examType === "pdf";
+	const mode = isPdf
+		? "pdf"
+		: exam?.scoringMode === "manual"
+			? "manual"
+			: "auto10";
+	const configuredMax =
+		exam?.maxScore != null && Number.isFinite(Number(exam.maxScore))
+			? Number(exam.maxScore)
+			: null;
+
+	const maxScore =
+		mode === "auto10" ? 10 : mode === "manual" ? configuredMax : configuredMax;
+
+	const modeLabel =
+		mode === "manual"
+			? "Điểm thủ công (manual)"
+			: mode === "auto10"
+				? "Chia thang 10 (auto10)"
+				: "Đề PDF";
+
+	return { mode, modeLabel, maxScore, configuredMax };
+};
+
+const QuestionTypeBadge = ({ type }) => {
+	const meta = getQuestionTypeMeta(type);
+	return (
+		<span
+			style={{
+				display: "inline-flex",
+				alignItems: "center",
+				padding: "0.12rem 0.45rem",
+				borderRadius: "999px",
+				fontSize: "0.74rem",
+				fontWeight: 600,
+				background: meta.bg,
+				color: meta.color,
+				border: `1px solid ${meta.border}`,
+				whiteSpace: "nowrap",
+			}}>
+			{meta.label}
+		</span>
+	);
+};
+
 const csvCell = (value) => {
 	const text = String(value ?? "");
 	const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
@@ -14,10 +95,12 @@ const csvCell = (value) => {
 };
 
 const downloadCsv = (exam, results) => {
+	const scoringMeta = resolveExamScoringMeta(exam);
 	const header = [
 		"Họ tên",
 		"Email",
 		"Điểm",
+		"Thang điểm / Chế độ",
 		"Số câu đúng",
 		"Số câu sai",
 		"Các câu sai",
@@ -32,10 +115,14 @@ const downloadCsv = (exam, results) => {
 		const wrongList = Array.isArray(r.wrongQuestions)
 			? r.wrongQuestions.map((n) => `Câu ${n}`).join(", ")
 			: "";
+		const scaleText = scoringMeta.maxScore != null
+			? `${scoringMeta.modeLabel} (/${scoringMeta.maxScore})`
+			: scoringMeta.modeLabel;
 		return [
 			r.student?.name,
 			r.student?.email,
 			r.score,
+			scaleText,
 			correct,
 			wrong,
 			wrongList,
@@ -191,6 +278,33 @@ const ExamResults = () => {
 		[bestByStudent, hiddenSet],
 	);
 
+	const questionTypeByNumber = useMemo(() => {
+		const map = new Map();
+		const stats = report?.questionStats || [];
+		stats.forEach((q, idx) => {
+			const qNum = Number(q.number ?? idx + 1);
+			if (q?.type) map.set(qNum, q.type);
+		});
+		return map;
+	}, [report]);
+
+	const typeSummary = useMemo(() => {
+		const stats = report?.questionStats || [];
+		if (stats.length === 0) return [];
+		const counts = new Map();
+		for (const q of stats) {
+			const type = q?.type || "mcq";
+			const entry = counts.get(type) || { type, total: 0, rateSum: 0 };
+			entry.total += 1;
+			entry.rateSum += Number(q.correctRate ?? 0);
+			counts.set(type, entry);
+		}
+		return Array.from(counts.values()).map((entry) => ({
+			...entry,
+			avgRate: entry.total ? Math.round(entry.rateSum / entry.total) : 0,
+		}));
+	}, [report]);
+
 	const wrongSummaryByQuestion = useMemo(() => {
 		if (!report || activeBestStudents.length === 0) return [];
 
@@ -198,7 +312,11 @@ const ExamResults = () => {
 		const mapByQ = new Map();
 
 		for (let q = 1; q <= totalQ; q += 1) {
-			mapByQ.set(q, { questionNumber: q, wrongStudents: [] });
+			mapByQ.set(q, {
+				questionNumber: q,
+				type: questionTypeByNumber.get(q) || null,
+				wrongStudents: [],
+			});
 		}
 
 		for (const entry of activeBestStudents) {
@@ -209,7 +327,11 @@ const ExamResults = () => {
 				const qNum = Number(rawNum);
 				if (!Number.isFinite(qNum) || qNum <= 0) continue;
 				if (!mapByQ.has(qNum)) {
-					mapByQ.set(qNum, { questionNumber: qNum, wrongStudents: [] });
+					mapByQ.set(qNum, {
+						questionNumber: qNum,
+						type: questionTypeByNumber.get(qNum) || null,
+						wrongStudents: [],
+					});
 				}
 				mapByQ.get(qNum).wrongStudents.push({
 					studentKey: entry.studentKey,
@@ -222,11 +344,12 @@ const ExamResults = () => {
 		return Array.from(mapByQ.values()).sort(
 			(a, b) => a.questionNumber - b.questionNumber,
 		);
-	}, [report, activeBestStudents]);
+	}, [report, activeBestStudents, questionTypeByNumber]);
 
 	if (!report) return <LoadingState message="Đang tải bảng điểm..." />;
 
 	const { exam, summary, results, questionStats } = report;
+	const scoringMeta = resolveExamScoringMeta(exam);
 
 	const hardest = [...(questionStats || [])]
 		.sort((a, b) => a.correctRate - b.correctRate)
@@ -238,8 +361,16 @@ const ExamResults = () => {
 			"Số học sinh tính thống kê",
 			`${activeBestStudents.length} / ${bestByStudent.length || summary.students}`,
 		],
-		["Điểm trung bình", summary.average],
-		["Cao nhất / Thấp nhất", `${summary.highest} / ${summary.lowest}`],
+		[
+			"Điểm trung bình",
+			scoringMeta.maxScore != null
+				? `${summary.average} / ${scoringMeta.maxScore}`
+				: summary.average,
+		],
+		[
+			"Cao nhất / Thấp nhất",
+			`${summary.highest} / ${summary.lowest}`,
+		],
 		["Tỉ lệ đạt (từ 5 điểm)", `${summary.passRate}%`],
 	];
 
@@ -252,6 +383,20 @@ const ExamResults = () => {
 						<span className="tm-tag">Lớp {exam.grade}</span>
 						<span>{exam.duration} phút</span>
 						<span>{exam.questionCount} câu</span>
+						<span className="tm-tag">{scoringMeta.modeLabel}</span>
+						{scoringMeta.maxScore != null && (
+							<span>
+								{scoringMeta.mode === "manual"
+									? `Tổng điểm tối đa: ${scoringMeta.maxScore}`
+									: `Thang điểm: ${scoringMeta.maxScore}`}
+							</span>
+						)}
+						{scoringMeta.mode === "auto10" &&
+							scoringMeta.configuredMax != null && (
+								<span>
+									(Tổng điểm cấu hình: {scoringMeta.configuredMax})
+								</span>
+							)}
 					</p>
 				</div>
 				<div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
@@ -289,6 +434,43 @@ const ExamResults = () => {
 				<p className="tm-state">Chưa có học sinh nào nộp bài.</p>
 			) : (
 				<>
+					{typeSummary.length > 0 && (
+						<section
+							className="tm-sheet"
+							style={{ marginBottom: "1.25rem" }}>
+							<h2 className="tm-heading">Thống kê theo dạng câu hỏi</h2>
+							<div
+								style={{
+									display: "flex",
+									flexWrap: "wrap",
+									gap: "0.6rem",
+								}}>
+								{typeSummary.map((item) => (
+									<div
+										key={item.type}
+										style={{
+											display: "flex",
+											alignItems: "center",
+											gap: "0.5rem",
+											padding: "0.45rem 0.75rem",
+											borderRadius: "8px",
+											border: "1px solid #e2e8f0",
+											background: "#f8fafc",
+											fontSize: "0.86rem",
+										}}>
+										<QuestionTypeBadge type={item.type} />
+										<span>
+											<strong>{item.total}</strong> câu
+										</span>
+										<span style={{ color: "#475569" }}>
+											· Tỉ lệ đúng TB: <strong>{item.avgRate}%</strong>
+										</span>
+									</div>
+								))}
+							</div>
+						</section>
+					)}
+
 					{hardest.length > 0 && (
 						<div className="tm-split tm-split--even">
 							<section className="tm-sheet">
@@ -301,6 +483,9 @@ const ExamResults = () => {
 									{hardest.map((question) => (
 										<li key={question._id}>
 											<span className="tm-hardest__text">
+												<span style={{ marginRight: "0.4rem" }}>
+													<QuestionTypeBadge type={question.type} />
+												</span>
 												<MathText>{question.content}</MathText>
 											</span>
 											<strong>{question.correctRate}%</strong>
@@ -338,15 +523,26 @@ const ExamResults = () => {
 												display: "flex",
 												justifyContent: "space-between",
 												alignItems: "center",
+												gap: "0.4rem",
 												marginBottom: "0.25rem",
 											}}>
-											<strong>Câu {q.questionNumber}</strong>
+											<div
+												style={{
+													display: "flex",
+													alignItems: "center",
+													gap: "0.4rem",
+													flexWrap: "wrap",
+												}}>
+												<strong>Câu {q.questionNumber}</strong>
+												{q.type && <QuestionTypeBadge type={q.type} />}
+											</div>
 											<span
 												style={{
 													fontSize: "0.82rem",
 													fontWeight: 600,
 													color:
 														q.wrongStudents.length > 0 ? "#b91c1c" : "#15803d",
+													whiteSpace: "nowrap",
 												}}>
 												{q.wrongStudents.length > 0
 													? `${q.wrongStudents.length} bạn sai`
@@ -445,7 +641,11 @@ const ExamResults = () => {
 												)}
 											</td>
 											<td>
-												<span className="tm-score">{entry.bestScore}</span>
+												<span className="tm-score">
+													{scoringMeta.maxScore != null
+														? `${entry.bestScore} / ${scoringMeta.maxScore}`
+														: entry.bestScore}
+												</span>
 											</td>
 											<td>{entry.attemptCount} lần</td>
 											<td>

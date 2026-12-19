@@ -12,32 +12,135 @@ const {
 } = require("../utils/http");
 
 const SORT_FIELDS = ["createdAt", "-createdAt", "grade", "-grade"];
+const VALID_TYPES = ["mcq", "tf", "short", "matching"];
 const MAX_RANDOM = 50;
 
+const normalizePairsObject = (pairs) => {
+	if (!pairs) return {};
+	const entries =
+		pairs instanceof Map ? Array.from(pairs.entries()) : Object.entries(pairs);
+	const out = {};
+	for (const [k, v] of entries) {
+		out[String(k)] = String(v ?? "").trim().toUpperCase();
+	}
+	return out;
+};
+
+const normalizeShortAnswer = (shortAnswer) => {
+	if (Array.isArray(shortAnswer)) {
+		return shortAnswer.join("").replace(/\s+/g, "").toUpperCase();
+	}
+	return String(shortAnswer ?? "").replace(/\s+/g, "").toUpperCase();
+};
+
+const buildAnswerSnapshot = (question) => {
+	const qType = question?.type || "mcq";
+	if (qType === "tf") {
+		return JSON.stringify(
+			(question?.statements || []).map((s) => ({
+				key: s.key,
+				answer: s.answer,
+			})),
+		);
+	}
+	if (qType === "short") {
+		return normalizeShortAnswer(question?.shortAnswer);
+	}
+	if (qType === "matching") {
+		return JSON.stringify(normalizePairsObject(question?.matching?.pairs));
+	}
+	return String(question?.correctAnswer ?? "").trim();
+};
+
 const pickFields = ({
+	type,
 	content,
 	image,
 	options,
 	correctAnswer,
+	statements,
+	shortAnswer,
+	matching,
 	explanation,
 	topic,
 	grade,
 	difficulty,
-}) => ({
-	content,
-	...(image !== undefined
-		? { image: typeof image === "string" ? image.trim() : "" }
-		: {}),
-	options,
-	correctAnswer,
-	explanation,
-	topic,
-	grade,
-	difficulty,
-});
+}) => {
+	const resolvedType = VALID_TYPES.includes(type) ? type : undefined;
 
-const buildFilter = ({ grade, topic, difficulty, search }) => {
+	const fields = {
+		...(resolvedType !== undefined ? { type: resolvedType } : {}),
+		content,
+		...(image !== undefined
+			? { image: typeof image === "string" ? image.trim() : "" }
+			: {}),
+		explanation,
+		topic,
+		grade,
+		difficulty,
+	};
+
+	if (resolvedType === "tf") {
+		fields.statements = Array.isArray(statements)
+			? statements.map((s) => ({
+					key: s.key,
+					text: String(s.text ?? "").trim(),
+					answer: s.answer === "false" || s.answer === false ? "false" : "true",
+				}))
+			: statements;
+		fields.options = undefined;
+		fields.correctAnswer = undefined;
+		fields.shortAnswer = undefined;
+		fields.matching = undefined;
+	} else if (resolvedType === "short") {
+		fields.shortAnswer = normalizeShortAnswer(shortAnswer);
+		fields.options = undefined;
+		fields.correctAnswer = undefined;
+		fields.statements = undefined;
+		fields.matching = undefined;
+	} else if (resolvedType === "matching") {
+		fields.matching = matching
+			? {
+					leftItems: Array.isArray(matching.leftItems) ? matching.leftItems : [],
+					rightItems: Array.isArray(matching.rightItems) ? matching.rightItems : [],
+					pairs: normalizePairsObject(matching.pairs),
+				}
+			: matching;
+		fields.options = undefined;
+		fields.correctAnswer = undefined;
+		fields.statements = undefined;
+		fields.shortAnswer = undefined;
+	} else if (resolvedType === "mcq") {
+		fields.options = options;
+		fields.correctAnswer = correctAnswer;
+		fields.statements = undefined;
+		fields.shortAnswer = undefined;
+		fields.matching = undefined;
+	} else {
+		// Giữ tương thích khi update một phần không truyền type
+		if (options !== undefined) fields.options = options;
+		if (correctAnswer !== undefined) fields.correctAnswer = correctAnswer;
+		if (statements !== undefined) fields.statements = statements;
+		if (shortAnswer !== undefined) {
+			fields.shortAnswer = normalizeShortAnswer(shortAnswer);
+		}
+		if (matching !== undefined) {
+			fields.matching = {
+				leftItems: Array.isArray(matching.leftItems) ? matching.leftItems : [],
+				rightItems: Array.isArray(matching.rightItems) ? matching.rightItems : [],
+				pairs: normalizePairsObject(matching.pairs),
+			};
+		}
+	}
+
+	return fields;
+};
+
+const buildFilter = ({ type, grade, topic, difficulty, search }) => {
 	const filter = {};
+	if (type && VALID_TYPES.includes(String(type))) {
+		filter.type = String(type);
+	}
 	if (grade) filter.grade = Number(grade);
 	if (topic) filter.topic = { $regex: escapeRegex(topic), $options: "i" };
 	if (difficulty) filter.difficulty = String(difficulty);
@@ -53,8 +156,11 @@ const findOwnedQuestion = async (id, user) => {
 };
 
 exports.createQuestion = async (req, res) => {
+	const payload = pickFields(req.body);
+	if (!payload.type) payload.type = "mcq";
+
 	const question = await Question.create({
-		...pickFields(req.body),
+		...payload,
 		createdBy: req.user._id,
 	});
 	res.status(201).json(question);
@@ -112,16 +218,40 @@ exports.getRandomQuestions = async (req, res) => {
 
 exports.updateQuestion = async (req, res) => {
 	const question = await findOwnedQuestion(req.params.id, req.user);
-	const previousCorrectAnswer = question.correctAnswer;
+	const previousAnswerSnapshot = buildAnswerSnapshot(question);
 
-	question.set(definedOnly(pickFields(req.body)));
+	const picked = pickFields(req.body);
+	question.set(definedOnly(picked));
+	if (picked.type === "tf") {
+		question.set("options", undefined);
+		question.set("correctAnswer", undefined);
+		question.set("shortAnswer", undefined);
+		question.set("matching", undefined);
+	} else if (picked.type === "short") {
+		question.set("options", undefined);
+		question.set("correctAnswer", undefined);
+		question.set("statements", undefined);
+		question.set("matching", undefined);
+	} else if (picked.type === "matching") {
+		question.set("options", undefined);
+		question.set("correctAnswer", undefined);
+		question.set("statements", undefined);
+		question.set("shortAnswer", undefined);
+	} else if (picked.type === "mcq") {
+		question.set("statements", undefined);
+		question.set("shortAnswer", undefined);
+		question.set("matching", undefined);
+	}
+
 	await question.save();
+
+	const nextAnswerSnapshot = buildAnswerSnapshot(question);
 
 	let regradedExams = 0;
 	let regradedCount = 0;
 	let eloUpdatedStudents = 0;
 
-	if (question.correctAnswer !== previousCorrectAnswer) {
+	if (nextAnswerSnapshot !== previousAnswerSnapshot) {
 		const affectedExams = await Exam.find({ questions: question._id })
 			.select("_id")
 			.lean();

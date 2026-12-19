@@ -19,7 +19,8 @@ const resultSchema = new mongoose.Schema(
 					ref: "Question",
 				},
 				questionNumber: { type: Number }, // Dùng cho đề PDF (Câu 1, 2, 3...)
-				selectedOption: { type: String }, // VD: "A" hoặc "Đ,S,Đ,S"
+				// Hỗ trợ cả string (mcq, short, pdf) lẫn object (tf: { a, b, c, d }, matching: { "1": "A" })
+				selectedOption: { type: mongoose.Schema.Types.Mixed, default: null },
 			},
 		],
 		score: { type: Number, required: true },

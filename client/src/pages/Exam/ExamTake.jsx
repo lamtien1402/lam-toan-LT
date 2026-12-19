@@ -3,6 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
+import QuestionPalette from "../../components/QuestionPalette";
 import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
 import LoadingState from "../../components/LoadingState";
@@ -12,10 +13,60 @@ import { MCQ_OPTIONS, TF_OPTIONS, TF_SUB_LABELS } from "../../constants";
 
 const ExamPdfViewer = lazy(() => import("../../components/ExamPdfViewer"));
 
+const TF_KEYS = ["a", "b", "c", "d"];
+
 const parseShortChars = (str = "") => {
-	const cleaned = String(str).slice(0, 4).split("");
+	const cleaned = String(str ?? "")
+		.slice(0, 4)
+		.toUpperCase()
+		.split("");
 	while (cleaned.length < 4) cleaned.push("");
 	return cleaned;
+};
+
+const isBankQuestionAnswered = (q, selectedOption) => {
+	const type = q?.type || "mcq";
+	if (type === "tf") {
+		if (!selectedOption || typeof selectedOption !== "object") return false;
+		return TF_KEYS.every(
+			(k) => selectedOption[k] === "true" || selectedOption[k] === "false",
+		);
+	}
+	if (type === "short") {
+		return String(selectedOption ?? "").trim().length > 0;
+	}
+	if (type === "matching") {
+		const leftItems = q?.matching?.leftItems || [];
+		if (
+			!selectedOption ||
+			typeof selectedOption !== "object" ||
+			leftItems.length === 0
+		) {
+			return false;
+		}
+		return leftItems.every((l) => Boolean(selectedOption[l.key]));
+	}
+	return Boolean(selectedOption);
+};
+
+const formatBankAnswerBadge = (q, selectedOption) => {
+	const type = q?.type || "mcq";
+	if (!selectedOption) return "";
+	if (type === "tf" && typeof selectedOption === "object") {
+		const count = TF_KEYS.filter(
+			(k) => selectedOption[k] === "true" || selectedOption[k] === "false",
+		).length;
+		return `${count}/4 ý`;
+	}
+	if (type === "short") {
+		return String(selectedOption).toUpperCase();
+	}
+	if (type === "matching" && typeof selectedOption === "object") {
+		const leftItems = q?.matching?.leftItems || [];
+		const done = leftItems.filter((l) => Boolean(selectedOption[l.key])).length;
+		return `${done}/${leftItems.length} cặp`;
+	}
+	return String(selectedOption);
 };
 
 const getBankOptionLayout = (options = [], isMobile = false) => {
@@ -47,7 +98,6 @@ const getBankOptionLayout = (options = [], isMobile = false) => {
 			t.includes("\\sqrt"),
 	);
 
-	// Phương án 1: A B C D cùng 1 dòng nếu đáp án ngắn
 	if (!hasHeavyFormula && items.length <= 4 && maxLen <= 14) {
 		return {
 			mode: "row",
@@ -61,7 +111,6 @@ const getBankOptionLayout = (options = [], isMobile = false) => {
 		};
 	}
 
-	// Phương án 2: A B một dòng, C D một dòng
 	if (!hasHeavyFormula && items.length <= 4 && maxLen <= 42) {
 		return {
 			mode: "pair",
@@ -75,7 +124,6 @@ const getBankOptionLayout = (options = [], isMobile = false) => {
 		};
 	}
 
-	// Phương án 3: mỗi đáp án 1 dòng
 	return {
 		mode: "stack",
 		gridStyle: {
@@ -94,9 +142,7 @@ const ExamCaptureOverlay = ({ label, title }) =>
 			className="tm-exam-capture-block"
 			role="alert"
 			aria-live="assertive">
-			<div
-				className="tm-exam-capture-block__marks"
-				aria-hidden="true">
+			<div className="tm-exam-capture-block__marks" aria-hidden="true">
 				{Array.from({ length: 15 }, (_, index) => (
 					<span key={index}>
 						{label} · Không chia sẻ · {title}
@@ -240,7 +286,8 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 					padding: "2rem 1.75rem",
 					textAlign: "center",
 					boxShadow: "0 24px 50px -12px rgba(20, 83, 45, 0.28)",
-					animation: "cloverPopIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards",
+					animation:
+						"cloverPopIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards",
 				}}>
 				<button
 					type="button"
@@ -787,9 +834,12 @@ const ExamTake = () => {
 	}, [isExamRequestLoaded, exam]);
 
 	const saveAnswers = (next) => {
+		answersRef.current = next;
 		setAnswers(next);
 		try {
-			localStorage.setItem(draftKeyRef.current, JSON.stringify(next));
+			if (draftKeyRef.current) {
+				localStorage.setItem(draftKeyRef.current, JSON.stringify(next));
+			}
 		} catch {
 			// Bỏ qua lỗi bộ nhớ trình duyệt
 		}
@@ -821,6 +871,22 @@ const ExamTake = () => {
 		});
 	};
 
+	const scheduleBankAdvance = (questionIndex) => {
+		const total = exam?.questions?.length ?? 0;
+		if (!autoAdvance || questionIndex >= total - 1) return;
+		if (autoAdvanceTimerRef.current) {
+			clearTimeout(autoAdvanceTimerRef.current);
+		}
+		const targetIndex = questionIndex + 1;
+		autoAdvanceTimerRef.current = setTimeout(() => {
+			setCurrentQuestionIndex(targetIndex);
+			if (!isMobile) {
+				const el = document.getElementById(`question-${targetIndex + 1}`);
+				el?.scrollIntoView({ behavior: "smooth", block: "center" });
+			}
+		}, 260);
+	};
+
 	const handleSubmitClick = async () => {
 		const isPdf = exam.examType === "pdf";
 		const bankQuestions = exam.questions || [];
@@ -840,9 +906,8 @@ const ExamTake = () => {
 				}).length
 			: bankQuestions.filter((q, index) => {
 					const qId = q._id || index;
-					return Boolean(
-						answers.find((a) => a.questionId === qId)?.selectedOption,
-					);
+					const entry = answers.find((a) => a.questionId === qId);
+					return isBankQuestionAnswered(q, entry?.selectedOption);
 				}).length;
 
 		const missing = totalCount - completedCount;
@@ -862,57 +927,153 @@ const ExamTake = () => {
 	};
 
 	const handleSelect = (questionId, label, questionIndex = 0) => {
-		const current = answers.find((answer) => answer.questionId === questionId);
-		if (current?.selectedOption === label) {
-			saveAnswers(answers.filter((answer) => answer.questionId !== questionId));
-			return;
-		}
-		const next = [
-			...answers.filter((a) => a.questionId !== questionId),
-			{ questionId, selectedOption: label },
-		];
-		saveAnswers(next);
-
-		const total = exam?.questions?.length ?? 0;
-		if (autoAdvance && questionIndex < total - 1) {
-			if (autoAdvanceTimerRef.current) {
-				clearTimeout(autoAdvanceTimerRef.current);
-			}
-			const targetIndex = questionIndex + 1;
-			autoAdvanceTimerRef.current = setTimeout(() => {
-				setCurrentQuestionIndex(targetIndex);
-				if (!isMobile) {
-					const el = document.getElementById(`question-${targetIndex + 1}`);
-					el?.scrollIntoView({ behavior: "smooth", block: "center" });
-				}
-			}, 260);
-		}
-	};
-
-	const handleSelectPdfMcq = (questionNumber, label) => {
-		const current = answers.find((answer) => answer.questionNumber === questionNumber);
+		const current = answersRef.current.find(
+			(answer) => answer.questionId === questionId,
+		);
 		if (current?.selectedOption === label) {
 			saveAnswers(
-				answers.filter((answer) => answer.questionNumber !== questionNumber),
+				answersRef.current.filter((answer) => answer.questionId !== questionId),
 			);
 			return;
 		}
 		const next = [
-			...answers.filter((a) => a.questionNumber !== questionNumber),
+			...answersRef.current.filter((a) => a.questionId !== questionId),
+			{ questionId, selectedOption: label },
+		];
+		saveAnswers(next);
+		scheduleBankAdvance(questionIndex);
+	};
+
+	const handleSelectBankTf = (qId, subKey, value, questionIndex = 0) => {
+		const existing = answersRef.current.find((a) => a.questionId === qId);
+		const currentMap =
+			existing?.selectedOption && typeof existing.selectedOption === "object"
+				? { ...existing.selectedOption }
+				: {};
+
+		currentMap[subKey] = currentMap[subKey] === value ? "" : value;
+		const hasAny = TF_KEYS.some(
+			(k) => currentMap[k] === "true" || currentMap[k] === "false",
+		);
+
+		const next = hasAny
+			? [
+					...answersRef.current.filter((a) => a.questionId !== qId),
+					{ questionId: qId, selectedOption: currentMap },
+				]
+			: answersRef.current.filter((a) => a.questionId !== qId);
+
+		saveAnswers(next);
+
+		const allDone = TF_KEYS.every(
+			(k) => currentMap[k] === "true" || currentMap[k] === "false",
+		);
+		if (allDone) {
+			scheduleBankAdvance(questionIndex);
+		}
+	};
+
+	const handleBankShortChange = (qId, boxIndex, rawVal) => {
+		const ch = String(rawVal || "")
+			.replace(/\s+/g, "")
+			.slice(-1)
+			.toUpperCase();
+		const existing = answersRef.current.find((a) => a.questionId === qId);
+		const chars = parseShortChars(existing?.selectedOption);
+		chars[boxIndex] = ch;
+		const joined = chars.join("");
+
+		const next = joined.trim()
+			? [
+					...answersRef.current.filter((a) => a.questionId !== qId),
+					{ questionId: qId, selectedOption: joined },
+				]
+			: answersRef.current.filter((a) => a.questionId !== qId);
+
+		saveAnswers(next);
+
+		if (ch && boxIndex < 3) {
+			shortInputRefs.current[`bank-${qId}-${boxIndex + 1}`]?.focus();
+		}
+	};
+
+	const handleBankShortKeyDown = (qId, boxIndex, e) => {
+		if (e.key === "Backspace" && !e.currentTarget.value && boxIndex > 0) {
+			shortInputRefs.current[`bank-${qId}-${boxIndex - 1}`]?.focus();
+		} else if (e.key === "ArrowLeft" && boxIndex > 0) {
+			shortInputRefs.current[`bank-${qId}-${boxIndex - 1}`]?.focus();
+		} else if (e.key === "ArrowRight" && boxIndex < 3) {
+			shortInputRefs.current[`bank-${qId}-${boxIndex + 1}`]?.focus();
+		}
+	};
+
+	const handleBankShortPaste = (qId, e) => {
+		e.preventDefault();
+		const pasted = (e.clipboardData.getData("text") || "")
+			.replace(/\s+/g, "")
+			.toUpperCase()
+			.slice(0, 4);
+		if (!pasted) return;
+		const next = [
+			...answersRef.current.filter((a) => a.questionId !== qId),
+			{ questionId: qId, selectedOption: pasted },
+		];
+		saveAnswers(next);
+		const targetIdx = Math.min(3, pasted.length - 1);
+		shortInputRefs.current[`bank-${qId}-${targetIdx}`]?.focus();
+	};
+
+	const handleSelectBankMatching = (qId, leftKey, rightLetter) => {
+		const existing = answersRef.current.find((a) => a.questionId === qId);
+		const currentMap =
+			existing?.selectedOption && typeof existing.selectedOption === "object"
+				? { ...existing.selectedOption }
+				: {};
+
+		if (rightLetter) currentMap[leftKey] = rightLetter;
+		else delete currentMap[leftKey];
+
+		const next =
+			Object.keys(currentMap).length > 0
+				? [
+						...answersRef.current.filter((a) => a.questionId !== qId),
+						{ questionId: qId, selectedOption: currentMap },
+					]
+				: answersRef.current.filter((a) => a.questionId !== qId);
+
+		saveAnswers(next);
+	};
+
+	const handleSelectPdfMcq = (questionNumber, label) => {
+		const current = answersRef.current.find(
+			(answer) => answer.questionNumber === questionNumber,
+		);
+		if (current?.selectedOption === label) {
+			saveAnswers(
+				answersRef.current.filter(
+					(answer) => answer.questionNumber !== questionNumber,
+				),
+			);
+			return;
+		}
+		const next = [
+			...answersRef.current.filter((a) => a.questionNumber !== questionNumber),
 			{ questionNumber, selectedOption: label },
 		];
 		saveAnswers(next);
 	};
 
 	const handleSelectPdfTf = (questionNumber, subIndex, choice) => {
-		const existing = answers.find((a) => a.questionNumber === questionNumber);
+		const existing = answersRef.current.find(
+			(a) => a.questionNumber === questionNumber,
+		);
 		const parts = existing?.selectedOption
 			? existing.selectedOption.split(",")
 			: ["", "", "", ""];
 		parts[subIndex] = parts[subIndex] === choice ? "" : choice;
 		const selectedOption = parts.join(",");
 		const next = [
-			...answers.filter((a) => a.questionNumber !== questionNumber),
+			...answersRef.current.filter((a) => a.questionNumber !== questionNumber),
 			...(parts.some(Boolean) ? [{ questionNumber, selectedOption }] : []),
 		];
 		saveAnswers(next);
@@ -921,18 +1082,18 @@ const ExamTake = () => {
 	const handleShortCharChange = (questionNumber, boxIndex, rawVal) => {
 		const char = rawVal.slice(-1);
 		const existing =
-			answers.find((a) => a.questionNumber === questionNumber)?.selectedOption ||
-			"";
+			answersRef.current.find((a) => a.questionNumber === questionNumber)
+				?.selectedOption || "";
 		const chars = parseShortChars(existing);
 		chars[boxIndex] = char;
 		const joined = chars.join("");
 
 		const next = joined.trim()
 			? [
-					...answers.filter((a) => a.questionNumber !== questionNumber),
+					...answersRef.current.filter((a) => a.questionNumber !== questionNumber),
 					{ questionNumber, selectedOption: joined },
 				]
-			: answers.filter((a) => a.questionNumber !== questionNumber);
+			: answersRef.current.filter((a) => a.questionNumber !== questionNumber);
 
 		saveAnswers(next);
 
@@ -974,9 +1135,7 @@ const ExamTake = () => {
 
 	if (isExamRequestLoaded && examLoadError)
 		return (
-			<div
-				className="tm-state"
-				role="alert">
+			<div className="tm-state" role="alert">
 				<p>{examLoadError}</p>
 				<div className="tm-actions">
 					<button
@@ -1033,16 +1192,10 @@ const ExamTake = () => {
 					userSelect: "none",
 				}}>
 				{showLuckyModal && (
-					<LuckyStartModal
-						onStart={handleStartExam}
-						onWait={handleWaitExit}
-					/>
+					<LuckyStartModal onStart={handleStartExam} onWait={handleWaitExit} />
 				)}
 				{captureAttemptDetected && (
-					<ExamCaptureOverlay
-						label={watermarkLabel}
-						title={exam.title}
-					/>
+					<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
 				)}
 
 				<header
@@ -1404,10 +1557,11 @@ const ExamTake = () => {
 		Math.max(bankQuestions.length - 1, 0),
 	);
 	const selectedAnswerOf = (qId) =>
-		answers.find((a) => a.questionId === qId)?.selectedOption || "";
-	const completedBankCount = bankQuestions.filter((q, index) =>
-		Boolean(selectedAnswerOf(q._id || index)),
-	).length;
+		answers.find((a) => a.questionId === qId)?.selectedOption ?? "";
+	const completedBankCount = bankQuestions.filter((q, index) => {
+		const qId = q._id || index;
+		return isBankQuestionAnswered(q, selectedAnswerOf(qId));
+	}).length;
 	const flaggedIndices = bankQuestions
 		.map((q, index) => ({
 			index,
@@ -1435,24 +1589,38 @@ const ExamTake = () => {
 
 	const renderBankArticle = (q, index, mobileSingle = false) => {
 		const qId = q._id || index;
+		const qType = q.type || "mcq";
 		const chosen = selectedAnswerOf(qId);
+		const isDone = isBankQuestionAnswered(q, chosen);
+		const badgeText = formatBankAnswerBadge(q, chosen);
 		const isFlagged = flaggedIds.includes(String(qId));
 		const questionImage = q.image || q.imageUrl || q.img;
 		const optionLayout = getBankOptionLayout(q.options, mobileSingle);
 		const isStacked = optionLayout.mode === "stack";
 
 		const cardBackground =
-			isFlagged && !chosen ? "#fffbeb" : chosen ? "#f8fefb" : "#ffffff";
+			isFlagged && !isDone ? "#fffbeb" : isDone ? "#f8fefb" : "#ffffff";
 		const cardBorder = isFlagged
 			? "2px solid #d97706"
-			: chosen
+			: isDone
 				? "2px solid #166534"
 				: "1.5px solid #cbd5e1";
 		const cardShadow = isFlagged
 			? "0 6px 18px rgba(217, 119, 6, 0.14)"
-			: chosen
+			: isDone
 				? "0 6px 18px rgba(22, 101, 52, 0.08)"
 				: "0 2px 6px rgba(15, 23, 42, 0.03)";
+
+		const tfMap =
+			chosen && typeof chosen === "object" && !Array.isArray(chosen)
+				? chosen
+				: {};
+		const matchingMap =
+			chosen && typeof chosen === "object" && !Array.isArray(chosen)
+				? chosen
+				: {};
+		const matchingLeft = q.matching?.leftItems || [];
+		const matchingRight = q.matching?.rightItems || [];
 
 		return (
 			<article
@@ -1548,10 +1716,10 @@ const ExamTake = () => {
 								fontWeight: 700,
 								padding: "0.22rem 0.6rem",
 								borderRadius: "999px",
-								background: chosen ? "#166534" : "#f1f5f9",
-								color: chosen ? "#ffffff" : "#64748b",
+								background: isDone ? "#166534" : "#f1f5f9",
+								color: isDone ? "#ffffff" : "#64748b",
 							}}>
-							{chosen ? `Đã làm (${chosen})` : "Chưa làm"}
+							{badgeText ? `Đã làm (${badgeText})` : "Chưa làm"}
 						</span>
 					</div>
 				</div>
@@ -1588,78 +1756,277 @@ const ExamTake = () => {
 					)}
 				</div>
 
-				<div style={optionLayout.gridStyle}>
-					{(q.options || []).map((opt) => {
-						const isSelected = chosen === opt.label;
-						return (
-							<button
-								key={opt.label}
-								type="button"
-								onClick={() => handleSelect(qId, opt.label, index)}
-								aria-pressed={isSelected}
-								style={{
-									display: "flex",
-									alignItems: "flex-start",
-									gap: mobileSingle ? "0.65rem" : "0.8rem",
-									textAlign: "left",
-									width: "100%",
-									minWidth: 0,
-									maxWidth: "100%",
-									boxSizing: "border-box",
-									overflow: "hidden",
-									padding: mobileSingle
-										? "0.8rem 0.9rem"
-										: isStacked
-											? "0.9rem 1.1rem"
-											: "0.82rem 0.95rem",
-									borderRadius: isStacked ? "14px" : "999px",
-									cursor: "pointer",
-									fontSize: mobileSingle ? "1rem" : "1.05rem",
-									lineHeight: 1.45,
-									border: isSelected
-										? "2px solid #166534"
-										: "1.5px solid #cbd5e1",
-									background: isSelected
-										? "linear-gradient(135deg, #166534 0%, #15803d 100%)"
-										: "#f8fafc",
-									color: isSelected ? "#ffffff" : "#0f172a",
-									fontWeight: isSelected ? 700 : 500,
-									boxShadow: isSelected
-										? "0 6px 16px rgba(21, 128, 61, 0.24)"
-										: "none",
-									transition: "all 0.16s ease",
-								}}>
-								<span
+				{/* DẠNG 1: ĐÚNG / SAI 4 Ý */}
+				{qType === "tf" && (
+					<div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+						{(q.statements || []).map((stmt) => {
+							const currentVal = tfMap[stmt.key] || "";
+							return (
+								<div
+									key={stmt.key}
 									style={{
-										width: mobileSingle ? "30px" : "34px",
-										height: mobileSingle ? "30px" : "34px",
-										minWidth: mobileSingle ? "30px" : "34px",
-										borderRadius: "999px",
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "space-between",
+										gap: "0.75rem",
+										flexWrap: "wrap",
+										padding: "0.7rem 0.9rem",
+										borderRadius: "12px",
+										border: "1px solid #cbd5e1",
+										background: "#f8fafc",
+									}}>
+									<div style={{ flex: 1, minWidth: "180px" }}>
+										<strong>{stmt.key})</strong>{" "}
+										<MathText>{stmt.text}</MathText>
+									</div>
+									<div style={{ display: "flex", gap: "0.4rem" }}>
+										{[
+											{ label: "Đúng", value: "true" },
+											{ label: "Sai", value: "false" },
+										].map((opt, optIdx) => {
+											const active = currentVal === opt.value;
+											return (
+												<button
+													key={opt.value}
+													type="button"
+													data-tf-key={
+														optIdx === 0 ? `${qId}-${stmt.key}` : undefined
+													}
+													aria-pressed={active}
+													onClick={() =>
+														handleSelectBankTf(qId, stmt.key, opt.value, index)
+													}
+													style={{
+														padding: "0.35rem 0.85rem",
+														borderRadius: "8px",
+														border: active
+															? "2px solid #166534"
+															: "1px solid #cbd5e1",
+														background: active ? "#166534" : "#ffffff",
+														color: active ? "#ffffff" : "#0f172a",
+														fontWeight: 700,
+														cursor: "pointer",
+													}}>
+													{opt.label}
+												</button>
+											);
+										})}
+									</div>
+								</div>
+							);
+						})}
+					</div>
+				)}
+
+				{/* DẠNG 2: TRẢ LỜI NGẮN 4 Ô KÝ TỰ */}
+				{qType === "short" && (
+					<div>
+						<div
+							style={{
+								fontSize: "0.9rem",
+								fontWeight: 700,
+								color: "#334155",
+								marginBottom: "0.45rem",
+							}}>
+							Nhập đáp án (4 ô ký tự — hỗ trợ dán Ctrl+V):
+						</div>
+						<div
+							onPaste={(e) => handleBankShortPaste(qId, e)}
+							style={{ display: "flex", gap: "0.5rem" }}>
+							{parseShortChars(chosen).map((ch, boxIdx) => (
+								<input
+									key={boxIdx}
+									ref={(el) => {
+										shortInputRefs.current[`bank-${qId}-${boxIdx}`] = el;
+									}}
+									type="text"
+									maxLength={1}
+									value={ch}
+									aria-label={`Câu ${index + 1} ô ${boxIdx + 1}`}
+									onChange={(e) =>
+										handleBankShortChange(qId, boxIdx, e.target.value)
+									}
+									onKeyDown={(e) => handleBankShortKeyDown(qId, boxIdx, e)}
+									style={{
+										width: "48px",
+										height: "52px",
+										textAlign: "center",
+										fontSize: "1.2rem",
+										fontWeight: 800,
+										textTransform: "uppercase",
+										borderRadius: "10px",
+										border: ch ? "2px solid #166534" : "1.5px solid #94a3b8",
+										background: ch ? "#f0fdf4" : "#ffffff",
+										color: "#0f172a",
+									}}
+								/>
+							))}
+						</div>
+					</div>
+				)}
+
+				{/* DẠNG 3: GHÉP CỘT VSAT */}
+				{qType === "matching" && (
+					<div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+						<div
+							style={{
+								display: "grid",
+								gridTemplateColumns: mobileSingle
+									? "minmax(0, 1fr)"
+									: "repeat(2, minmax(0, 1fr))",
+								gap: "0.75rem",
+							}}>
+							<div
+								style={{
+									padding: "0.75rem 0.9rem",
+									borderRadius: "12px",
+									border: "1px solid #cbd5e1",
+									background: "#f8fafc",
+								}}>
+								<div style={{ fontWeight: 800, marginBottom: "0.4rem" }}>
+									Cột 1 (Số)
+								</div>
+								{matchingLeft.map((item) => (
+									<div key={item.key} style={{ padding: "0.2rem 0" }}>
+										<strong>{item.key}.</strong> <MathText>{item.text}</MathText>
+									</div>
+								))}
+							</div>
+							<div
+								style={{
+									padding: "0.75rem 0.9rem",
+									borderRadius: "12px",
+									border: "1px solid #cbd5e1",
+									background: "#f8fafc",
+								}}>
+								<div style={{ fontWeight: 800, marginBottom: "0.4rem" }}>
+									Cột 2 (Chữ)
+								</div>
+								{matchingRight.map((item) => (
+									<div key={item.key} style={{ padding: "0.2rem 0" }}>
+										<strong>{item.key}.</strong> <MathText>{item.text}</MathText>
+									</div>
+								))}
+							</div>
+						</div>
+
+						<div style={{ display: "flex", flexWrap: "wrap", gap: "0.55rem" }}>
+							{matchingLeft.map((left) => (
+								<div
+									key={left.key}
+									style={{
 										display: "inline-flex",
 										alignItems: "center",
-										justifyContent: "center",
-										fontWeight: 800,
-										fontSize: mobileSingle ? "0.88rem" : "0.95rem",
-										background: isSelected ? "#ffffff" : "#e2e8f0",
-										color: isSelected ? "#14532d" : "#0f172a",
-										marginTop: "0.05rem",
+										gap: "0.4rem",
+										padding: "0.4rem 0.65rem",
+										borderRadius: "10px",
+										border: "1.5px solid #cbd5e1",
+										background: "#ffffff",
 									}}>
-									{opt.label}
-								</span>
-								<span
+									<strong style={{ minWidth: "20px", textAlign: "center" }}>
+										{left.key}
+									</strong>
+									<select
+										aria-label={`Ghép đáp án cho ${left.key}`}
+										value={matchingMap[left.key] || ""}
+										onChange={(e) =>
+											handleSelectBankMatching(qId, left.key, e.target.value)
+										}
+										style={{
+											minWidth: "64px",
+											padding: "0.3rem 0.45rem",
+											borderRadius: "8px",
+											border: "1px solid #94a3b8",
+											fontWeight: 700,
+										}}>
+										<option value="">--</option>
+										{matchingRight.map((r) => (
+											<option key={r.key} value={r.key}>
+												{r.key}
+											</option>
+										))}
+									</select>
+								</div>
+							))}
+						</div>
+					</div>
+				)}
+
+				{/* DẠNG 0: TRẮC NGHIỆM MCQ */}
+				{qType === "mcq" && (
+					<div style={optionLayout.gridStyle}>
+						{(q.options || []).map((opt) => {
+							const isSelected = chosen === opt.label;
+							return (
+								<button
+									key={opt.label}
+									type="button"
+									onClick={() => handleSelect(qId, opt.label, index)}
+									aria-pressed={isSelected}
 									style={{
-										flex: 1,
+										display: "flex",
+										alignItems: "flex-start",
+										gap: mobileSingle ? "0.65rem" : "0.8rem",
+										textAlign: "left",
+										width: "100%",
 										minWidth: 0,
 										maxWidth: "100%",
-										overflowWrap: "anywhere",
-										wordBreak: "break-word",
+										boxSizing: "border-box",
+										overflow: "hidden",
+										padding: mobileSingle
+											? "0.8rem 0.9rem"
+											: isStacked
+												? "0.9rem 1.1rem"
+												: "0.82rem 0.95rem",
+										borderRadius: isStacked ? "14px" : "999px",
+										cursor: "pointer",
+										fontSize: mobileSingle ? "1rem" : "1.05rem",
+										lineHeight: 1.45,
+										border: isSelected
+											? "2px solid #166534"
+											: "1.5px solid #cbd5e1",
+										background: isSelected
+											? "linear-gradient(135deg, #166534 0%, #15803d 100%)"
+											: "#f8fafc",
+										color: isSelected ? "#ffffff" : "#0f172a",
+										fontWeight: isSelected ? 700 : 500,
+										boxShadow: isSelected
+											? "0 6px 16px rgba(21, 128, 61, 0.24)"
+											: "none",
+										transition: "all 0.16s ease",
 									}}>
-									<MathText>{opt.text}</MathText>
-								</span>
-							</button>
-						);
-					})}
-				</div>
+									<span
+										style={{
+											width: mobileSingle ? "30px" : "34px",
+											height: mobileSingle ? "30px" : "34px",
+											minWidth: mobileSingle ? "30px" : "34px",
+											borderRadius: "999px",
+											display: "inline-flex",
+											alignItems: "center",
+											justifyContent: "center",
+											fontWeight: 800,
+											fontSize: mobileSingle ? "0.88rem" : "0.95rem",
+											background: isSelected ? "#ffffff" : "#e2e8f0",
+											color: isSelected ? "#14532d" : "#0f172a",
+											marginTop: "0.05rem",
+										}}>
+										{opt.label}
+									</span>
+									<span
+										style={{
+											flex: 1,
+											minWidth: 0,
+											maxWidth: "100%",
+											overflowWrap: "anywhere",
+											wordBreak: "break-word",
+										}}>
+										<MathText>{opt.text}</MathText>
+									</span>
+								</button>
+							);
+						})}
+					</div>
+				)}
 			</article>
 		);
 	};
@@ -1684,16 +2051,10 @@ const ExamTake = () => {
 				userSelect: "none",
 			}}>
 			{showLuckyModal && (
-				<LuckyStartModal
-					onStart={handleStartExam}
-					onWait={handleWaitExit}
-				/>
+				<LuckyStartModal onStart={handleStartExam} onWait={handleWaitExit} />
 			)}
 			{captureAttemptDetected && (
-				<ExamCaptureOverlay
-					label={watermarkLabel}
-					title={exam.title}
-				/>
+				<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
 			)}
 
 			<header
@@ -1865,7 +2226,8 @@ const ExamTake = () => {
 							flexShrink: 0,
 							background: "#ffffff",
 							borderTop: "1px solid #cbd5e1",
-							padding: "0.5rem 0.65rem calc(0.55rem + env(safe-area-inset-bottom, 0px))",
+							padding:
+								"0.5rem 0.65rem calc(0.55rem + env(safe-area-inset-bottom, 0px))",
 							display: "flex",
 							flexDirection: "column",
 							gap: "0.45rem",
@@ -1917,7 +2279,8 @@ const ExamTake = () => {
 							{bankQuestions.map((q, index) => {
 								const qId = q._id || index;
 								const chosen = selectedAnswerOf(qId);
-								const isDone = Boolean(chosen);
+								const isDone = isBankQuestionAnswered(q, chosen);
+								const badgeText = formatBankAnswerBadge(q, chosen);
 								const isFlagged = flaggedIds.includes(String(qId));
 								const isCurrent = index === safeIndex;
 
@@ -1963,7 +2326,7 @@ const ExamTake = () => {
 										}}>
 										<span>{index + 1}</span>
 										<span style={{ fontSize: "0.62rem", opacity: 0.9 }}>
-											{isFlagged ? "★" : isDone ? chosen : "·"}
+											{isFlagged ? "★" : isDone ? badgeText : "·"}
 										</span>
 									</button>
 								);
@@ -2063,164 +2426,28 @@ const ExamTake = () => {
 					</main>
 
 					{showAnswerSheet && (
-						<aside
-							id="exam-bank-tracker"
-							style={{
-								minHeight: 0,
-								background: "#ffffff",
-								borderRadius: "14px",
-								border: "1px solid #cbd5e1",
-								padding: "0.9rem",
-								display: "flex",
-								flexDirection: "column",
-								boxShadow: "0 2px 8px rgba(15, 23, 42, 0.05)",
-							}}>
-							<div
-								style={{
-									display: "flex",
-									alignItems: "center",
-									justifyContent: "space-between",
-									gap: "0.4rem",
-									paddingBottom: "0.65rem",
-									marginBottom: "0.75rem",
-									borderBottom: "1px solid #e2e8f0",
-								}}>
-								<h2
-									style={{
-										margin: 0,
-										fontSize: "1rem",
-										fontWeight: 800,
-										color: "#0f172a",
-									}}>
-									Danh sách câu hỏi
-								</h2>
-								<div style={{ display: "flex", gap: "0.35rem" }}>
-									{flaggedBankCount > 0 && (
-										<span
-											style={{
-												fontSize: "0.76rem",
-												fontWeight: 700,
-												color: "#92400e",
-												background: "#fef3c7",
-												padding: "0.18rem 0.5rem",
-												borderRadius: "999px",
-											}}>
-											Làm sau: {flaggedBankCount}
-										</span>
-									)}
-									<span
-										style={{
-											fontSize: "0.8rem",
-											fontWeight: 700,
-											color: "#166534",
-											background: "#dcfce7",
-											padding: "0.18rem 0.55rem",
-											borderRadius: "999px",
-										}}>
-										{completedBankCount}/{bankQuestions.length}
-									</span>
-								</div>
-							</div>
-
-							<div
-								style={{
-									flex: 1,
-									minHeight: 0,
-									overflowY: "auto",
-									display: "flex",
-									flexDirection: "column",
-									gap: "0.45rem",
-									paddingRight: "0.15rem",
-								}}>
-								{bankQuestions.map((q, index) => {
-									const qId = q._id || index;
-									const chosen = selectedAnswerOf(qId);
-									const isDone = Boolean(chosen);
-									const isFlagged = flaggedIds.includes(String(qId));
-
-									const itemBg = isDone
-										? "linear-gradient(135deg, #14532d 0%, #166534 100%)"
-										: isFlagged
-											? "#fef3c7"
-											: "#f8fafc";
-									const itemColor = isDone
-										? "#ffffff"
-										: isFlagged
-											? "#92400e"
-											: "#334155";
-									const itemBorder = isFlagged
-										? "1.5px solid #d97706"
-										: isDone
-											? "1.5px solid #14532d"
-											: "1px solid #e2e8f0";
-
-									return (
-										<button
-											key={qId}
-											type="button"
-											onClick={() => goToQuestion(index)}
-											style={{
-												width: "100%",
-												display: "flex",
-												alignItems: "center",
-												justifyContent: "space-between",
-												gap: "0.5rem",
-												padding: "0.62rem 0.8rem",
-												borderRadius: "10px",
-												cursor: "pointer",
-												border: itemBorder,
-												background: itemBg,
-												color: itemColor,
-												fontWeight: isDone || isFlagged ? 700 : 600,
-												fontSize: "0.92rem",
-												textAlign: "left",
-												transition: "all 0.14s ease",
-											}}>
-											<span
-												style={{
-													display: "inline-flex",
-													alignItems: "center",
-													gap: "0.35rem",
-												}}>
-												<span>Câu {index + 1}</span>
-												{isFlagged && (
-													<span
-														style={{
-															fontSize: "0.72rem",
-															fontWeight: 800,
-															padding: "0.08rem 0.4rem",
-															borderRadius: "999px",
-															background: isDone ? "#fbbf24" : "#d97706",
-															color: isDone ? "#451a03" : "#ffffff",
-														}}>
-														Làm sau
-													</span>
-												)}
-											</span>
-											<span
-												style={{
-													fontSize: "0.78rem",
-													fontWeight: 800,
-													padding: "0.16rem 0.52rem",
-													borderRadius: "999px",
-													background: isDone
-														? "rgba(255, 255, 255, 0.2)"
-														: isFlagged
-															? "rgba(217, 119, 6, 0.16)"
-															: "#e2e8f0",
-													color: isDone
-														? "#ffffff"
-														: isFlagged
-															? "#92400e"
-															: "#475569",
-												}}>
-												{isDone ? `Đã làm rồi (${chosen})` : "Chưa làm"}
-											</span>
-										</button>
+						<QuestionPalette
+							questions={bankQuestions}
+							answers={answers}
+							flaggedIds={flaggedIds}
+							currentIndex={safeIndex}
+							completedCount={completedBankCount}
+							flaggedCount={flaggedBankCount}
+							onSelectQuestion={(index, subKey) => {
+								goToQuestion(index);
+								if (subKey) {
+									const q = bankQuestions[index];
+									const qId = q?._id || index;
+									document
+										.getElementById(`question-${index + 1}`)
+										?.scrollIntoView({ behavior: "smooth", block: "center" });
+									const tfBtn = document.querySelector(
+										`[data-tf-key="${qId}-${subKey}"]`,
 									);
-								})}
-							</div>
-						</aside>
+									tfBtn?.focus?.();
+								}
+							}}
+						/>
 					)}
 				</div>
 			)}

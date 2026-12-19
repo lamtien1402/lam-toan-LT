@@ -13,6 +13,19 @@ const answerKeySchema = new mongoose.Schema(
 	{ _id: false },
 );
 
+const questionConfigSchema = new mongoose.Schema(
+	{
+		questionId: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "Question",
+			required: true,
+		},
+		// Với mcq/short: điểm 1 câu đúng | Với tf: điểm 1 ý (a/b/c/d) | Với matching: điểm 1 cặp ghép đúng
+		points: { type: Number, default: 0.25, min: 0 },
+	},
+	{ _id: false },
+);
+
 const questionSolutionSchema = new mongoose.Schema(
 	{
 		questionId: { type: mongoose.Schema.Types.ObjectId, ref: "Question", required: true },
@@ -30,9 +43,15 @@ const examSchema = new mongoose.Schema(
 		grade: { type: Number, required: true },
 		duration: { type: Number, required: true },
 		examType: { type: String, enum: ["bank", "pdf"], default: "bank" },
+		scoringMode: {
+			type: String,
+			enum: ["auto10", "manual"],
+			default: "auto10",
+		},
 		pdfUrl: { type: String },
 		answerKey: [answerKeySchema],
 		questions: [{ type: mongoose.Schema.Types.ObjectId, ref: "Question" }],
+		questionConfigs: { type: [questionConfigSchema], default: [] },
 		questionSolutions: { type: [questionSolutionSchema], default: [] },
 		createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 		isActive: { type: Boolean, default: true },

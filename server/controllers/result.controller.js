@@ -23,7 +23,8 @@ const SCORE_BUCKETS = [
 const round = (value) => Math.round(value * 100) / 100;
 
 const solutionFields = (source = {}) => {
-	const hasLegacySolution = source.showExplanation == null &&
+	const hasLegacySolution =
+		source.showExplanation == null &&
 		(Boolean(source.explanation) || Boolean(source.explanationImageUrl));
 	if (!source.showExplanation && !hasLegacySolution)
 		return { showExplanation: false, explanation: "", explanationImageUrl: "" };
@@ -40,6 +41,77 @@ const normalizeShortAnswer = (val) =>
 		.replace(/\s+/g, "")
 		.replace(/\./g, ",")
 		.toLowerCase();
+
+const normalizeMatchingPairs = (pairs) => {
+	if (!pairs) return {};
+	const entries =
+		pairs instanceof Map ? Array.from(pairs.entries()) : Object.entries(pairs);
+	return Object.fromEntries(
+		entries
+			.filter(([, v]) => String(v ?? "").trim() !== "")
+			.map(([k, v]) => [String(k).trim(), String(v).trim().toUpperCase()]),
+	);
+};
+
+const gradeBankQuestionReview = (question, selectedOption) => {
+	const qType = question?.type || "mcq";
+
+	if (qType === "tf") {
+		const statements = Array.isArray(question?.statements) ? question.statements : [];
+		const chosenMap =
+			selectedOption && typeof selectedOption === "object" && !Array.isArray(selectedOption)
+				? selectedOption
+				: {};
+		let matched = 0;
+		const subResults = statements.map((stmt) => {
+			const userVal = chosenMap[stmt.key] ?? null;
+			const isSubRight = Boolean(userVal && userVal === stmt.answer);
+			if (isSubRight) matched += 1;
+			return {
+				key: stmt.key,
+				label: stmt.key,
+				text: stmt.text,
+				selected: userVal,
+				correct: stmt.answer,
+				isCorrect: isSubRight,
+			};
+		});
+		const isCorrect = statements.length > 0 && matched === statements.length;
+		return {
+			isCorrect,
+			earnedRatio: statements.length > 0 ? matched / statements.length : 0,
+			subResults,
+		};
+	}
+
+	if (qType === "short") {
+		const expected = normalizeShortAnswer(question?.shortAnswer);
+		const actual = normalizeShortAnswer(selectedOption);
+		const isCorrect = Boolean(expected && actual && actual === expected);
+		return { isCorrect, earnedRatio: isCorrect ? 1 : 0 };
+	}
+
+	if (qType === "matching") {
+		const expectedPairs = normalizeMatchingPairs(question?.matching?.pairs);
+		const keys = Object.keys(expectedPairs);
+		const actualPairs = normalizeMatchingPairs(selectedOption);
+		let matched = 0;
+		for (const k of keys) {
+			if (actualPairs[k] && actualPairs[k] === expectedPairs[k]) matched += 1;
+		}
+		const isCorrect = keys.length > 0 && matched === keys.length;
+		return {
+			isCorrect,
+			earnedRatio: keys.length > 0 ? matched / keys.length : 0,
+		};
+	}
+
+	const isCorrect = Boolean(
+		question?.correctAnswer &&
+			String(selectedOption ?? "").trim() === String(question.correctAnswer).trim(),
+	);
+	return { isCorrect, earnedRatio: isCorrect ? 1 : 0 };
+};
 
 const isPdfAnswerWrong = (answerItem, keyItem) => {
 	const chosen = answerItem?.selectedOption;
@@ -109,14 +181,15 @@ const getWrongQuestionsForResult = (exam, result) => {
 	const wrongNums = [];
 	questions.forEach((question, idx) => {
 		const matched = ansByQId.get(String(question._id));
-		if (!matched || matched.selectedOption !== question.correctAnswer) {
-			wrongNums.push(idx + 1);
-		}
+		const { isCorrect } = gradeBankQuestionReview(
+			question,
+			matched?.selectedOption,
+		);
+		if (!isCorrect) wrongNums.push(idx + 1);
 	});
 	return wrongNums;
 };
 
-// Mở đáp án ở một trong ba lượt đầu sẽ chốt phần Elo của đề theo lượt đó.
 exports.lockEloByRevealingAnswers = async (req, res) => {
 	const result = await Result.findById(req.params.id).select(
 		"student exam score isTrial attemptNumber eloAward eloLocked createdAt",
@@ -259,14 +332,13 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 	});
 };
 
-// [Học sinh] Xem lịch sử thi của bản thân
 exports.getMyResults = async (req, res) => {
 	const results = await Result.find({
 		student: req.user._id,
 		isTrial: { $ne: true },
 	})
 		.select("-answers")
-		.populate("exam", "title grade duration")
+		.populate("exam", "title grade duration examType")
 		.sort({ createdAt: -1 });
 	res.json(results);
 };
@@ -345,33 +417,41 @@ const summarize = (results) => {
 };
 
 const buildQuestionStats = (questions, results) => {
-	const correctCounts = new Map();
+	const questionById = new Map(questions.map((q) => [String(q._id), q]));
+	const statsMap = new Map();
 	for (const question of questions) {
-		correctCounts.set(String(question._id), {
+		statsMap.set(String(question._id), {
 			_id: question._id,
+			type: question.type || "mcq",
 			content: question.content,
 			correct: 0,
+			earnedUnits: 0,
 			correctAnswer: question.correctAnswer,
 		});
 	}
 	for (const result of results) {
 		for (const answer of result.answers || []) {
-			const stat = correctCounts.get(String(answer.questionId));
-			if (stat && stat.correctAnswer === answer.selectedOption) stat.correct++;
+			const qId = String(answer.questionId);
+			const stat = statsMap.get(qId);
+			const question = questionById.get(qId);
+			if (!stat || !question) continue;
+			const graded = gradeBankQuestionReview(question, answer.selectedOption);
+			stat.earnedUnits += graded.earnedRatio;
+			if (graded.isCorrect) stat.correct += 1;
 		}
 	}
-	return [...correctCounts.values()].map(({ correct, ...stat }) => ({
+	return [...statsMap.values()].map(({ earnedUnits, ...stat }) => ({
 		...stat,
-		correct,
-		correctRate: results.length ? round((correct / results.length) * 100) : 0,
+		correctRate: results.length
+			? round((earnedUnits / results.length) * 100)
+			: 0,
 	}));
 };
 
-// Bảng điểm và thống kê của 1 đề thi
 exports.getExamResults = async (req, res) => {
 	const exam = await Exam.findById(req.params.examId).populate(
 		"questions",
-		"content correctAnswer",
+		"type content correctAnswer statements shortAnswer matching.pairs",
 	);
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	assertOwner(exam.createdBy, req.user);
@@ -386,6 +466,30 @@ exports.getExamResults = async (req, res) => {
 			? (exam.answerKey?.length ?? 0)
 			: exam.questions.length;
 
+	const maxScore =
+		exam.examType === "pdf"
+			? round(
+					(exam.answerKey || []).reduce((sum, item) => {
+						const unit =
+							item.points !== undefined && item.points !== null
+								? Number(item.points)
+								: item.type === "short"
+									? 0.5
+									: 0.25;
+						const mult =
+							item.type === "tf"
+								? (item.correctAnswer || "").split(",").length
+								: 1;
+						return sum + unit * mult;
+					}, 0),
+				)
+			: round(
+					(exam.questionConfigs || []).reduce(
+						(sum, cfg) => sum + (Number(cfg?.points) || 1),
+						0,
+					) || exam.questions.length,
+				);
+
 	res.json({
 		exam: {
 			_id: exam._id,
@@ -394,6 +498,7 @@ exports.getExamResults = async (req, res) => {
 			duration: exam.duration,
 			examType: exam.examType || "bank",
 			questionCount,
+			maxScore,
 		},
 		summary: summarize(results),
 		questionStats:
@@ -407,17 +512,17 @@ exports.getExamResults = async (req, res) => {
 	});
 };
 
-// Xem lại bài làm: hỗ trợ cả đề PDF (Trắc nghiệm, Đúng/Sai, Trả lời ngắn) và đề ngân hàng
 exports.getResultDetail = async (req, res) => {
 	const result = await Result.findById(req.params.id)
 		.populate("student", "name email")
 		.populate({
 			path: "exam",
 			select:
-				"title grade duration examType pdfUrl answerKey questions questionSolutions createdBy",
+				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions createdBy",
 			populate: {
 				path: "questions",
-				select: "content options correctAnswer explanation image topic difficulty",
+				select:
+					"type content options correctAnswer statements shortAnswer matching explanation image topic difficulty",
 			},
 		});
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
@@ -554,7 +659,10 @@ exports.getResultDetail = async (req, res) => {
 			};
 		});
 		const answerByQuestion = new Map(
-			(result.exam.answerKey || []).map((item) => [`${item.type}-${item.number}`, item]),
+			(result.exam.answerKey || []).map((item) => [
+				`${item.type}-${item.number}`,
+				item,
+			]),
 		);
 		const reviewWithSolutions = review.map((item) => ({
 			...item,
@@ -588,7 +696,16 @@ exports.getResultDetail = async (req, res) => {
 		result.answers.map((a) => [String(a.questionId), a.selectedOption]),
 	);
 	const solutionsByQuestion = new Map(
-		(result.exam.questionSolutions || []).map((solution) => [String(solution.questionId), solution]),
+		(result.exam.questionSolutions || []).map((solution) => [
+			String(solution.questionId),
+			solution,
+		]),
+	);
+	const pointsByQuestion = new Map(
+		(result.exam.questionConfigs || []).map((cfg) => [
+			String(cfg.questionId),
+			Number(cfg.points),
+		]),
 	);
 
 	res.json({
@@ -608,16 +725,39 @@ exports.getResultDetail = async (req, res) => {
 			duration: result.exam.duration,
 			examType: "bank",
 		},
-		review: result.exam.questions.map((question) => {
-			const solution = solutionsByQuestion.get(String(question._id));
+		review: result.exam.questions.map((question, index) => {
+			const qId = String(question._id);
+			const solution = solutionsByQuestion.get(qId);
 			const effectiveSolution = solution
 				? solutionFields(solution)
 				: solutionFields(question);
+			const chosen = selected.get(qId) ?? null;
+			const graded = gradeBankQuestionReview(question, chosen);
+			const configuredPoints = pointsByQuestion.get(qId);
+			const maxPoints =
+				Number.isFinite(configuredPoints) && configuredPoints > 0
+					? round(configuredPoints)
+					: 1;
+			const earnedPoints = round(maxPoints * graded.earnedRatio);
+			const rawQuestion = question.toObject();
+			const normalizedMatching = question.matching
+				? {
+						...rawQuestion.matching,
+						pairs: normalizeMatchingPairs(question.matching.pairs),
+					}
+				: rawQuestion.matching;
+
 			return {
-				...question.toObject(),
+				...rawQuestion,
+				...(question.matching ? { matching: normalizedMatching } : {}),
 				...effectiveSolution,
-				selectedOption: selected.get(String(question._id)) ?? null,
-				isCorrect: selected.get(String(question._id)) === question.correctAnswer,
+				number: index + 1,
+				points: maxPoints,
+				maxPoints,
+				earnedPoints,
+				selectedOption: chosen,
+				isCorrect: graded.isCorrect,
+				...(graded.subResults ? { subResults: graded.subResults } : {}),
 			};
 		}),
 	});

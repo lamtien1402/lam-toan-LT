@@ -20,6 +20,7 @@ const {
 const SUBMIT_GRACE_SECONDS = 60;
 const GUEST_TRIAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const SORT_FIELDS = ["createdAt", "-createdAt", "duration", "-duration", "title"];
+const TF_STATEMENT_KEYS = ["a", "b", "c", "d"];
 
 const getOrStartAttempt = async (student, exam, mode = "normal") => {
 	const filter = { student, exam };
@@ -54,7 +55,22 @@ const resolveQuestionIds = async (questions) => {
 
 const sameQuestions = (exam, ids) =>
 	exam.questions.length === ids.length &&
-	exam.questions.every((id, index) => String(id) === ids[index]);
+	exam.questions.every((id, index) => String(id) === String(ids[index]));
+
+const normalizeSolutionFields = (source = {}, label = "câu hỏi") => {
+	const explanation = String(source.explanation || "").trim();
+	if (explanation.length > 20_000)
+		throw new HttpError(400, `Lời giải ${label} không được dài quá 20.000 ký tự`);
+	const explanationImageUrl = String(source.explanationImageUrl || "").trim();
+	if (explanationImageUrl && !/^https:\/\/\S+$/i.test(explanationImageUrl))
+		throw new HttpError(400, `Ảnh lời giải ${label} cần được tải lên từ trình quản lý đề`);
+	const showExplanation = typeof source.showExplanation === "boolean"
+		? source.showExplanation
+		: Boolean(explanation || explanationImageUrl);
+	if (showExplanation && !explanation && !explanationImageUrl)
+		throw new HttpError(400, `Vui lòng nhập nội dung hoặc thêm ảnh cho lời giải ${label}`);
+	return { showExplanation, explanation, explanationImageUrl };
+};
 
 const normalizePdfAnswerKey = (items) => {
 	if (!Array.isArray(items) || items.length === 0)
@@ -100,21 +116,6 @@ const normalizePdfAnswerKey = (items) => {
 	});
 };
 
-const normalizeSolutionFields = (source = {}, label = "câu hỏi") => {
-	const explanation = String(source.explanation || "").trim();
-	if (explanation.length > 20_000)
-		throw new HttpError(400, `Lời giải ${label} không được dài quá 20.000 ký tự`);
-	const explanationImageUrl = String(source.explanationImageUrl || "").trim();
-	if (explanationImageUrl && !/^https:\/\/\S+$/i.test(explanationImageUrl))
-		throw new HttpError(400, `Ảnh lời giải ${label} cần được tải lên từ trình quản lý đề`);
-	const showExplanation = typeof source.showExplanation === "boolean"
-		? source.showExplanation
-		: Boolean(explanation || explanationImageUrl);
-	if (showExplanation && !explanation && !explanationImageUrl)
-		throw new HttpError(400, `Vui lòng nhập nội dung hoặc thêm ảnh cho lời giải ${label}`);
-	return { showExplanation, explanation, explanationImageUrl };
-};
-
 const normalizeQuestionSolutions = (solutions, questionIds) => {
 	if (!Array.isArray(solutions)) return [];
 	const allowedIds = new Set(questionIds.map(String));
@@ -131,6 +132,44 @@ const normalizeQuestionSolutions = (solutions, questionIds) => {
 	});
 };
 
+const getDefaultBankUnitPoints = (question) =>
+	question?.type === "short" ? 0.5 : 0.25;
+
+const resolveScoringMode = (exam) =>
+	exam?.scoringMode === "manual" ? "manual" : "auto10";
+
+const normalizeQuestionConfigs = (configs, questionIds, questionsById = new Map()) => {
+	const allowedIds = new Set(questionIds.map(String));
+	const configMap = new Map();
+
+	let parsedConfigs = configs;
+	if (typeof parsedConfigs === "string") {
+		try {
+			parsedConfigs = JSON.parse(parsedConfigs);
+		} catch {
+			parsedConfigs = [];
+		}
+	}
+
+	if (Array.isArray(parsedConfigs)) {
+		for (const cfg of parsedConfigs) {
+			const qId = String(cfg?.questionId || "");
+			if (!allowedIds.has(qId)) continue;
+			const pts = Number(cfg?.points);
+			configMap.set(qId, Number.isFinite(pts) && pts >= 0 ? pts : 0);
+		}
+	}
+
+	return questionIds.map((id) => {
+		const key = String(id);
+		const fallback = getDefaultBankUnitPoints(questionsById.get(key));
+		return {
+			questionId: id,
+			points: configMap.has(key) ? configMap.get(key) : fallback,
+		};
+	});
+};
+
 // Chuẩn hóa đáp án trả lời ngắn (bỏ khoảng trắng thừa, đổi "." thành ",")
 const normalizeShortAnswer = (val) =>
 	String(val || "")
@@ -138,6 +177,187 @@ const normalizeShortAnswer = (val) =>
 		.replace(/\s+/g, "")
 		.replace(/\./g, ",")
 		.toLowerCase();
+
+const normalizeMatchingPairs = (pairs) => {
+	if (!pairs) return {};
+	const entries =
+		pairs instanceof Map ? Array.from(pairs.entries()) : Object.entries(pairs);
+	return Object.fromEntries(
+		entries
+			.filter(([, v]) => String(v ?? "").trim() !== "")
+			.map(([k, v]) => [String(k).trim(), String(v).trim().toUpperCase()]),
+	);
+};
+
+const getMatchingPairCount = (question) => {
+	const pairs = question?.matching?.pairs;
+	if (!pairs) return 0;
+	const entries =
+		pairs instanceof Map ? Array.from(pairs.entries()) : Object.entries(pairs);
+	return entries.filter(([, v]) => String(v ?? "").trim() !== "").length;
+};
+
+const gradeBankQuestionWithConfig = (question, selectedOption, unitPoints) => {
+	const qType = question?.type || "mcq";
+	const pts = Number.isFinite(Number(unitPoints)) ? Math.max(0, Number(unitPoints)) : 0;
+
+	if (qType === "tf") {
+		const statements = Array.isArray(question?.statements) ? question.statements : [];
+		const maxPoints = statements.length * pts;
+		if (statements.length === 0) return { earnedPoints: 0, maxPoints: 0, isFullCorrect: false };
+		const chosenMap =
+			selectedOption && typeof selectedOption === "object" && !Array.isArray(selectedOption)
+				? selectedOption
+				: {};
+		let matched = 0;
+		for (const stmt of statements) {
+			if (chosenMap[stmt.key] && chosenMap[stmt.key] === stmt.answer) {
+				matched += 1;
+			}
+		}
+		return {
+			earnedPoints: matched * pts,
+			maxPoints,
+			isFullCorrect: matched === statements.length,
+		};
+	}
+
+	if (qType === "short") {
+		const expected = normalizeShortAnswer(question?.shortAnswer);
+		const actual = normalizeShortAnswer(selectedOption);
+		const ok = Boolean(expected) && actual === expected;
+		return { earnedPoints: ok ? pts : 0, maxPoints: pts, isFullCorrect: ok };
+	}
+
+	if (qType === "matching") {
+		const expectedPairs = normalizeMatchingPairs(question?.matching?.pairs);
+		const keys = Object.keys(expectedPairs);
+		const pairCount = keys.length || getMatchingPairCount(question);
+		const maxPoints = pairCount * pts;
+		if (keys.length === 0) return { earnedPoints: 0, maxPoints: 0, isFullCorrect: false };
+		const actualPairs = normalizeMatchingPairs(selectedOption);
+		let matched = 0;
+		for (const k of keys) {
+			if (actualPairs[k] && actualPairs[k] === expectedPairs[k]) {
+				matched += 1;
+			}
+		}
+		return {
+			earnedPoints: matched * pts,
+			maxPoints,
+			isFullCorrect: matched === keys.length,
+		};
+	}
+
+	const ok =
+		Boolean(question?.correctAnswer) &&
+		String(selectedOption ?? "").trim() === String(question.correctAnswer).trim();
+	return { earnedPoints: ok ? pts : 0, maxPoints: pts, isFullCorrect: ok };
+};
+
+const computeBankExamScore = (exam, answersSource) => {
+	const questions = Array.isArray(exam.questions) ? exam.questions : [];
+	const totalQuestions = questions.length;
+	const answerMap = new Map(
+		(answersSource || [])
+			.filter((ans) => ans?.questionId)
+			.map((ans) => [String(ans.questionId), ans.selectedOption]),
+	);
+	const configMap = new Map(
+		(exam.questionConfigs || []).map((cfg) => [
+			String(cfg.questionId),
+			Number(cfg.points),
+		]),
+	);
+
+	let totalEarned = 0;
+	let totalMax = 0;
+	let correctCount = 0;
+
+	for (const question of questions) {
+		const qKey = String(question._id);
+		const unitPoints = configMap.has(qKey)
+			? configMap.get(qKey)
+			: getDefaultBankUnitPoints(question);
+		const graded = gradeBankQuestionWithConfig(
+			question,
+			answerMap.get(qKey),
+			unitPoints,
+		);
+		totalEarned += graded.earnedPoints;
+		totalMax += graded.maxPoints;
+		if (graded.isFullCorrect) correctCount += 1;
+	}
+
+	const scoringMode = resolveScoringMode(exam);
+	const score =
+		totalMax <= 0
+			? 0
+			: scoringMode === "manual"
+				? parseFloat(totalEarned.toFixed(2))
+				: parseFloat(((totalEarned / totalMax) * 10).toFixed(2));
+
+	return {
+		score,
+		correctCount,
+		totalQuestions,
+		maxScore: parseFloat(totalMax.toFixed(2)),
+		scoringMode,
+	};
+};
+
+const normalizeAnswers = (questions, answers) => {
+	const questionMap = new Map(questions.map((q) => [String(q._id), q]));
+	const selected = new Map();
+
+	for (const answer of Array.isArray(answers) ? answers : []) {
+		const qId = String(answer?.questionId || "");
+		const question = questionMap.get(qId);
+		if (!question) continue;
+		const qType = question.type || "mcq";
+
+		if (qType === "mcq" && MCQ_OPTIONS.includes(answer.selectedOption)) {
+			selected.set(qId, answer.selectedOption);
+		} else if (qType === "short" && String(answer.selectedOption ?? "").trim()) {
+			selected.set(qId, normalizeShortAnswer(answer.selectedOption));
+		} else if (
+			qType === "tf" &&
+			answer.selectedOption &&
+			typeof answer.selectedOption === "object" &&
+			!Array.isArray(answer.selectedOption)
+		) {
+			const normalizedTf = {};
+			for (const k of TF_STATEMENT_KEYS) {
+				if (
+					answer.selectedOption[k] === "true" ||
+					answer.selectedOption[k] === "false"
+				) {
+					normalizedTf[k] = answer.selectedOption[k];
+				}
+			}
+			if (Object.keys(normalizedTf).length > 0) {
+				selected.set(qId, normalizedTf);
+			}
+		} else if (
+			qType === "matching" &&
+			answer.selectedOption &&
+			typeof answer.selectedOption === "object" &&
+			!Array.isArray(answer.selectedOption)
+		) {
+			const normalizedPairs = normalizeMatchingPairs(answer.selectedOption);
+			if (Object.keys(normalizedPairs).length > 0) {
+				selected.set(qId, normalizedPairs);
+			}
+		}
+	}
+
+	return questions
+		.filter((question) => selected.has(String(question._id)))
+		.map((question) => ({
+			questionId: question._id,
+			selectedOption: selected.get(String(question._id)),
+		}));
+};
 
 const recalculateResultForExam = (exam, result) => {
 	const isPdf = exam.examType === "pdf";
@@ -191,11 +411,9 @@ const recalculateResultForExam = (exam, result) => {
 					rawScore += unitPoints;
 					correctCount += 1;
 				}
-			} else {
-				if (chosen && chosen === item.correctAnswer) {
-					rawScore += unitPoints;
-					correctCount += 1;
-				}
+			} else if (chosen && chosen === item.correctAnswer) {
+				rawScore += unitPoints;
+				correctCount += 1;
 			}
 		}
 
@@ -206,31 +424,11 @@ const recalculateResultForExam = (exam, result) => {
 		};
 	}
 
-	const questions = Array.isArray(exam.questions) ? exam.questions : [];
-	const totalQuestions = questions.length;
-	const correctMap = new Map(
-		questions.map((q) => [String(q._id), q.correctAnswer]),
-	);
-
-	let correctCount = 0;
-	for (const ans of result.answers || []) {
-		if (
-			ans?.questionId &&
-			correctMap.get(String(ans.questionId)) === ans.selectedOption
-		) {
-			correctCount += 1;
-		}
-	}
-
-	const score =
-		totalQuestions > 0
-			? parseFloat(((correctCount / totalQuestions) * 10).toFixed(2))
-			: 0;
-
+	const gradedExam = computeBankExamScore(exam, result.answers);
 	return {
-		score,
-		correctCount,
-		totalQuestions,
+		score: gradedExam.score,
+		correctCount: gradedExam.correctCount,
+		totalQuestions: gradedExam.totalQuestions,
 	};
 };
 
@@ -359,6 +557,8 @@ const regradeAllResultsForExam = async (examId) => {
 	};
 };
 
+exports.regradeAllResultsForExam = regradeAllResultsForExam;
+
 const clearExamResultsAndRevertElo = async (examId) => {
 	const resultsToReset = await Result.find({
 		exam: examId,
@@ -403,7 +603,6 @@ const clearExamResultsAndRevertElo = async (examId) => {
 	};
 };
 
-// [Giáo viên] Tạo bài thi mới (Hỗ trợ cả đề ngân hàng câu hỏi và đề upload PDF)
 exports.createExam = async (req, res) => {
 	const {
 		title,
@@ -414,6 +613,8 @@ exports.createExam = async (req, res) => {
 		maxAttempts,
 		examType,
 		answerKey,
+		questionConfigs,
+		scoringMode,
 	} = req.body;
 
 	if (examType === "pdf") {
@@ -429,7 +630,6 @@ exports.createExam = async (req, res) => {
 		}
 
 		const normalizedAnswers = normalizePdfAnswerKey(parsedAnswers);
-
 		const pdfUrl = req.file.path?.startsWith("http")
 			? req.file.path
 			: `/uploads/${req.file.filename}`;
@@ -448,9 +648,19 @@ exports.createExam = async (req, res) => {
 		return res.status(201).json(exam);
 	}
 
-	// Chế độ đề từ ngân hàng câu hỏi cũ
 	const questionIds = await resolveQuestionIds(questions);
-	const questionSolutions = normalizeQuestionSolutions(req.body.questionSolutions, questionIds);
+	const docs = await Question.find({ _id: { $in: questionIds } }).select("type");
+	const questionsById = new Map(docs.map((d) => [String(d._id), d]));
+	const normalizedConfigs = normalizeQuestionConfigs(
+		questionConfigs,
+		questionIds,
+		questionsById,
+	);
+	const questionSolutions = normalizeQuestionSolutions(
+		req.body.questionSolutions,
+		questionIds,
+	);
+	const normalizedScoringMode = scoringMode === "manual" ? "manual" : "auto10";
 	const exam = await Exam.create({
 		title,
 		description,
@@ -458,18 +668,20 @@ exports.createExam = async (req, res) => {
 		duration,
 		maxAttempts,
 		examType: "bank",
+		scoringMode: normalizedScoringMode,
 		questions: questionIds,
+		questionConfigs: normalizedConfigs,
 		questionSolutions,
 		createdBy: req.user._id,
 	});
 	res.status(201).json(exam);
 };
 
-// [Học sinh] Lấy chi tiết đề thi (ẩn đáp án đúng và lời giải)
 exports.getExamForStudent = async (req, res) => {
 	const exam = await Exam.findById(req.params.id).populate({
 		path: "questions",
-		select: "content image options topic grade difficulty",
+		select:
+			"type content image options statements matching.leftItems matching.rightItems topic grade difficulty",
 	});
 	if (!exam)
 		return res.status(404).json({ message: "Không tìm thấy đề thi" });
@@ -656,20 +868,18 @@ exports.getExamPdfForStudent = async (req, res) => {
 		});
 		localStream.pipe(res);
 		return;
-	} else {
-		try {
-			const parsedUrl = new URL(exam.pdfUrl);
-			if (parsedUrl.protocol !== "https:" || parsedUrl.hostname !== "res.cloudinary.com")
-				throw new Error("Unsupported PDF host");
-			upstreamUrl = parsedUrl.toString();
-		} catch {
-			throw new HttpError(502, "Đường dẫn file đề thi không hợp lệ");
-		}
 	}
 
-	const upstreamHeaders = req.headers.range
-		? { range: req.headers.range }
-		: undefined;
+	try {
+		const parsedUrl = new URL(exam.pdfUrl);
+		if (parsedUrl.protocol !== "https:" || parsedUrl.hostname !== "res.cloudinary.com")
+			throw new Error("Unsupported PDF host");
+		upstreamUrl = parsedUrl.toString();
+	} catch {
+		throw new HttpError(502, "Đường dẫn file đề thi không hợp lệ");
+	}
+
+	const upstreamHeaders = req.headers.range ? { range: req.headers.range } : undefined;
 	const upstream = await fetch(upstreamUrl, { headers: upstreamHeaders });
 	if (!upstream.ok && upstream.status !== 206)
 		throw new HttpError(502, "Không thể tải file PDF của đề thi");
@@ -690,24 +900,6 @@ exports.getExamPdfForStudent = async (req, res) => {
 	stream.pipe(res);
 };
 
-const normalizeAnswers = (questions, answers) => {
-	const selected = new Map();
-	for (const answer of answers) {
-		if (
-			typeof answer?.questionId === "string" &&
-			["A", "B", "C", "D"].includes(answer.selectedOption)
-		)
-			selected.set(answer.questionId, answer.selectedOption);
-	}
-	return questions
-		.filter((question) => selected.has(String(question._id)))
-		.map((question) => ({
-			questionId: question._id,
-			selectedOption: selected.get(String(question._id)),
-		}));
-};
-
-// [Học sinh] Nộp bài và chấm điểm tự động
 exports.submitExam = async (req, res) => {
 	const { examId } = req.body;
 	const exam = await Exam.findById(examId).populate("questions");
@@ -758,30 +950,23 @@ exports.submitExam = async (req, res) => {
 						: 0.25;
 
 			if (chosen) {
-				answers.push({
-					questionNumber: item.number,
-					selectedOption: chosen,
-				});
+				answers.push({ questionNumber: item.number, selectedOption: chosen });
 			}
 
 			if (item.type === "tf") {
-				// Chấm từng ý a, b, c, d — đúng bao nhiêu ý cộng điểm bấy nhiêu ý
 				const correctParts = (item.correctAnswer || "").split(",");
 				const chosenParts = chosen.split(",");
 				let matchedSub = 0;
-
 				for (let i = 0; i < correctParts.length; i++) {
 					if (chosenParts[i] && chosenParts[i] === correctParts[i]) {
 						matchedSub += 1;
 					}
 				}
-
 				rawScore += matchedSub * unitPoints;
 				if (matchedSub === correctParts.length && correctParts.length > 0) {
 					correctCount += 1;
 				}
 			} else if (item.type === "short") {
-				// Chấm câu trả lời ngắn (4 ô ký tự)
 				if (
 					chosen &&
 					normalizeShortAnswer(chosen) ===
@@ -790,30 +975,19 @@ exports.submitExam = async (req, res) => {
 					rawScore += unitPoints;
 					correctCount += 1;
 				}
-			} else {
-				// Câu trắc nghiệm 4 lựa chọn A/B/C/D
-				if (chosen === item.correctAnswer) {
-					rawScore += unitPoints;
-					correctCount += 1;
-				}
+			} else if (chosen === item.correctAnswer) {
+				rawScore += unitPoints;
+				correctCount += 1;
 			}
 		}
 
 		score = parseFloat(rawScore.toFixed(2));
 	} else {
-		// Chấm điểm đề ngân hàng câu hỏi cũ
-		answers = normalizeAnswers(exam.questions, req.body.answers);
-		const correctAnswers = new Map(
-			exam.questions.map((question) => [
-				String(question._id),
-				question.correctAnswer,
-			]),
-		);
-		correctCount = answers.filter(
-			(answer) =>
-				correctAnswers.get(String(answer.questionId)) === answer.selectedOption,
-		).length;
-		score = parseFloat(((correctCount / totalQuestions) * 10).toFixed(2));
+		const normalizedAnswers = normalizeAnswers(exam.questions, req.body.answers);
+		const gradedExam = computeBankExamScore(exam, normalizedAnswers);
+		answers = normalizedAnswers;
+		correctCount = gradedExam.correctCount;
+		score = gradedExam.score;
 	}
 
 	const isTrial = req.user.role === "guest" || attempt.mode === "practice";
@@ -843,7 +1017,6 @@ exports.submitExam = async (req, res) => {
 			(total, item) => total + (Number(item.eloAward) || 0),
 			0,
 		);
-		// eloAward lưu phần chênh lệch để tổng Elo từ một đề luôn bằng mức tốt nhất.
 		eloAward = targetAward - currentExamContribution;
 	}
 
@@ -924,14 +1097,11 @@ const getStudentProgress = async (studentId) => {
 };
 
 exports.getExams = async (req, res) => {
-	const { grade, search, sort, mine } = req.query;
+	const { search, sort, mine } = req.query;
 	const isStudent = STUDENT_ROLES.includes(req.user.role);
 	const isGuest = req.user.role === "guest";
 	const query = {};
 
-	// if (req.user.role === "vsat") query.grade = 12;
-	// else if (req.user.role === "student") query.grade = req.user.grade ?? -1;
-	// else if (grade) query.grade = Number(grade);
 	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
 	if (mine === "true" && !isStudent) query.createdBy = req.user._id;
 
@@ -993,10 +1163,16 @@ exports.getExamByIdForTeacher = async (req, res) => {
 
 exports.uploadQuestionSolutionImage = async (req, res, next) => {
 	if (!req.file) throw new HttpError(400, "Vui lòng chọn ảnh lời giải");
-	const extension = String(req.file.originalname || "").toLowerCase().split(".").pop();
+	const extension = String(req.file.originalname || "")
+		.toLowerCase()
+		.split(".")
+		.pop();
 	if (!["jpg", "jpeg", "png"].includes(extension)) {
 		const { removeStoredFile } = require("../utils/materialStorage");
-		await removeStoredFile({ cloudinaryId: req.file.filename, fileUrl: req.file.path });
+		await removeStoredFile({
+			cloudinaryId: req.file.filename,
+			fileUrl: req.file.path,
+		});
 		return next(new HttpError(400, "Chỉ chấp nhận ảnh JPG hoặc PNG"));
 	}
 	res.status(201).json({ imageUrl: req.file.path });
@@ -1022,10 +1198,24 @@ exports.updateExam = async (req, res) => {
 		maxAttempts,
 		questions,
 		answerKey,
+		questionConfigs,
 		questionSolutions,
+		scoringMode,
 	} = req.body;
 
 	let shouldRegrade = false;
+	let nextScoringMode;
+
+	if (scoringMode !== undefined) {
+		if (scoringMode !== "auto10" && scoringMode !== "manual") {
+			throw new HttpError(400, "Chế độ tính điểm không hợp lệ");
+		}
+		nextScoringMode = scoringMode;
+		if (resolveScoringMode(exam) !== nextScoringMode) {
+			exam.scoringMode = nextScoringMode;
+			shouldRegrade = true;
+		}
+	}
 
 	if (questions) {
 		const ids = await resolveQuestionIds(questions);
@@ -1040,20 +1230,52 @@ exports.updateExam = async (req, res) => {
 					"Đề thi đã có học sinh làm bài, không thể đổi danh sách câu hỏi",
 				);
 			exam.questions = ids;
-			exam.questionSolutions = questionSolutions !== undefined
-				? normalizeQuestionSolutions(questionSolutions, ids)
-				: (exam.questionSolutions || []).filter((solution) => ids.some((id) => String(id) === String(solution.questionId)));
+			exam.questionSolutions =
+				questionSolutions !== undefined
+					? normalizeQuestionSolutions(questionSolutions, ids)
+					: (exam.questionSolutions || []).filter((solution) =>
+							ids.some((id) => String(id) === String(solution.questionId)),
+						);
 		}
 	}
 	if (questionSolutions !== undefined)
-		exam.questionSolutions = normalizeQuestionSolutions(questionSolutions, exam.questions);
+		exam.questionSolutions = normalizeQuestionSolutions(
+			questionSolutions,
+			exam.questions,
+		);
 
 	if (exam.examType === "pdf" && answerKey !== undefined) {
 		exam.answerKey = normalizePdfAnswerKey(answerKey);
 		shouldRegrade = true;
+	} else if (exam.examType !== "pdf") {
+		const docs = await Question.find({ _id: { $in: exam.questions } }).select("type");
+		const questionsById = new Map(docs.map((d) => [String(d._id), d]));
+		if (questionConfigs !== undefined) {
+			exam.questionConfigs = normalizeQuestionConfigs(
+				questionConfigs,
+				exam.questions,
+				questionsById,
+			);
+			shouldRegrade = true;
+		} else if (questions) {
+			exam.questionConfigs = normalizeQuestionConfigs(
+				exam.questionConfigs,
+				exam.questions,
+				questionsById,
+			);
+		}
 	}
 
-	exam.set(definedOnly({ title, description, grade, duration, maxAttempts }));
+	exam.set(
+		definedOnly({
+			title,
+			description,
+			grade,
+			duration,
+			maxAttempts,
+			scoringMode: nextScoringMode,
+		}),
+	);
 	await exam.save();
 
 	let regradeSummary = { regradedCount: 0, eloUpdatedStudents: 0 };
@@ -1106,5 +1328,3 @@ exports.cancelAttempt = async (req, res) => {
 	}
 	res.json({ message: "Đã tạm hoãn lượt thi" });
 };
-
-exports.regradeAllResultsForExam = regradeAllResultsForExam;

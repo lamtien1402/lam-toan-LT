@@ -7,11 +7,21 @@ const {
 } = require("../constants");
 
 const gradeOptions = { min: 1, max: 12 };
+const QUESTION_TYPES = ["mcq", "tf", "short", "matching"];
+const TF_KEYS = ["a", "b", "c", "d"];
 
 const normalizeEmail = (value) => String(value).trim().toLowerCase();
 
 const passwordRule = (field, message) =>
 	body(field, message).isString().isLength({ min: 6, max: 72 });
+
+const isQuestionIdOrManual = (value) => {
+	if (typeof value !== "string") return false;
+	const trimmed = value.trim();
+	return (
+		/^[a-f\d]{24}$/i.test(trimmed) || /^(manual|custom)-[\w-]+$/i.test(trimmed)
+	);
+};
 
 const isValidQuestionImage = (value) => {
 	if (value === undefined || value === null || value === "") return true;
@@ -23,6 +33,38 @@ const isValidQuestionImage = (value) => {
 			trimmed,
 		) || /^https?:\/\/\S+$/i.test(trimmed)
 	);
+};
+
+const resolveQuestionType = (req) => {
+	const raw = req?.body?.type;
+	if (!raw) return "mcq";
+	return QUESTION_TYPES.includes(raw) ? raw : "mcq";
+};
+
+const parseQuestionConfigsValue = (value) => {
+	if (value === undefined || value === null || value === "") return [];
+	if (Array.isArray(value)) return value;
+	if (typeof value === "string") {
+		const parsed = JSON.parse(value);
+		if (!Array.isArray(parsed)) throw new Error("questionConfigs phải là mảng");
+		return parsed;
+	}
+	throw new Error("questionConfigs không hợp lệ");
+};
+
+const validateQuestionConfigs = (value) => {
+	const configs = parseQuestionConfigsValue(value);
+	const seen = new Set();
+	for (const cfg of configs) {
+		if (!cfg || typeof cfg !== "object") return false;
+		const qId = String(cfg.questionId || "").trim();
+		if (!isQuestionIdOrManual(qId)) return false;
+		if (seen.has(qId)) return false;
+		seen.add(qId);
+		const pts = Number(cfg.points);
+		if (!Number.isFinite(pts) || pts < 0 || pts > 100) return false;
+	}
+	return true;
 };
 
 exports.idParam = (name = "id") => [
@@ -88,6 +130,9 @@ exports.adminGradeRules = [
 ];
 
 exports.questionRules = [
+	body("type", "Dạng câu hỏi không hợp lệ")
+		.optional({ values: "falsy" })
+		.isIn(QUESTION_TYPES),
 	body("content", "Nội dung câu hỏi không được để trống")
 		.isString()
 		.trim()
@@ -95,7 +140,10 @@ exports.questionRules = [
 	body("image", "Hình ảnh kèm theo không hợp lệ")
 		.optional({ nullable: true })
 		.custom(isValidQuestionImage),
+
+	// --- Trắc nghiệm 4 đáp án (mcq) ---
 	body("options", "Phải có đúng 4 đáp án")
+		.if((_, { req }) => resolveQuestionType(req) === "mcq")
 		.isArray({ min: 4, max: 4 })
 		.bail()
 		.custom((options) =>
@@ -103,12 +151,78 @@ exports.questionRules = [
 		)
 		.withMessage("Nhãn đáp án phải lần lượt là A, B, C, D"),
 	body("options.*.text", "Nội dung đáp án không được để trống")
+		.if((_, { req }) => resolveQuestionType(req) === "mcq")
 		.isString()
 		.trim()
 		.notEmpty(),
-	body("correctAnswer", "Đáp án đúng phải là A, B, C hoặc D").isIn(
-		MCQ_OPTIONS,
-	),
+	body("correctAnswer", "Đáp án đúng phải là A, B, C hoặc D")
+		.if((_, { req }) => resolveQuestionType(req) === "mcq")
+		.isIn(MCQ_OPTIONS),
+
+	// --- Đúng / Sai 4 ý a, b, c, d (tf) ---
+	body("statements", "Câu Đúng / Sai phải có đủ 4 ý a, b, c, d")
+		.if((_, { req }) => resolveQuestionType(req) === "tf")
+		.isArray({ min: 4, max: 4 })
+		.bail()
+		.custom((statements) =>
+			statements.every((stmt, i) => stmt?.key === TF_KEYS[i]),
+		)
+		.withMessage("Nhãn ý Đúng / Sai phải lần lượt là a, b, c, d"),
+	body("statements.*.text", "Nội dung từng ý Đúng / Sai không được để trống")
+		.if((_, { req }) => resolveQuestionType(req) === "tf")
+		.isString()
+		.trim()
+		.notEmpty(),
+	body("statements.*.answer", "Đáp án từng ý chỉ được là Đúng hoặc Sai")
+		.if((_, { req }) => resolveQuestionType(req) === "tf")
+		.custom((val) => ["true", "false", true, false].includes(val)),
+
+	// --- Trả lời ngắn 4 ô ký tự (short) ---
+	body("shortAnswer", "Đáp án trả lời ngắn cần từ 1 đến 4 ký tự")
+		.if((_, { req }) => resolveQuestionType(req) === "short")
+		.custom((val) => {
+			const raw = Array.isArray(val) ? val.join("") : String(val ?? "");
+			const cleaned = raw.replace(/\s+/g, "");
+			return cleaned.length >= 1 && cleaned.length <= 4;
+		}),
+
+	// --- Ghép cột VSAT (matching) ---
+	body("matching.leftItems", "Cột 1 (số) cần ít nhất 2 dòng")
+		.if((_, { req }) => resolveQuestionType(req) === "matching")
+		.isArray({ min: 2 }),
+	body("matching.leftItems.*.text", "Nội dung cột 1 không được để trống")
+		.if((_, { req }) => resolveQuestionType(req) === "matching")
+		.isString()
+		.trim()
+		.notEmpty(),
+	body("matching.rightItems", "Cột 2 (chữ) cần ít nhất 2 dòng")
+		.if((_, { req }) => resolveQuestionType(req) === "matching")
+		.isArray({ min: 2 }),
+	body("matching.rightItems.*.text", "Nội dung cột 2 không được để trống")
+		.if((_, { req }) => resolveQuestionType(req) === "matching")
+		.isString()
+		.trim()
+		.notEmpty(),
+	body("matching.pairs", "Cần ghép đủ đáp án chữ cái cho từng dòng cột số")
+		.if((_, { req }) => resolveQuestionType(req) === "matching")
+		.custom((pairs, { req }) => {
+			if (!pairs || typeof pairs !== "object" || Array.isArray(pairs)) {
+				return false;
+			}
+			const leftItems = req.body.matching?.leftItems || [];
+			const rightKeys = new Set(
+				(req.body.matching?.rightItems || []).map((r) =>
+					String(r?.key ?? "").trim().toUpperCase(),
+				),
+			);
+			return leftItems.every((left) => {
+				const chosen = String(pairs[left.key] ?? "")
+					.trim()
+					.toUpperCase();
+				return chosen !== "" && rightKeys.has(chosen);
+			});
+		}),
+
 	body("grade", "Khối lớp phải từ 1 đến 12").isInt(gradeOptions).toInt(),
 	body("topic", "Chuyên đề không được để trống").isString().trim().notEmpty(),
 	body("difficulty", "Độ khó không hợp lệ").isIn(["easy", "medium", "hard"]),
@@ -129,7 +243,12 @@ const examFieldRules = [
 		.optional({ values: "falsy" })
 		.isInt({ min: 0, max: 100 })
 		.toInt(),
-	check("questions.*", "Mã câu hỏi không hợp lệ").optional().isMongoId(),
+	check("questions.*", "Mã câu hỏi không hợp lệ")
+		.optional()
+		.custom(isQuestionIdOrManual),
+	check("questionConfigs", "Cấu hình điểm từng câu không hợp lệ")
+		.optional({ nullable: true })
+		.custom(validateQuestionConfigs),
 ];
 
 exports.examCreateRules = [

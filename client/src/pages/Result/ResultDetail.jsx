@@ -20,21 +20,46 @@ const parseShortChars = (str = "") => {
 	return cleaned;
 };
 
+const hasSelectedValue = (selectedOption) => {
+	if (selectedOption == null) return false;
+	if (typeof selectedOption === "string") return selectedOption.trim() !== "";
+	if (typeof selectedOption === "object") {
+		return Object.values(selectedOption).some(
+			(v) => v !== null && v !== undefined && String(v).trim() !== "",
+		);
+	}
+	return Boolean(selectedOption);
+};
+
 const statusOf = (item) => {
-	if (!item.selectedOption) return { key: "blank", label: "Bỏ trống" };
+	if (!hasSelectedValue(item.selectedOption)) {
+		return { key: "blank", label: "Bỏ trống" };
+	}
 	return item.isCorrect
 		? { key: "right", label: "Đúng" }
 		: { key: "wrong", label: "Sai" };
 };
 
 const QuestionSolutionDisclosure = ({ item, questionNumber }) => {
-	if (!item?.showExplanation || (!item.explanation && !item.explanationImageUrl)) return null;
+	if (!item?.showExplanation || (!item.explanation && !item.explanationImageUrl))
+		return null;
 	return (
 		<details className="tm-solution-disclosure">
-			<summary><span className="tm-solution-disclosure__closed">Xem chi tiết lời giải</span><span className="tm-solution-disclosure__open">Thu lời giải</span></summary>
+			<summary>
+				<span className="tm-solution-disclosure__closed">
+					Xem chi tiết lời giải
+				</span>
+				<span className="tm-solution-disclosure__open">Thu lời giải</span>
+			</summary>
 			<div className="tm-solution-disclosure__body">
 				{item.explanation && <MathText>{item.explanation}</MathText>}
-				{item.explanationImageUrl && <img src={item.explanationImageUrl} alt={`Hình lời giải câu ${questionNumber}`} loading="lazy" />}
+				{item.explanationImageUrl && (
+					<img
+						src={item.explanationImageUrl}
+						alt={`Hình lời giải câu ${questionNumber}`}
+						loading="lazy"
+					/>
+				)}
 			</div>
 		</details>
 	);
@@ -117,14 +142,22 @@ const ReportIssueModal = ({ examId, resultId, initialQuestionNumber, onClose }) 
 					✕
 				</button>
 
-				<h2 className="tm-heading" style={{ marginTop: 0, marginBottom: "0.35rem" }}>
+				<h2
+					className="tm-heading"
+					style={{ marginTop: 0, marginBottom: "0.35rem" }}>
 					🚩 Báo cáo góp ý đề thi / đáp án
 				</h2>
 				<p className="tm-meta" style={{ marginBottom: "1rem" }}>
 					Góp ý của em giúp giáo viên rà soát và cập nhật lại đáp án chính xác hơn.
 				</p>
 
-				<div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: "0.75rem", marginBottom: "0.85rem" }}>
+				<div
+					style={{
+						display: "grid",
+						gridTemplateColumns: "1fr 1.4fr",
+						gap: "0.75rem",
+						marginBottom: "0.85rem",
+					}}>
 					<label className="tm-field" style={{ margin: 0 }}>
 						<span className="tm-label">Câu số (nếu có)</span>
 						<input
@@ -188,7 +221,10 @@ const ResultDetail = () => {
 	const [hideAnswers, setHideAnswers] = useState(
 		[...STUDENT_ROLES, "guest"].includes(user?.role),
 	);
-	const [reportModal, setReportModal] = useState({ open: false, questionNumber: null });
+	const [reportModal, setReportModal] = useState({
+		open: false,
+		questionNumber: null,
+	});
 
 	useEffect(() => {
 		axiosClient
@@ -280,7 +316,13 @@ const ResultDetail = () => {
 	};
 
 	const renderToolbar = () => (
-		<div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+		<div
+			style={{
+				display: "flex",
+				flexWrap: "wrap",
+				gap: "0.5rem",
+				alignItems: "center",
+			}}>
 			{examId && (
 				<Link to={retakePath} className="tm-btn tm-btn--primary">
 					🔁 Làm đề thi lại
@@ -358,9 +400,9 @@ const ResultDetail = () => {
 					}}>
 					🔒 <strong>Chưa đủ điều kiện mở đáp án:</strong> Điểm của em hiện tại là{" "}
 					<strong>{score}</strong> điểm. Cần đạt từ{" "}
-					<strong>{MIN_SCORE_FOR_ANSWERS} điểm</strong> trở lên mới được mở khóa đáp
-					án chi tiết và đối chiếu câu sai. Em hãy tự kiểm tra lại bài làm và thử sức
-					lại để chinh phục mốc 9+ nhé!
+					<strong>{MIN_SCORE_FOR_ANSWERS} điểm</strong> trở lên mới được mở khóa
+					đáp án chi tiết và đối chiếu câu sai. Em hãy tự kiểm tra lại bài làm và
+					thử sức lại để chinh phục mốc 9+ nhé!
 				</div>
 			);
 		}
@@ -377,10 +419,10 @@ const ResultDetail = () => {
 						color: "#854d0e",
 						fontSize: "0.92rem",
 					}}>
-					🙈 <strong>Đang bật chế độ ẩn đáp án:</strong> Hệ thống chưa tô đỏ câu sai
-					cũng như chưa hiện đáp án đúng. Khi bấm{" "}
-					<strong>"👁️ Hiện đáp án đúng"</strong>, hệ thống sẽ hiện đáp án và tô màu các
-					câu làm sai để em đối chiếu.
+					🙈 <strong>Đang bật chế độ ẩn đáp án:</strong> Hệ thống chưa tô đỏ câu
+					sai cũng như chưa hiện đáp án đúng. Khi bấm{" "}
+					<strong>"👁️ Hiện đáp án đúng"</strong>, hệ thống sẽ hiện đáp án và tô màu
+					các câu làm sai để em đối chiếu.
 				</div>
 			);
 		}
@@ -580,9 +622,15 @@ const ResultDetail = () => {
 													gap: "0.35rem",
 												}}>
 												<strong>Câu {item.number}</strong>
-												<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+												<div
+													style={{
+														display: "flex",
+														alignItems: "center",
+														gap: "0.35rem",
+													}}>
 													{!effectiveHideAnswers && (
-														<span className={`tm-verdict tm-verdict--${status.key}`}>
+														<span
+															className={`tm-verdict tm-verdict--${status.key}`}>
 															{status.label} (+{item.earnedPoints}đ)
 														</span>
 													)}
@@ -721,7 +769,12 @@ const ResultDetail = () => {
 													marginBottom: "0.5rem",
 												}}>
 												<strong>Câu {item.number}</strong>
-												<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+												<div
+													style={{
+														display: "flex",
+														alignItems: "center",
+														gap: "0.35rem",
+													}}>
 													{!effectiveHideAnswers && (
 														<span
 															className={`tm-verdict tm-verdict--${
@@ -872,9 +925,15 @@ const ResultDetail = () => {
 													gap: "0.35rem",
 												}}>
 												<strong>Câu {item.number}</strong>
-												<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+												<div
+													style={{
+														display: "flex",
+														alignItems: "center",
+														gap: "0.35rem",
+													}}>
 													{!effectiveHideAnswers && (
-														<span className={`tm-verdict tm-verdict--${status.key}`}>
+														<span
+															className={`tm-verdict tm-verdict--${status.key}`}>
 															{status.label} (+{item.earnedPoints}đ)
 														</span>
 													)}
@@ -972,12 +1031,31 @@ const ResultDetail = () => {
 						</section>
 					)}
 
-					{result.review?.some((item) => item.showExplanation && (item.explanation || item.explanationImageUrl)) && (
+					{result.review?.some(
+						(item) =>
+							item.showExplanation &&
+							(item.explanation || item.explanationImageUrl),
+					) && (
 						<section className="tm-sheet tm-stack tm-solution-section">
-							<div><h2 className="tm-heading">Lời giải chi tiết</h2><p className="tm-meta">Mở từng câu để xem nội dung và hình ảnh lời giải.</p></div>
-							{result.review.filter((item) => item.showExplanation && (item.explanation || item.explanationImageUrl)).map((item) => (
-								<QuestionSolutionDisclosure key={item._id} item={item} questionNumber={item.number} />
-							))}
+							<div>
+								<h2 className="tm-heading">Lời giải chi tiết</h2>
+								<p className="tm-meta">
+									Mở từng câu để xem nội dung và hình ảnh lời giải.
+								</p>
+							</div>
+							{result.review
+								.filter(
+									(item) =>
+										item.showExplanation &&
+										(item.explanation || item.explanationImageUrl),
+								)
+								.map((item) => (
+									<QuestionSolutionDisclosure
+										key={item._id}
+										item={item}
+										questionNumber={item.number}
+									/>
+								))}
 						</section>
 					)}
 				</div>
@@ -986,16 +1064,247 @@ const ResultDetail = () => {
 	}
 
 	// =========================================================
-	// GIAO DIỆN KẾT QUẢ ĐỀ NGÂN HÀNG CÂU HỎI (ĐỒNG BỘ VỚI ĐỀ PDF)
+	// GIAO DIỆN KẾT QUẢ ĐỀ NGÂN HÀNG CÂU HỎI (4 DẠNG + ĐIỂM CẤU HÌNH)
 	// =========================================================
 	const bankReview = result.review || [];
 	const totalQuestions = result.totalQuestions ?? bankReview.length;
 	const correctCount =
 		result.correctCount ?? bankReview.filter((item) => item.isCorrect).length;
 	const wrongCount = bankReview.filter(
-		(item) => item.selectedOption && !item.isCorrect,
+		(item) => hasSelectedValue(item.selectedOption) && !item.isCorrect,
 	).length;
-	const blankCount = bankReview.filter((item) => !item.selectedOption).length;
+	const blankCount = bankReview.filter(
+		(item) => !hasSelectedValue(item.selectedOption),
+	).length;
+
+	const renderBankPointsBadge = (item) => {
+		if (effectiveHideAnswers) return null;
+		const hasEarned =
+			item.earnedPoints !== undefined && item.earnedPoints !== null;
+		const hasMax = item.maxPoints !== undefined && item.maxPoints !== null;
+		if (!hasEarned && !hasMax) return null;
+		const earned = Number(item.earnedPoints ?? 0);
+		const max = hasMax ? Number(item.maxPoints) : null;
+		return (
+			<span className="tm-tag" style={{ fontWeight: 600 }}>
+				{max != null ? `${earned}/${max}đ` : `+${earned}đ`}
+			</span>
+		);
+	};
+
+	const renderBankQuestionBody = (item) => {
+		const qType = item.type || "mcq";
+
+		if (qType === "tf") {
+			const statements = Array.isArray(item.statements) ? item.statements : [];
+			const chosenMap =
+				item.selectedOption &&
+				typeof item.selectedOption === "object" &&
+				!Array.isArray(item.selectedOption)
+					? item.selectedOption
+					: {};
+			return (
+				<div
+					className="tm-stack"
+					style={{ gap: "0.35rem", marginTop: "0.5rem" }}>
+					{statements.map((stmt) => {
+						const key = stmt.key;
+						const chosenVal = chosenMap[key];
+						const isRight =
+							!effectiveHideAnswers &&
+							chosenVal !== undefined &&
+							chosenVal === stmt.answer;
+						const hasChosen = chosenVal === "true" || chosenVal === "false";
+						const bg = effectiveHideAnswers
+							? "#f8fafc"
+							: !hasChosen
+								? "#f8fafc"
+								: isRight
+									? "#dcfce7"
+									: "#fee2e2";
+						return (
+							<div
+								key={key}
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									alignItems: "center",
+									gap: "0.5rem",
+									padding: "0.4rem 0.6rem",
+									borderRadius: "6px",
+									background: bg,
+									border: "1px solid #e2e8f0",
+									fontSize: "0.9rem",
+								}}>
+								<span>
+									<strong>Ý {key})</strong> <MathText>{stmt.text}</MathText>
+								</span>
+								<span style={{ whiteSpace: "nowrap" }}>
+									Chọn:{" "}
+									<strong>
+										{chosenVal === "true"
+											? "Đúng"
+											: chosenVal === "false"
+												? "Sai"
+												: "Trống"}
+									</strong>
+									{!effectiveHideAnswers && (
+										<>
+											{" "}
+											· Đ/A:{" "}
+											<strong>
+												{stmt.answer === "true" ? "Đúng" : "Sai"}
+											</strong>{" "}
+											{isRight ? "✓" : "✗"}
+										</>
+									)}
+								</span>
+							</div>
+						);
+					})}
+				</div>
+			);
+		}
+
+		if (qType === "short") {
+			const userChars = parseShortChars(item.selectedOption || "");
+			const correctChars = parseShortChars(
+				item.correctAnswer || item.shortAnswer || "",
+			);
+			return (
+				<div
+					style={{
+						display: "flex",
+						flexWrap: "wrap",
+						gap: "1rem",
+						alignItems: "center",
+						marginTop: "0.55rem",
+					}}>
+					<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+						<span style={{ fontSize: "0.86rem", color: "#475569" }}>
+							Bài làm:
+						</span>
+						{userChars.map((ch, idx) => (
+							<span
+								key={idx}
+								style={{
+									width: "30px",
+									height: "32px",
+									borderRadius: "6px",
+									display: "inline-flex",
+									alignItems: "center",
+									justifyContent: "center",
+									fontWeight: 700,
+									border: "1px solid #cbd5e1",
+									background: "#f8fafc",
+								}}>
+								{ch}
+							</span>
+						))}
+					</div>
+					{!effectiveHideAnswers && (
+						<div
+							style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+							<span style={{ fontSize: "0.86rem", color: "#475569" }}>
+								Đáp án:
+							</span>
+							{correctChars.map((ch, idx) => (
+								<span
+									key={idx}
+									style={{
+										width: "30px",
+										height: "32px",
+										borderRadius: "6px",
+										display: "inline-flex",
+										alignItems: "center",
+										justifyContent: "center",
+										fontWeight: 700,
+										border: "1.5px solid #166534",
+										background: "#166534",
+										color: "#fff",
+									}}>
+									{ch}
+								</span>
+							))}
+						</div>
+					)}
+				</div>
+			);
+		}
+
+		if (qType === "matching") {
+			const leftItems = item.matching?.leftItems || [];
+			const chosenPairs =
+				item.selectedOption && typeof item.selectedOption === "object"
+					? item.selectedOption
+					: {};
+			const expectedPairs =
+				item.matching?.pairs && typeof item.matching.pairs === "object"
+					? item.matching.pairs
+					: {};
+			return (
+				<div
+					className="tm-stack"
+					style={{ gap: "0.35rem", marginTop: "0.5rem" }}>
+					{leftItems.map((left) => {
+						const k = String(left.key);
+						const chosen = chosenPairs[k] || "Trống";
+						const expected = expectedPairs[k];
+						const isRight =
+							!effectiveHideAnswers &&
+							expected &&
+							String(chosen).trim().toUpperCase() ===
+								String(expected).trim().toUpperCase();
+						return (
+							<div
+								key={k}
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									alignItems: "center",
+									gap: "0.5rem",
+									padding: "0.4rem 0.6rem",
+									borderRadius: "6px",
+									border: "1px solid #e2e8f0",
+									background: effectiveHideAnswers
+										? "#f8fafc"
+										: isRight
+											? "#dcfce7"
+											: "#fee2e2",
+									fontSize: "0.9rem",
+								}}>
+								<span>
+									<strong>{k}.</strong> <MathText>{left.text}</MathText>
+								</span>
+								<span>
+									Chọn: <strong>{chosen}</strong>
+									{!effectiveHideAnswers && expected && (
+										<>
+											{" "}
+											· Đ/A: <strong>{expected}</strong>
+										</>
+									)}
+								</span>
+							</div>
+						);
+					})}
+				</div>
+			);
+		}
+
+		return (
+			<div className="tm-answers">
+				{(item.options || []).map((opt) => (
+					<div key={opt.label} className={optionClass(item, opt.label)}>
+						<span className="tm-bubble">{opt.label}</span>
+						<span>
+							<MathText>{opt.text}</MathText>
+						</span>
+					</div>
+				))}
+			</div>
+		);
+	};
 
 	return (
 		<div className="tm-page">
@@ -1063,6 +1372,7 @@ const ResultDetail = () => {
 					}}>
 					{bankReview.map((item, index) => {
 						const questionNum = item.number ?? index + 1;
+						const qType = item.type || "mcq";
 						const status = statusOf(item);
 						const showWrong = !effectiveHideAnswers && !item.isCorrect;
 
@@ -1088,12 +1398,18 @@ const ResultDetail = () => {
 										gap: "0.35rem",
 									}}>
 									<strong>Câu {questionNum}</strong>
-									<div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+									<div
+										style={{
+											display: "flex",
+											alignItems: "center",
+											gap: "0.35rem",
+										}}>
 										{!effectiveHideAnswers && (
 											<span className={`tm-verdict tm-verdict--${status.key}`}>
 												{status.label}
 											</span>
 										)}
+										{renderBankPointsBadge(item)}
 										{isStudent && (
 											<button
 												type="button"
@@ -1119,66 +1435,77 @@ const ResultDetail = () => {
 									</div>
 								</div>
 
-								<div style={{ display: "flex", gap: "0.3rem" }}>
-									{MCQ_OPTIONS.map((opt) => {
-										const isRightOpt =
-											!effectiveHideAnswers && opt === item.correctAnswer;
-										const isWrongChosen =
-											showWrong && opt === item.selectedOption;
-										const isChosenNeutral =
-											effectiveHideAnswers && opt === item.selectedOption;
+								{qType === "mcq" ? (
+									<div style={{ display: "flex", gap: "0.3rem" }}>
+										{MCQ_OPTIONS.map((opt) => {
+											const isRightOpt =
+												!effectiveHideAnswers && opt === item.correctAnswer;
+											const isWrongChosen =
+												showWrong && opt === item.selectedOption;
+											const isChosenNeutral =
+												effectiveHideAnswers && opt === item.selectedOption;
 
-										let bg = "#f8fafc";
-										let color = "#334155";
-										let border = "1px solid #cbd5e1";
+											let bg = "#f8fafc";
+											let color = "#334155";
+											let border = "1px solid #cbd5e1";
 
-										if (isRightOpt) {
-											bg = "#166534";
-											color = "#fff";
-											border = "1px solid #166534";
-										} else if (isWrongChosen) {
-											bg = "#b91c1c";
-											color = "#fff";
-											border = "1px solid #b91c1c";
-										} else if (isChosenNeutral) {
-											bg = "#e2e8f0";
-											color = "#0f172a";
-											border = "1px solid #94a3b8";
-										}
+											if (isRightOpt) {
+												bg = "#166534";
+												color = "#fff";
+												border = "1px solid #166534";
+											} else if (isWrongChosen) {
+												bg = "#b91c1c";
+												color = "#fff";
+												border = "1px solid #b91c1c";
+											} else if (isChosenNeutral) {
+												bg = "#e2e8f0";
+												color = "#0f172a";
+												border = "1px solid #94a3b8";
+											}
 
-										return (
-											<span
-												key={opt}
-												style={{
-													width: "28px",
-													height: "28px",
-													borderRadius: "50%",
-													display: "inline-flex",
-													alignItems: "center",
-													justifyContent: "center",
-													fontWeight: 600,
-													fontSize: "0.82rem",
-													background: bg,
-													color,
-													border,
-												}}>
-												{opt}
-											</span>
-										);
-									})}
-								</div>
-
-								<div
-									className="tm-meta"
-									style={{ marginTop: "0.4rem", fontSize: "0.82rem" }}>
-									Chọn: <strong>{item.selectedOption || "Trống"}</strong>
-									{!effectiveHideAnswers && (
-										<>
-											{" "}
-											- Đáp án: <strong>{item.correctAnswer}</strong>
-										</>
-									)}
-								</div>
+											return (
+												<span
+													key={opt}
+													style={{
+														width: "28px",
+														height: "28px",
+														borderRadius: "50%",
+														display: "inline-flex",
+														alignItems: "center",
+														justifyContent: "center",
+														fontWeight: 600,
+														fontSize: "0.82rem",
+														background: bg,
+														color,
+														border,
+													}}>
+													{opt}
+												</span>
+											);
+										})}
+									</div>
+								) : (
+									<div
+										className="tm-meta"
+										style={{ margin: 0, fontSize: "0.84rem" }}>
+										Dạng:{" "}
+										<strong>
+											{qType === "tf"
+												? "Đúng / Sai"
+												: qType === "short"
+													? "Trả lời ngắn"
+													: "Ghép cột"}
+										</strong>
+										{qType === "short" &&
+											hasSelectedValue(item.selectedOption) && (
+												<>
+													{" "}
+													· Chọn:{" "}
+													<strong>{String(item.selectedOption)}</strong>
+												</>
+											)}
+									</div>
+								)}
 							</a>
 						);
 					})}
@@ -1218,12 +1545,18 @@ const ResultDetail = () => {
 										</div>
 									)}
 								</div>
-								<div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+								<div
+									style={{
+										display: "flex",
+										alignItems: "center",
+										gap: "0.4rem",
+									}}>
 									{!effectiveHideAnswers && (
 										<span className={`tm-verdict tm-verdict--${status.key}`}>
 											{status.label}
 										</span>
 									)}
+									{renderBankPointsBadge(item)}
 									{isStudent && (
 										<button
 											type="button"
@@ -1241,19 +1574,11 @@ const ResultDetail = () => {
 									)}
 								</div>
 							</div>
-							<div className="tm-answers">
-								{(item.options || []).map((opt) => (
-									<div
-										key={opt.label}
-										className={optionClass(item, opt.label)}>
-										<span className="tm-bubble">{opt.label}</span>
-										<span>
-											<MathText>{opt.text}</MathText>
-										</span>
-									</div>
-								))}
-							</div>
-							<QuestionSolutionDisclosure item={item} questionNumber={questionNum} />
+							{renderBankQuestionBody(item)}
+							<QuestionSolutionDisclosure
+								item={item}
+								questionNumber={questionNum}
+							/>
 						</article>
 					);
 				})}
