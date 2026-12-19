@@ -1828,7 +1828,7 @@ const ExamTake = () => {
 								color: "#334155",
 								marginBottom: "0.45rem",
 							}}>
-							Nhập đáp án (4 ô ký tự — hỗ trợ dán Ctrl+V):
+							Nhập đáp án (4 ô ký tự - không cần điền đủ 4 ô):
 						</div>
 						<div
 							onPaste={(e) => handleBankShortPaste(qId, e)}
