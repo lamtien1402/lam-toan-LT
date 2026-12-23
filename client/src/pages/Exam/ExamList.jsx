@@ -114,6 +114,7 @@ const computeCountsFromList = (list = []) => {
 const ExamList = () => {
 	const [exams, setExams] = useState([]);
 	const [fixedCounts, setFixedCounts] = useState(null);
+	const [vsatCount, setVsatCount] = useState(null);
 	const [loading, setLoading] = useState(true);
 	const [resettingId, setResettingId] = useState(null);
 	const { user } = useAuth();
@@ -146,6 +147,14 @@ const ExamList = () => {
 	useEffect(() => {
 		loadFixedCounts();
 	}, [loadFixedCounts]);
+
+	useEffect(() => {
+		let current = true;
+		axiosClient.get("/vsat")
+			.then(({ data }) => { if (current) setVsatCount(Array.isArray(data) ? data.length : 0); })
+			.catch(() => {});
+		return () => { current = false; };
+	}, []);
 
 	const fetchExams = useCallback(async () => {
 		setLoading(true);
@@ -270,11 +279,7 @@ const ExamList = () => {
 	};
 
 	const handleSelectVsat = () => {
-		setFilters((prev) => ({
-			...prev,
-			grade: "",
-			category: prev.category === "vsat" ? "" : "vsat",
-		}));
+		navigate("/vsat");
 	};
 
 	const handleSelectCategory = (catValue) => {
@@ -564,7 +569,7 @@ const ExamList = () => {
 							marginTop: "0.2rem",
 							opacity: isVsatActive ? 0.95 : 0.85,
 						}}>
-						{displayCounts.vsat} đề
+						{vsatCount ?? "—"} đề
 					</span>
 				</button>
 			</div>
@@ -585,7 +590,7 @@ const ExamList = () => {
 				}}>
 				{CATEGORY_BUTTONS.map((cat) => {
 					const active = filters.category === cat.value;
-					const countValue = cat.isAll
+					const countValue = cat.value === "vsat" ? (vsatCount ?? "—") : cat.isAll
 						? displayCounts.total
 						: (displayCounts.byCategory[cat.value] ?? 0);
 
@@ -593,7 +598,7 @@ const ExamList = () => {
 						<button
 							key={cat.value || "all-categories"}
 							type="button"
-							onClick={() => handleSelectCategory(cat.value)}
+							onClick={() => cat.value === "vsat" ? handleSelectVsat() : handleSelectCategory(cat.value)}
 							style={{
 								display: "flex",
 								flexDirection: "column",
