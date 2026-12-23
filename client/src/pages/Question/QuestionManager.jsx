@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
+import QuestionChapter from "../../components/QuestionChapter";
 import FieldError from "../../components/FieldError";
 import MathFormulaInput from "../../components/MathFormulaInput";
 import MathText from "../../components/MathText";
@@ -51,7 +52,7 @@ const EMPTY_FORM = {
 	image: "", // URL hoặc data URL (base64)
 	imageFile: null, // Chỉ giữ tham chiếu file để hiển thị tên khi xem trước
 	explanation: "",
-	topic: "",
+	chapter: "",
 	grade: 12,
 	difficulty: "easy",
 	options: EMPTY_OPTIONS,
@@ -114,10 +115,10 @@ const normalizeMatchingFromQuestion = (q) => {
 const QuestionManager = () => {
 	const { user } = useAuth();
 	const [questions, setQuestions] = useState([]);
-	const [loading, setLoading] = useState(true);
+	const [loaded, setLoaded] = useState(null);
 	const [total, setTotal] = useState(0);
 	const [totalPages, setTotalPages] = useState(1);
-	const [topics, setTopics] = useState([]);
+	const [revision, setRevision] = useState(0);
 	const [formData, setFormData] = useState(EMPTY_FORM);
 	const [editingId, setEditingId] = useState(null);
 	const [page, setPage] = useState(1);
@@ -126,50 +127,40 @@ const QuestionManager = () => {
 		type: "",
 		grade: "",
 		difficulty: "",
-		topic: "",
+		chapter: "",
 	});
 	const appliedFilters = useDebounced(filters);
 	const { errors, setErrors, showErrors, clearError, clearOnChange, fieldProps } =
 		useFieldErrors();
 
 	const changeFilter = (key, value) => {
-		setFilters((prev) => ({ ...prev, [key]: value }));
+		setFilters((prev) => ({ ...prev, [key]: value, ...(key === "grade" ? { chapter: "" } : {}) }));
 		setPage(1);
 	};
 
-	const fetchQuestions = useCallback(async () => {
-		setLoading(true);
-		try {
-			const params = new URLSearchParams({
-				...appliedFilters,
-				page,
-				limit: DEFAULT_PAGE_SIZE,
-			});
-			const { data } = await axiosClient.get(`/questions?${params}`);
-			if (data.questions.length === 0 && page > 1) {
-				setPage(page - 1);
-				return;
-			}
-			setQuestions(data.questions);
-			setTotal(data.total);
-			setTotalPages(data.totalPages || 1);
-		} catch (error) {
-			toast.error(getErrorMessage(error, "Lỗi tải câu hỏi"));
-		} finally {
-			setLoading(false);
-		}
-	}, [appliedFilters, page]);
+	const query = useMemo(() => ({ filters: appliedFilters, page, revision }), [appliedFilters, page, revision]);
+	const loading = loaded !== query;
 
 	useEffect(() => {
-		fetchQuestions();
-	}, [fetchQuestions]);
-
-	useEffect(() => {
-		axiosClient
-			.get("/questions/topics")
-			.then(({ data }) => setTopics(data))
-			.catch(console.error);
-	}, []);
+		let current = true;
+		const params = new URLSearchParams({ ...query.filters, page: query.page, limit: DEFAULT_PAGE_SIZE });
+		axiosClient.get(`/questions?${params}`)
+			.then(({ data }) => {
+				if (!current) return;
+				if (!data.questions.length && query.page > 1) {
+					setPage(query.page - 1);
+					return;
+				}
+				setQuestions(data.questions);
+				setTotal(data.total);
+				setTotalPages(data.totalPages || 1);
+			})
+			.catch((error) => {
+				if (current) toast.error(getErrorMessage(error, "Lỗi tải câu hỏi"));
+			})
+			.finally(() => { if (current) setLoaded(query); });
+		return () => { current = false; };
+	}, [query]);
 
 	const handleTypeChange = (nextType) => {
 		setErrors({});
@@ -409,7 +400,7 @@ const QuestionManager = () => {
 		setFormData((previous) => ({
 			...EMPTY_FORM,
 			type: previous.type,
-			topic: previous.topic ?? "",
+			chapter: previous.chapter ?? "",
 			grade: previous.grade,
 			difficulty: previous.difficulty,
 			options: EMPTY_OPTIONS.map((opt) => ({ ...opt })),
@@ -431,7 +422,7 @@ const QuestionManager = () => {
 			image: getQuestionImage(question),
 			imageFile: null,
 			explanation: question.explanation ?? "",
-			topic: question.topic ?? "",
+			chapter: question.chapter ?? "",
 			grade: Number(question.grade) || 12,
 			difficulty: question.difficulty ?? "easy",
 			options:
@@ -459,7 +450,7 @@ const QuestionManager = () => {
 			content: (formData.content || "").trim(),
 			image: (formData.image || "").trim(),
 			explanation: (formData.explanation || "").trim(),
-			topic: (formData.topic || "").trim(),
+			chapter: (formData.chapter || "").trim(),
 			grade: Number(formData.grade),
 			difficulty: formData.difficulty,
 		};
@@ -527,12 +518,9 @@ const QuestionManager = () => {
 			}
 
 			toast.success(editingId ? "Đã cập nhật câu hỏi" : "Thêm câu hỏi thành công");
+			setRevision((n) => n + 1);
 			resetForm();
-			if (!editingId && page !== 1) {
-				setPage(1);
-			} else {
-				fetchQuestions();
-			}
+			if (!editingId) setPage(1);
 		} catch (error) {
 			if (!showErrors(error))
 				toast.error(getErrorMessage(error, "Không thể lưu câu hỏi"));
@@ -553,7 +541,7 @@ const QuestionManager = () => {
 			await axiosClient.delete(`/questions/${id}`);
 			toast.success("Đã xóa");
 			if (editingId === id) resetForm();
-			fetchQuestions();
+			setRevision((n) => n + 1);
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi khi xóa"));
 		}
@@ -689,31 +677,14 @@ const QuestionManager = () => {
 					<div className="tm-form__pair">
 						<div className="tm-field">
 							<label
-								htmlFor="question-topic"
+								htmlFor="question-chapter"
 								className="tm-label">
-								Chuyên đề (không bắt buộc)
+								Chương (không bắt buộc)
 							</label>
-							<input
-								id="question-topic"
-								{...fieldProps("topic")}
-								type="text"
-								list="question-topics"
-								placeholder="Chuyên đề (không bắt buộc)"
-								className="tm-input"
-								value={formData.topic}
-								onChange={(e) =>
-									setFormData({ ...formData, topic: e.target.value })
-								}
-							/>
-							<datalist id="question-topics">
-								{topics.map((topic) => (
-									<option
-										key={topic}
-										value={topic}
-									/>
-								))}
-							</datalist>
-							<FieldError message={errors.topic} />
+							<QuestionChapter id="question-chapter" {...fieldProps("chapter")}
+								grade={formData.grade} refresh={revision} value={formData.chapter}
+								onChange={(e) => setFormData({ ...formData, chapter: e.target.value })} />
+							<FieldError message={errors.chapter} />
 						</div>
 						<div className="tm-field">
 							<label
@@ -726,7 +697,7 @@ const QuestionManager = () => {
 								className="tm-input"
 								value={formData.grade}
 								onChange={(e) =>
-									setFormData({ ...formData, grade: Number(e.target.value) })
+									setFormData({ ...formData, grade: Number(e.target.value), chapter: "" })
 								}>
 								{GRADES.map((g) => (
 									<option
@@ -1215,15 +1186,8 @@ const QuestionManager = () => {
 								</option>
 							))}
 						</select>
-						<input
-							type="text"
-							list="question-topics"
-							aria-label="Lọc theo chủ đề"
-							placeholder="Chủ đề..."
-							className="tm-input"
-							value={filters.topic}
-							onChange={(e) => changeFilter("topic", e.target.value)}
-						/>
+						<QuestionChapter filter grade={filters.grade} refresh={revision} value={filters.chapter}
+							onChange={(e) => changeFilter("chapter", e.target.value)} />
 					</div>
 
 					{loading ? (
@@ -1394,7 +1358,7 @@ const QuestionManager = () => {
 									<div className="tm-meta">
 										<span className="tm-tag">{TYPE_LABELS[qType] ?? qType}</span>
 										<span className="tm-tag">Lớp {q.grade}</span>
-										{q.topic && <span className="tm-tag">{q.topic}</span>}
+										{q.chapter && <span className="tm-tag">{q.chapter}</span>}
 										<span className={`tm-level tm-level--${q.difficulty}`}>
 											{DIFFICULTY_LABELS[q.difficulty] ?? q.difficulty}
 										</span>

@@ -1,0 +1,23 @@
+.bank-composer { font-size: .9rem; }
+.bank-composer input[type="checkbox"] { accent-color: #295f48; }
+.bank-composer .vsat-picker > .vsat-compose-bar { margin-block: .45rem; }
+.bank-composer .vsat-section-note { font-size: .8rem; }
+.bank-composer .bank-warning { color: #995416; }
+.bank-browser, .bank-scoring { display: grid; gap: .85rem; min-width: 0; }
+.bank-browser { margin-block: .8rem; border-top: 1px solid #e0ebe6; padding-top: 1rem; }
+.bank-browser .tm-filters { grid-template-columns: 2fr 1fr 1fr; }
+.bank-results { max-height: 23rem; overflow: auto; border: 1px solid #e1eae5; border-radius: .75rem; }
+.bank-results label { padding: .8rem; display: flex; align-items: center; gap: .85rem; cursor: pointer; border-bottom: 1px solid #edf2ef; }
+.bank-results label:hover, .bank-results label:has(input:checked) { background: #f0f7f2; }
+.bank-results label > span { min-width: 0; overflow-x: auto; }
+.bank-results small { display: block; color: #63796c; margin-bottom: .25rem; }
+.bank-scoring select { width: min(100%, 18rem); }
+.bank-scoring summary { cursor: pointer; color: #465b50; }
+.bank-scoring .tm-filters { margin-top: .7rem; }
+.bank-metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.bank-size { display: flex; align-items: center; gap: .5rem; }
+.bank-size button { width: 2rem; height: 2rem; background: #eef4f0; border-radius: .4rem; }
+.bank-size button:disabled { opacity: .4; }
+@media (max-width: 700px) {
+	.bank-browser .tm-filters, .bank-metadata { grid-template-columns: minmax(0, 1fr); }
+}

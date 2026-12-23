@@ -96,8 +96,8 @@ const Navbar = ({ user, onLogout }) => {
 					<ul className="tm-nav__list">
 						{renderLink("/", "home", "Trang chủ", true)}
 						{renderLink("/materials", "materials", "Tài liệu", true)}
-						{user?.role !== "teacher" && renderLink("/towers", "tower", "Tháp lộ trình", true)}
-						{["vsat", "admin"].includes(user?.role) && renderLink("/vsat", "exams", "Thi thử VSAT", true)}
+						{user?.role === "admin" && renderLink("/towers", "tower", "Tháp lộ trình", true)}
+						{renderLink("/vsat", "exams", "Thi thử VSAT", true)}
 						{renderLink("/exams", "exams", "Thi thử", true)}
 						{renderLink("/leaderboard", "leaderboard", "Xếp hạng", true)}
 						{renderLink("/chemistry", "chemistry", "Hóa", true)}

@@ -161,7 +161,7 @@ const ExamDetail = () => {
 							</p>
 						)}
 						<div className="tm-meta tm-no-print">
-							<span className="tm-tag">{q.topic}</span>
+							{q.chapter && <span className="tm-tag">{q.chapter}</span>}
 							<span className={`tm-level tm-level--${q.difficulty}`}>
 								{DIFFICULTY_LABELS[q.difficulty]}
 							</span>

@@ -1,0 +1,43 @@
+.vsat-list-page .tm-pagehead { flex-wrap: wrap; gap: .75rem; }
+.vsat-list-page .vsat-exam-card {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	overflow-wrap: anywhere;
+}
+.vsat-list-page .vsat-exam-card__body { padding: 1.25rem; min-width: 0; }
+.vsat-list-page .vsat-exam-card__meta { font-size: .7rem; color: #615295; flex-wrap: wrap; }
+.vsat-list-page .vsat-exam-card__meta strong { font-size: .75rem; }
+.vsat-list-page .vsat-exam-card__stats { flex-wrap: wrap; font-size: .82rem; color: #55695d; }
+.vsat-list-page .vsat-exam-card__body > p { font-size: .85rem; color: #58695f; min-height: 0; }
+.vsat-list-page .vsat-featured {
+	grid-column: 1 / -1;
+	flex-direction: row;
+	align-items: center;
+	background: linear-gradient(118deg, #eeebff, #f8f8ff 58%, #e3f3ec);
+	border-color: #d6cef7;
+	padding: 1.25rem;
+}
+.vsat-featured h2 { font-size: clamp(1.35rem, 3vw, 2rem); color: #322956; }
+.vsat-featured .vsat-exam-card__meta { justify-content: flex-start; gap: 1rem; }
+.vsat-featured .vsat-exam-card__meta > span {
+	background: #58469b;
+	padding: .4rem .7rem;
+	border-radius: 2rem;
+	color: white;
+}
+.vsat-part-tags { display: flex; flex-wrap: wrap; gap: .4rem; }
+.vsat-part-tags span {
+	padding: .25rem .55rem;
+	background: #f3f6f4;
+	color: #425c50;
+	border-radius: .5rem;
+	font-size: .74rem;
+}
+.vsat-featured .vsat-part-tags span { background: #ffffffda; }
+.vsat-card-action { padding: 0 1.25rem 1.25rem; display: flex; flex-direction: column; justify-content: center; gap: .65rem; }
+.vsat-featured .vsat-card-action { flex: 0 0 15rem; padding: 1.25rem; }
+@media (max-width: 780px) {
+	.vsat-list-page .vsat-featured { padding: 0; align-items: stretch; flex-direction: column; }
+	.vsat-featured .vsat-card-action { flex: auto; padding-top: 0; }
+}

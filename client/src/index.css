@@ -6131,48 +6131,39 @@ textarea.tm-input {
 }
 
 .vsat-match-table {
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
 	margin-top: 0.65rem;
 	border: 1px solid #e6ebe7;
 	border-radius: 0.6rem;
 	overflow: hidden;
 }
 
+.vsat-match-table__column {
+	display: flex;
+	flex-direction: column;
+}
+
+.vsat-match-table__column + .vsat-match-table__column {
+	background: #faf9fd;
+	border-left: 1px solid #e9e7f1;
+}
+
 .vsat-match-table__head {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
 	padding: 0.55rem 0.7rem;
 	color: #564899;
 	font-size: 0.72rem;
 	background: #f3f1fa;
 }
 
-.vsat-match-table__options {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0.2rem 0.55rem;
-	padding: 0.55rem 0.7rem;
-	background: #faf9fd;
-	border-bottom: 1px solid #e9e7f1;
-}
-
-.vsat-match-table__options > div {
-	display: flex;
-	gap: 0.35rem;
-	color: #526158;
-	font-size: 0.7rem;
-	line-height: 1.5;
-}
-
-.vsat-match-table__options b {
-	color: #5e4b9e;
-}
-
 .vsat-match-live-row {
+	flex: 1 0 auto;
 	display: grid;
-	grid-template-columns: 2rem minmax(0, 1fr) 5rem;
+	grid-template-columns: auto minmax(0, 1fr);
 	align-items: center;
-	gap: 0.5rem;
-	min-height: 3rem;
+	gap: 0.4rem;
+	min-height: 2.5rem;
 	padding: 0.45rem 0.7rem;
 	color: #3c4c42;
 	font-size: 0.75rem;
@@ -6183,12 +6174,13 @@ textarea.tm-input {
 	border-bottom: 0;
 }
 
-.vsat-match-live-row > span {
-	color: #697970;
-	font-weight: 600;
+.vsat-match-live-row > b {
+	color: #5e4b9e;
 }
 
 .vsat-match-live-row select {
+	grid-column: 2;
+	width: min(100%, 4rem);
 	min-height: 2.2rem;
 	padding: 0.3rem 0.45rem;
 	color: #495e50;
@@ -6197,6 +6189,16 @@ textarea.tm-input {
 	background: #fff;
 	border: 1px solid #d8e1da;
 	border-radius: 0.5rem;
+}
+
+@container (min-width: 32rem) {
+	.vsat-match-table__column:first-child .vsat-match-live-row {
+		grid-template-columns: auto minmax(0, 1fr) 4rem;
+	}
+
+	.vsat-match-live-row select {
+		grid-column: 3;
+	}
 }
 
 .vsat-short-answer {
@@ -6771,14 +6773,7 @@ textarea.tm-input {
 		font-size: 0.63rem;
 	}
 
-	.vsat-match-table__options {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0.22rem;
-		font-size: 0.64rem;
-	}
-
 	.vsat-match-live-row {
-		grid-template-columns: 1.3rem minmax(0, 1fr) 3.7rem;
 		gap: 0.3rem;
 		padding-inline: 0.45rem;
 		font-size: 0.68rem;

@@ -12,26 +12,8 @@ const {
 } = require("../utils/http");
 
 const SORT_FIELDS = ["createdAt", "-createdAt", "grade", "-grade"];
-const VALID_TYPES = ["mcq", "tf", "short", "matching"];
+const { VALID_TYPES, normalizePairsObject, normalizeShortAnswer, normalizeChapter, pickFields } = require("../utils/questionFields");
 const MAX_RANDOM = 50;
-
-const normalizePairsObject = (pairs) => {
-	if (!pairs) return {};
-	const entries =
-		pairs instanceof Map ? Array.from(pairs.entries()) : Object.entries(pairs);
-	const out = {};
-	for (const [k, v] of entries) {
-		out[String(k)] = String(v ?? "").trim().toUpperCase();
-	}
-	return out;
-};
-
-const normalizeShortAnswer = (shortAnswer) => {
-	if (Array.isArray(shortAnswer)) {
-		return shortAnswer.join("").replace(/\s+/g, "").toUpperCase();
-	}
-	return String(shortAnswer ?? "").replace(/\s+/g, "").toUpperCase();
-};
 
 const buildAnswerSnapshot = (question) => {
 	const qType = question?.type || "mcq";
@@ -52,92 +34,9 @@ const buildAnswerSnapshot = (question) => {
 	return String(question?.correctAnswer ?? "").trim();
 };
 
-const pickFields = ({
-	type,
-	content,
-	image,
-	options,
-	correctAnswer,
-	statements,
-	shortAnswer,
-	matching,
-	explanation,
-	topic,
-	grade,
-	difficulty,
-}) => {
-	const resolvedType = VALID_TYPES.includes(type) ? type : undefined;
-
-	const fields = {
-		...(resolvedType !== undefined ? { type: resolvedType } : {}),
-		content,
-		...(image !== undefined
-			? { image: typeof image === "string" ? image.trim() : "" }
-			: {}),
-		explanation,
-		topic,
-		grade,
-		difficulty,
-	};
-
-	if (resolvedType === "tf") {
-		fields.statements = Array.isArray(statements)
-			? statements.map((s) => ({
-					key: s.key,
-					text: String(s.text ?? "").trim(),
-					answer: s.answer === "false" || s.answer === false ? "false" : "true",
-				}))
-			: statements;
-		fields.options = undefined;
-		fields.correctAnswer = undefined;
-		fields.shortAnswer = undefined;
-		fields.matching = undefined;
-	} else if (resolvedType === "short") {
-		fields.shortAnswer = normalizeShortAnswer(shortAnswer);
-		fields.options = undefined;
-		fields.correctAnswer = undefined;
-		fields.statements = undefined;
-		fields.matching = undefined;
-	} else if (resolvedType === "matching") {
-		fields.matching = matching
-			? {
-					leftItems: Array.isArray(matching.leftItems) ? matching.leftItems : [],
-					rightItems: Array.isArray(matching.rightItems) ? matching.rightItems : [],
-					pairs: normalizePairsObject(matching.pairs),
-				}
-			: matching;
-		fields.options = undefined;
-		fields.correctAnswer = undefined;
-		fields.statements = undefined;
-		fields.shortAnswer = undefined;
-	} else if (resolvedType === "mcq") {
-		fields.options = options;
-		fields.correctAnswer = correctAnswer;
-		fields.statements = undefined;
-		fields.shortAnswer = undefined;
-		fields.matching = undefined;
-	} else {
-		// Giữ tương thích khi update một phần không truyền type
-		if (options !== undefined) fields.options = options;
-		if (correctAnswer !== undefined) fields.correctAnswer = correctAnswer;
-		if (statements !== undefined) fields.statements = statements;
-		if (shortAnswer !== undefined) {
-			fields.shortAnswer = normalizeShortAnswer(shortAnswer);
-		}
-		if (matching !== undefined) {
-			fields.matching = {
-				leftItems: Array.isArray(matching.leftItems) ? matching.leftItems : [],
-				rightItems: Array.isArray(matching.rightItems) ? matching.rightItems : [],
-				pairs: normalizePairsObject(matching.pairs),
-			};
-		}
-	}
-
-	return fields;
-};
-
-const buildFilter = ({ type, grade, topic, difficulty, search }) => {
-	const filter = {};
+const buildFilter = ({ type, grade, topic, chapter, difficulty, search }) => {
+	const filter = { examOnlyFor: null };
+	if (typeof chapter === "string" && chapter.trim()) filter.chapter = normalizeChapter(chapter);
 	if (type && VALID_TYPES.includes(String(type))) {
 		filter.type = String(type);
 	}
@@ -149,7 +48,7 @@ const buildFilter = ({ type, grade, topic, difficulty, search }) => {
 };
 
 const findOwnedQuestion = async (id, user) => {
-	const question = await Question.findById(id);
+	const question = await Question.findOne({ _id: id, examOnlyFor: null });
 	if (!question) throw new HttpError(404, "Không tìm thấy câu hỏi");
 	assertOwner(question.createdBy, user);
 	return question;
@@ -192,8 +91,14 @@ exports.getQuestions = async (req, res) => {
 // Danh sách chuyên đề hiện có, dùng cho ô lọc
 exports.getTopics = async (req, res) => {
 	const filter = req.query.grade ? { grade: Number(req.query.grade) } : {};
-	const topics = await Question.distinct("topic", filter);
-	res.json(topics.sort((a, b) => a.localeCompare(b, "vi")));
+	const topics = await Question.distinct("topic", { ...filter, examOnlyFor: null });
+	res.json(topics.filter(Boolean).sort((a, b) => a.localeCompare(b, "vi")));
+};
+
+exports.getChapters = async (req, res) => {
+	const filter = buildFilter({ grade: req.query.grade });
+	const chapters = await Question.distinct("chapter", filter);
+	res.json(chapters.filter(Boolean).sort((a, b) => a.localeCompare(b, "vi", { numeric: true })));
 };
 
 // Lấy ngẫu nhiên câu hỏi theo bộ lọc để soạn đề nhanh

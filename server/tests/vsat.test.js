@@ -1,0 +1,139 @@
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { connect, disconnect, createUser } = require("./helpers");
+const User = require("../models/User");
+
+let admin, learner, student;
+before(async () => {
+	await connect();
+	admin = await createUser();
+	learner = await createUser();
+	student = await createUser();
+	await User.findByIdAndUpdate(admin._id, { role: "admin" });
+	await User.findByIdAndUpdate(learner._id, { role: "vsat" });
+});
+after(disconnect);
+
+const options = (letters) => [...letters].map((label) => ({ label, text: label }));
+const mcq = { prompt: "Chọn B", correctAnswer: "B", options: options("ABCD"), explanation: "Lời giải" };
+const sections = {
+	trueFalse: [{ prompt: "Đúng sai", statements: [true, false, true, false].map((correct, i) => ({ content: String(i), correct })) }],
+	matching: [{
+		prompt: "Nối cột", rightOptions: options("ABCDEF"),
+		leftItems: [..."BCDE"].map((correctOption, i) => ({ content: String(i), correctOption })),
+	}],
+	mcqGroups: [{ questions: [mcq] }],
+	shortAnswer: [{ prompt: "Một nửa", acceptedAnswers: ["1/2"] }],
+};
+const answers = {
+	trueFalse: [[true, false, true, false]],
+	matching: [[..."BCDE"]],
+	mcq: [["B"]],
+	shortAnswer: ["0,5"],
+};
+
+for (const key of [...Object.keys(sections), "all"]) {
+	test(`publish, take and score V-SAT: ${key}`, async () => {
+		const count = key === "all" ? 4 : 1;
+		const created = await admin.post("/api/vsat").send({
+			title: key, durationMinutes: 15, sections: key === "all" ? sections : { [key]: sections[key] },
+		}).expect(201);
+		const exam = created.body;
+		assert.equal(exam.questionCount, count);
+		assert.equal(exam.durationMinutes, 15);
+		const path = "/api/vsat/" + exam._id;
+		const list = await student.get("/api/vsat").expect(200);
+		assert.equal(list.body[0]._id, exam._id);
+		await student.get(path + "/take").expect(403);
+		const take = await learner.get(path + "/take").expect(200);
+		assert.doesNotMatch(JSON.stringify(take.body.exam), /"correct|"acceptedAnswers|"explanation/);
+		await learner.post(path + "/start").expect(201);
+		await learner.put(path + "/attempt").send({ answers }).expect(200);
+		const result = await learner.post(path + "/submit").send({}).expect(200);
+		assert.equal(result.body.rawScore, 6 * count);
+		assert.equal(result.body.maxScore, 6 * count);
+		if (key === "mcqGroups") assert.equal(result.body.exam.sections.mcqGroups[0].questions[0].explanation, "Lời giải");
+	});
+}
+
+test("reject empty exams and incomplete MCQs", async () => {
+	for (const invalid of [{}, { mcqGroups: [{ questions: [] }] }, { mcqGroups: [{ questions: [{ ...mcq, options: [] }] }] }]) {
+		await admin.post("/api/vsat").send({ title: "Test", sections: invalid }).expect(400);
+	}
+});
+
+test("hide drafts, allow existing groups and edits to a single type", async () => {
+	const created = await admin.post("/api/vsat").send({
+		title: "Draft", isActive: false, sections: { mcqGroups: [{ passage: "Dữ kiện", questions: [mcq, mcq] }] },
+	}).expect(201);
+	const list = await learner.get("/api/vsat").expect(200);
+	assert.equal(list.body.some((item) => item._id === created.body._id), false);
+	const edited = await admin.put("/api/vsat/" + created.body._id).send({
+		title: "Edited", sections: { shortAnswer: sections.shortAnswer },
+	}).expect(200);
+	assert.equal(edited.body.questionCount, 1);
+	assert.deepEqual(edited.body.sections.mcqGroups, []);
+});
+
+test("lịch sử V-SAT chỉ chứa lượt đã nộp của chính học sinh, lưu đúng đề và đáp án từng lần", async () => {
+	const exam = (await admin.post("/api/vsat").send({
+		title: "Bản đầu", sections: { ...sections, mcqGroups: [{ passage: "Dữ kiện", questions: [mcq, mcq] }] },
+	}).expect(201)).body;
+	const path = "/api/vsat/" + exam._id;
+	const start = (await learner.post(path + "/start").expect(201)).body;
+	const detail = "/api/vsat/results/" + start._id;
+	await learner.get(detail).expect(404);
+	const submitted = (await learner.post(path + "/submit").send({
+		attemptId: start._id, answers: {
+			trueFalse: [[false, false, true, null]], matching: [["A", "C", "D", "E"]],
+			mcq: [["B", "D"]], shortAnswer: ["0,5"],
+		},
+	}).expect(200)).body;
+	assert.equal(submitted.correctCount, 2);
+	assert.equal(submitted.totalQuestions, 5);
+	assert.deepEqual(submitted.correctAnswers.mcq, [["B", "B"]]);
+	assert.equal(submitted.answers.trueFalse[0][0], false);
+	assert.deepEqual(submitted.correctAnswers.matching[0], [..."BCDE"]);
+	await admin.get(detail).expect(404);
+	await student.get(detail).expect(403);
+	const next = (await learner.post(path + "/start").expect(201)).body;
+	const adminHistory = "/api/vsat/manage/results";
+	await learner.get(adminHistory).expect(403);
+	await learner.get(adminHistory + "/" + start._id).expect(403);
+	await admin.get(adminHistory + "/" + next._id).expect(404);
+	await learner.put(path + "/attempt").send({ attemptId: start._id, answers }).expect(409);
+	await learner.post(path + "/submit").send({ attemptId: start._id, answers }).expect(409);
+	const take = (await learner.get(path + "/take").expect(200)).body;
+	assert.doesNotMatch(JSON.stringify(take), /"correct|"acceptedAnswers|"explanation|"review/);
+	await learner.post(path + "/submit").send({ attemptId: next._id, answers: {} }).expect(200);
+	await admin.put(path).send({ title: "Đề mới", sections: { shortAnswer: sections.shortAnswer } }).expect(200);
+	const history = (await learner.get("/api/vsat/my-results").expect(200)).body;
+	assert.equal(history[0].title, "Bản đầu");
+	assert.equal(history[0]._id, next._id);
+	assert.equal(history[0].correctCount, 0);
+	assert.doesNotMatch(JSON.stringify(history), /"answers"|"correctAnswers"|"explanation"/);
+	assert.deepEqual((await learner.get(detail).expect(200)).body, submitted);
+	const list = (await admin.get(adminHistory + "?limit=1").expect(200)).body;
+	assert.equal(list.attempts[0]._id, next._id);
+	assert.equal(list.attempts[0].title, "Bản đầu");
+	assert.equal(list.attempts[0].rawScore, 0);
+	assert.doesNotMatch(JSON.stringify(list), /"answers"|"review"|"breakdown"|"correctAnswers"/);
+	assert.equal((await admin.get(adminHistory + "?limit=1&page=2")).body.attempts[0]._id, start._id);
+	const review = (await admin.get(adminHistory + "/" + start._id).expect(200)).body;
+	assert.ok(review.studentName);
+	assert.deepEqual(review.answers, submitted.answers);
+	assert.deepEqual(review.correctAnswers, submitted.correctAnswers);
+});
+
+test("lượt hết giờ chấm theo câu đã lưu và mở được bản đối chiếu", async () => {
+	const exam = (await admin.post("/api/vsat").send({ title: "Hết giờ", sections, durationMinutes: 1 }).expect(201)).body;
+	const path = "/api/vsat/" + exam._id;
+	const start = (await learner.post(path + "/start").expect(201)).body;
+	await learner.put(path + "/attempt").send({ answers }).expect(200);
+	await require("../models/VSATAttempt").findByIdAndUpdate(start._id, { startedAt: new Date(Date.now() - 120000) });
+	const take = (await learner.get(path + "/take").expect(200)).body;
+	assert.equal(take.expiredAttemptId, start._id);
+	const result = (await learner.get("/api/vsat/results/" + start._id).expect(200)).body;
+	assert.equal(result.timeTaken, 60);
+	assert.equal(result.correctCount, 4);
+});

@@ -20,6 +20,8 @@ before(async () => {
 	otherTeacher = await createUser("teacher");
 	student = await createUser("student");
 	const User = require("../models/User");
+	await User.updateMany({ _id: { $in: [teacher._id, otherTeacher._id] } }, { role: "teacher" });
+	await User.updateOne({ _id: student._id }, { role: "student", grade: 10 });
 	const raw = await createUser("student");
 	await User.updateOne({ _id: raw._id }, { role: "admin" });
 	admin = raw;
@@ -54,7 +56,7 @@ describe("CRUD câu hỏi", () => {
 			{ difficulty: "x" },
 			{ grade: 13 },
 			{ grade: "abc" },
-			{ topic: "" },
+			{ chapter: "a".repeat(121) },
 			{ options: [{ label: "A", text: "1" }] },
 			{
 				options: ["A", "A", "C", "D"].map((label) => ({ label, text: "x" })),
@@ -67,6 +69,22 @@ describe("CRUD câu hỏi", () => {
 			const res = await teacher.post("/api/questions").send(questionBody(overrides));
 			assert.equal(res.status, 400, JSON.stringify(overrides));
 		}
+	});
+
+	test("chỉ cần lớp, có thể thêm, lọc và bỏ chương mà không mất chủ đề cũ", async () => {
+		const base = questionBody({ grade: 11, topic: undefined, difficulty: undefined });
+		const created = await teacher.post("/api/questions").send(base).expect(201);
+		assert.equal(created.body.chapter, "");
+		const url = "/api/questions/" + created.body._id;
+		await teacher.put(url).send({ ...base, topic: "Cũ", chapter: " 2 " }).expect(200);
+		assert.deepEqual((await teacher.get("/api/questions/chapters?grade=11")).body, ["Chương 2"]);
+		assert.deepEqual((await teacher.get("/api/questions/chapters?grade=10")).body, []);
+		assert.equal((await teacher.get("/api/questions?grade=11&chapter=2")).body.total, 1);
+		const updated = await teacher.put(url).send({ ...base, chapter: "" }).expect(200);
+		assert.equal(updated.body.topic, "Cũ");
+		assert.equal(updated.body.chapter, "");
+		await teacher.post("/api/questions").send({ ...base, topic: "", chapter: "" }).expect(201);
+		await teacher.post("/api/questions").send({ ...base, grade: undefined }).expect(400);
 	});
 
 	test("tạo xong createdBy là người gọi dù client gửi giá trị khác", async () => {

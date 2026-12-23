@@ -59,12 +59,14 @@ const questionSchema = new mongoose.Schema(
 		matching: { type: matchingSchema, default: undefined },
 
 		explanation: { type: String }, // Lời giải, hiện cho học sinh sau khi nộp bài
-		topic: { type: String, required: true }, // Đại số, Hình học, Giải tích...
+		topic: { type: String, trim: true }, // Giữ dữ liệu chuyên đề của câu cũ.
+		chapter: { type: String, default: "", trim: true, maxlength: 120 },
+		examOnlyFor: { type: mongoose.Schema.Types.ObjectId, ref: "Exam", default: null },
 		grade: { type: Number, required: true }, // Lớp 10, 11, 12
 		difficulty: {
 			type: String,
 			enum: ["easy", "medium", "hard"],
-			required: true,
+			default: "medium",
 		},
 		createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 	},
@@ -116,5 +118,6 @@ questionSchema.pre("validate", function () {
 });
 
 questionSchema.index({ type: 1, grade: 1, topic: 1, difficulty: 1 });
+questionSchema.index({ examOnlyFor: 1, grade: 1, chapter: 1 });
 
 module.exports = mongoose.model("Question", questionSchema);

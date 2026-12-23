@@ -3,6 +3,7 @@ const path = require("node:path");
 const { Readable } = require("node:stream");
 const Exam = require("../models/Exam");
 const Question = require("../models/Question");
+const { prepareQuestions, saveWithQuestions } = require("../utils/examQuestions");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
 const User = require("../models/User");
@@ -43,14 +44,6 @@ const findOwnedExam = async (id, user) => {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	assertOwner(exam.createdBy, user);
 	return exam;
-};
-
-const resolveQuestionIds = async (questions) => {
-	const ids = [...new Set(questions)];
-	const found = await Question.countDocuments({ _id: { $in: ids } });
-	if (found !== ids.length)
-		throw new HttpError(400, "Có câu hỏi không tồn tại trong ngân hàng");
-	return ids;
 };
 
 const sameQuestions = (exam, ids) =>
@@ -609,11 +602,9 @@ exports.createExam = async (req, res) => {
 		description,
 		grade,
 		duration,
-		questions,
 		maxAttempts,
 		examType,
 		answerKey,
-		questionConfigs,
 		scoringMode,
 	} = req.body;
 
@@ -648,20 +639,12 @@ exports.createExam = async (req, res) => {
 		return res.status(201).json(exam);
 	}
 
-	const questionIds = await resolveQuestionIds(questions);
-	const docs = await Question.find({ _id: { $in: questionIds } }).select("type");
-	const questionsById = new Map(docs.map((d) => [String(d._id), d]));
-	const normalizedConfigs = normalizeQuestionConfigs(
-		questionConfigs,
-		questionIds,
-		questionsById,
-	);
-	const questionSolutions = normalizeQuestionSolutions(
-		req.body.questionSolutions,
-		questionIds,
-	);
+	const exam = new Exam();
+	const prepared = await prepareQuestions(req.body, exam._id, req.user._id);
+	const normalizedConfigs = normalizeQuestionConfigs(prepared.configs, prepared.ids, prepared.byId);
+	const questionSolutions = normalizeQuestionSolutions(prepared.solutions, prepared.ids);
 	const normalizedScoringMode = scoringMode === "manual" ? "manual" : "auto10";
-	const exam = await Exam.create({
+	exam.set({
 		title,
 		description,
 		grade,
@@ -669,11 +652,12 @@ exports.createExam = async (req, res) => {
 		maxAttempts,
 		examType: "bank",
 		scoringMode: normalizedScoringMode,
-		questions: questionIds,
+		questions: prepared.ids,
 		questionConfigs: normalizedConfigs,
 		questionSolutions,
 		createdBy: req.user._id,
 	});
+	await saveWithQuestions(exam, prepared.pending);
 	res.status(201).json(exam);
 };
 
@@ -681,7 +665,7 @@ exports.getExamForStudent = async (req, res) => {
 	const exam = await Exam.findById(req.params.id).populate({
 		path: "questions",
 		select:
-			"type content image options statements matching.leftItems matching.rightItems topic grade difficulty",
+			"type content image options statements.key statements.text matching.leftItems matching.rightItems chapter grade difficulty",
 	});
 	if (!exam)
 		return res.status(404).json({ message: "Không tìm thấy đề thi" });
@@ -1198,8 +1182,6 @@ exports.updateExam = async (req, res) => {
 		maxAttempts,
 		questions,
 		answerKey,
-		questionConfigs,
-		questionSolutions,
 		scoringMode,
 	} = req.body;
 
@@ -1217,8 +1199,13 @@ exports.updateExam = async (req, res) => {
 		}
 	}
 
-	if (questions) {
-		const ids = await resolveQuestionIds(questions);
+	if (exam.examType === "pdf" && questions) throw new HttpError(400, "Đề PDF không dùng danh sách câu hỏi");
+	const prepared = questions ? await prepareQuestions(req.body, exam._id, req.user._id) : null;
+	const questionSolutions = prepared ? prepared.solutions : req.body.questionSolutions;
+	const questionConfigs = prepared ? prepared.configs : req.body.questionConfigs;
+	const previousIds = exam.questions.map(String);
+	if (prepared) {
+		const { ids } = prepared;
 		if (!sameQuestions(exam, ids)) {
 			const [hasResult, hasAttempt] = await Promise.all([
 				Result.exists({ exam: exam._id }),
@@ -1248,8 +1235,9 @@ exports.updateExam = async (req, res) => {
 		exam.answerKey = normalizePdfAnswerKey(answerKey);
 		shouldRegrade = true;
 	} else if (exam.examType !== "pdf") {
-		const docs = await Question.find({ _id: { $in: exam.questions } }).select("type");
-		const questionsById = new Map(docs.map((d) => [String(d._id), d]));
+		const questionsById = prepared?.byId ?? new Map(
+			(await Question.find({ _id: { $in: exam.questions } }).select("type")).map((q) => [String(q._id), q]),
+		);
 		if (questionConfigs !== undefined) {
 			exam.questionConfigs = normalizeQuestionConfigs(
 				questionConfigs,
@@ -1276,7 +1264,11 @@ exports.updateExam = async (req, res) => {
 			scoringMode: nextScoringMode,
 		}),
 	);
-	await exam.save();
+	await saveWithQuestions(exam, prepared?.pending);
+	if (prepared) {
+		const removed = previousIds.filter((id) => !prepared.ids.includes(id));
+		if (removed.length) await Question.deleteMany({ examOnlyFor: exam._id, _id: { $in: removed } });
+	}
 
 	let regradeSummary = { regradedCount: 0, eloUpdatedStudents: 0 };
 	if (shouldRegrade) {
@@ -1302,6 +1294,7 @@ exports.deleteExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
 	const resetSummary = await clearExamResultsAndRevertElo(exam._id);
 	await exam.deleteOne();
+	await Question.deleteMany({ examOnlyFor: exam._id });
 	res.json({
 		message: "Xóa đề thi và reset toàn bộ điểm, Elo liên quan thành công",
 		...resetSummary,

@@ -1,0 +1,40 @@
+.vsat-live-group__passage > span:first-child {
+	display: block;
+	margin-bottom: .35rem;
+	color: #655695;
+	font-size: .67rem;
+	font-weight: 700;
+	letter-spacing: .07em;
+}
+.vsat-live-group__passage > span:nth-child(2) {
+	color: inherit;
+	font: inherit;
+	letter-spacing: normal;
+}
+.vsat-live-question__prompt,
+.vsat-live-group__passage,
+.vsat-truefalse-row > div,
+.vsat-match-live-row > span,
+.vsat-mcq-options label > span {
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	overflow-x: auto;
+}
+
+.vsat-truefalse-row > div {
+	/* Chừa chỗ cho phân số KaTeX, chỉ cuộn ngang với công thức dài. */
+	padding-block: .35rem;
+	overflow-y: hidden;
+}
+.vsat-truefalse-row label:focus-within,
+.vsat-mcq-options label:focus-within {
+	outline: 2px solid #5a50a5;
+	outline-offset: 2px;
+}
+.vsat-preview-panel .vsat-truefalse-row > label.is-selected,
+.vsat-import-card .vsat-truefalse-row > label.is-selected {
+	color: #fff;
+	background: #285f49;
+	border-color: #285f49;
+}

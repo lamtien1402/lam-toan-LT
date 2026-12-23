@@ -1,0 +1,60 @@
+.vsat-import {
+	width: min(68rem, 96vw);
+	max-width: 96vw;
+	max-height: 92vh;
+	max-height: 92dvh;
+	margin: auto;
+	padding: 1.25rem 1.25rem 0;
+	color: #294536;
+	background: #fff;
+	border: 1px solid #dae4df;
+	border-radius: 1rem;
+	box-shadow: 0 20px 65px #14273f33;
+	overscroll-behavior: contain;
+}
+.vsat-import::backdrop { background: #16243a80; }
+.vsat-import h2 { font-size: 1.3rem; font-weight: 700; }
+.vsat-import summary { font-size: .86rem; font-weight: 600; cursor: pointer; color: #59499a; }
+.vsat-import details { margin: .75rem 0; }
+.vsat-import textarea.tm-input { min-width: 0; width: 100%; margin-top: .5rem; font-size: .95rem; line-height: 1.55; resize: vertical; }
+.vsat-import p { margin: .4rem 0; color: #526459; font-size: .86rem; line-height: 1.55; }
+.vsat-import-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 1.25rem;
+	padding-block: .75rem;
+	border-top: 1px solid #e4ebe7;
+}
+.vsat-import-body label[for="vsat-source"] { font-weight: 700; }
+.vsat-import-card {
+	margin-top: .75rem;
+	border: 1px solid #dcd7f0;
+	border-radius: .75rem;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+.vsat-import-card > p, .vsat-import-card > details { padding: .75rem; margin: 0; background: #f5f3fd; }
+.vsat-import-card .vsat-mcq-options { grid-template-columns: minmax(0, 1fr); }
+.vsat-import .vsat-picker-row { max-height: 9rem; overflow-y: auto; }
+.vsat-import-errors, .vsat-import p[role="alert"] { font-size: .86rem; color: #9b3b21; }
+.vsat-import-errors { padding: .65rem; border-radius: .5rem; background: #fff3eb; }
+.vsat-import footer {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .7rem;
+	align-items: center;
+	justify-content: flex-end;
+	position: sticky;
+	bottom: 0;
+	background: #fff;
+	border-top: 1px solid #e4ebe7;
+	padding-block: .85rem;
+}
+.vsat-import footer p { flex: 1 1 15rem; }
+@media (max-width: 780px) {
+	.vsat-import { padding: 1rem 1rem 0; }
+	.vsat-import-body { grid-template-columns: minmax(0, 1fr); }
+	.vsat-import #vsat-source { height: 12rem; }
+	.vsat-import footer { position: static; }
+	.vsat-import footer p { flex-basis: 100%; }
+}

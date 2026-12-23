@@ -3,6 +3,7 @@ const {
 	createQuestion,
 	getQuestions,
 	getTopics,
+	getChapters,
 	getRandomQuestions,
 	updateQuestion,
 	deleteQuestion,
@@ -18,6 +19,7 @@ router.use(protect, authorize(...TEACHER_ROLES));
 router.post("/", questionRules, validate, createQuestion);
 router.get("/", getQuestions);
 router.get("/topics", getTopics);
+router.get("/chapters", getChapters);
 router.get("/random", getRandomQuestions);
 router.put("/:id", idParam(), questionRules, validate, updateQuestion);
 router.delete("/:id", idParam(), validate, deleteQuestion);

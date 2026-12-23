@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "react-toastify";
 import FieldError from "./FieldError";
 import MathFormulaInput from "./MathFormulaInput";
 import MathText from "./MathText";
 import useFieldErrors from "../hooks/useFieldErrors";
 import { getErrorMessage } from "../services/apiError";
-import axiosClient from "../services/axiosClient";
+import QuestionChapter from "./QuestionChapter";
 import {
 	extractImageFromClipboard,
 	prepareClipboardImage,
@@ -40,13 +40,13 @@ const createEmptyMatching = () => ({
 	pairs: { "1": "", "2": "", "3": "" },
 });
 
-export const EMPTY_QUESTION_FORM = {
+const EMPTY_QUESTION_FORM = {
 	type: "mcq",
 	content: "",
 	image: "",
 	imageFile: null,
 	explanation: "",
-	topic: "",
+	chapter: "",
 	grade: 12,
 	difficulty: "easy",
 	options: EMPTY_OPTIONS,
@@ -99,13 +99,13 @@ const normalizeMatchingFromQuestion = (q) => {
 	return { leftItems, rightItems, pairs };
 };
 
-export const buildQuestionPayload = (formData) => {
+const buildQuestionPayload = (formData) => {
 	const base = {
 		type: formData.type,
 		content: (formData.content || "").trim(),
 		image: (formData.image || "").trim(),
 		explanation: (formData.explanation || "").trim(),
-		topic: (formData.topic || "").trim(),
+		chapter: (formData.chapter || "").trim(),
 		grade: Number(formData.grade),
 		difficulty: formData.difficulty,
 	};
@@ -174,7 +174,7 @@ const questionToFormData = (question, defaults = {}) => {
 		image: getQuestionImage(question),
 		imageFile: null,
 		explanation: question.explanation ?? "",
-		topic: question.topic ?? "",
+		chapter: question.chapter ?? "",
 		grade: Number(question.grade) || Number(defaults.grade) || 12,
 		difficulty: question.difficulty ?? "easy",
 		options:
@@ -207,24 +207,11 @@ const QuestionEditorForm = ({
 	onSubmit,
 	renderExtraFooter,
 }) => {
-	const [topics, setTopics] = useState([]);
 	const [formData, setFormData] = useState(() =>
 		questionToFormData(initialQuestion, { grade: defaultGrade }),
 	);
 	const { errors, setErrors, showErrors, clearError, clearOnChange, fieldProps } =
 		useFieldErrors();
-
-	useEffect(() => {
-		setErrors({});
-		setFormData(questionToFormData(initialQuestion, { grade: defaultGrade }));
-	}, [initialQuestion, defaultGrade, setErrors]);
-
-	useEffect(() => {
-		axiosClient
-			.get("/questions/topics")
-			.then(({ data }) => setTopics(Array.isArray(data) ? data : []))
-			.catch(() => {});
-	}, []);
 
 	const handleTypeChange = (nextType) => {
 		setErrors({});
@@ -576,25 +563,11 @@ const QuestionEditorForm = ({
 
 			<div className="tm-form__pair">
 				<div className="tm-field">
-					<label htmlFor={`${idPrefix}-topic`} className="tm-label">
-						Chuyên đề (không bắt buộc)
+					<label htmlFor={`${idPrefix}-chapter`} className="tm-label">
+						Chương (không bắt buộc)
 					</label>
-					<input
-						id={`${idPrefix}-topic`}
-						{...fieldProps("topic")}
-						type="text"
-						list={`${idPrefix}-topics`}
-						className="tm-input"
-						value={formData.topic}
-						onChange={(e) =>
-							setFormData((prev) => ({ ...prev, topic: e.target.value }))
-						}
-					/>
-					<datalist id={`${idPrefix}-topics`}>
-						{topics.map((t) => (
-							<option key={t} value={t} />
-						))}
-					</datalist>
+					<QuestionChapter id={`${idPrefix}-chapter`} {...fieldProps("chapter")} grade={formData.grade}
+						value={formData.chapter} onChange={(e) => setFormData((prev) => ({ ...prev, chapter: e.target.value }))} />
 				</div>
 				<div className="tm-field">
 					<label htmlFor={`${idPrefix}-grade`} className="tm-label">
@@ -976,4 +949,7 @@ const QuestionEditorForm = ({
 	);
 };
 
-export default QuestionEditorForm;
+export default function QuestionEditor(props) {
+	const key = [props.initialQuestion?._id, props.initialQuestion?.updatedAt, props.defaultGrade].join("-");
+	return <QuestionEditorForm key={key} {...props} />;
+}

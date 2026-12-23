@@ -34,6 +34,8 @@ const TowerDetail = lazy(() => import("./pages/Tower/TowerDetail"));
 const TowerManager = lazy(() => import("./pages/Tower/TowerManager"));
 const VSATList = lazy(() => import("./pages/VSAT/VSATList"));
 const VSATTake = lazy(() => import("./pages/VSAT/VSATTake"));
+const VSATResult = lazy(() => import("./pages/VSAT/VSATResult"));
+const VSATAdminHistory = lazy(() => import("./pages/VSAT/VSATAdminHistory"));
 const VSATManager = lazy(() => import("./pages/VSAT/VSATManager"));
 const SubjectComingSoon = lazy(() => import("./pages/SubjectComingSoon"));
 
@@ -46,7 +48,6 @@ const studentOnly = (element) => (
 const adminOnly = (element) => (
 	<ProtectedRoute allowedRoles={ADMIN_ROLES}>{element}</ProtectedRoute>
 );
-const towerViewerRoles = [...LEARNER_ROLES, ...ADMIN_ROLES];
 const vsatViewerRoles = [...VSAT_ROLES, ...ADMIN_ROLES];
 
 const NotFound = () => (
@@ -123,19 +124,23 @@ function App() {
 					/>
 					<Route
 						path="towers"
-						element={<ProtectedRoute allowedRoles={towerViewerRoles}><TowerList /></ProtectedRoute>}
+						element={<ProtectedRoute allowedRoles={ADMIN_ROLES}><TowerList /></ProtectedRoute>}
 					/>
 					<Route
 						path="towers/:id"
-						element={<ProtectedRoute allowedRoles={towerViewerRoles}><TowerDetail /></ProtectedRoute>}
+						element={<ProtectedRoute allowedRoles={ADMIN_ROLES}><TowerDetail /></ProtectedRoute>}
 					/>
 					<Route
 						path="vsat"
-						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATList /></ProtectedRoute>}
+						element={<VSATList />}
 					/>
 					<Route
 						path="vsat/:id/take"
 						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATTake /></ProtectedRoute>}
+					/>
+					<Route
+						path="vsat/results/:id"
+						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATResult /></ProtectedRoute>}
 					/>
 					<Route
 						path="chemistry"
@@ -153,6 +158,11 @@ function App() {
 						path="admin/towers"
 						element={adminOnly(<TowerManager />)}
 					/>
+					<Route
+						path="admin/vsat/history"
+						element={adminOnly(<VSATAdminHistory />)}
+					/>
+					<Route path="admin/vsat/history/:id" element={adminOnly(<VSATResult management />)} />
 					<Route
 						path="admin/vsat"
 						element={adminOnly(<VSATManager />)}

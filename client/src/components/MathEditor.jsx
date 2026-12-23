@@ -10,6 +10,7 @@ const MathEditor = ({
 	id,
 	className = "",
 	required = true,
+	showPreview = true,
 	maxLength,
 }) => (
 	<div className={`tm-field ${className}`.trim()}>
@@ -27,7 +28,7 @@ const MathEditor = ({
 			onValueChange={onChange}
 			placeholder={placeholder}
 		/>
-		{value && (
+		{showPreview && value && (
 			<div className="tm-preview tm-preview--editor">
 				<span className="tm-preview__label">Xem trước</span>
 				<MathText>{value}</MathText>

@@ -45,7 +45,7 @@ const mcqSchema = new mongoose.Schema(
 
 const mcqGroupSchema = new mongoose.Schema(
 	{
-		passage: { type: String, required: true },
+		passage: { type: String, default: "" },
 		imageUrl: { type: String, default: "" },
 		questions: { type: [mcqSchema], required: true },
 	},

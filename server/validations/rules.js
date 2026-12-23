@@ -224,8 +224,9 @@ exports.questionRules = [
 		}),
 
 	body("grade", "Khối lớp phải từ 1 đến 12").isInt(gradeOptions).toInt(),
-	body("topic", "Chuyên đề không được để trống").isString().trim().notEmpty(),
-	body("difficulty", "Độ khó không hợp lệ").isIn(["easy", "medium", "hard"]),
+	body("topic", "Chuyên đề phải là văn bản").optional().isString().trim(),
+	body("chapter", "Chương phải là văn bản tối đa 120 ký tự").optional().isString().trim().isLength({ max: 120 }),
+	body("difficulty", "Độ khó không hợp lệ").optional().isIn(["easy", "medium", "hard"]),
 	body("explanation", "Lời giải phải là văn bản").optional().isString(),
 ];
 

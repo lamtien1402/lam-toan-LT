@@ -7,7 +7,6 @@ import VSATImageField from "../../components/VSATImageField";
 import LoadingState from "../../components/LoadingState";
 import {
 	canManage,
-	DIFFICULTY_LABELS,
 	GRADES,
 	MCQ_OPTIONS,
 	TF_OPTIONS,
@@ -16,7 +15,8 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-import QuestionEditorForm from "../../components/QuestionEditorForm";
+import BankExamComposer from "./BankExamComposer";
+import { bankError, bankPayload, bankTotal, loadBankRows } from "./bankDraft";
 
 const EXAM_CATEGORY_OPTIONS = [
 	{ value: "", label: "-- Chọn thể loại đề --" },
@@ -28,36 +28,6 @@ const EXAM_CATEGORY_OPTIONS = [
 	{ value: "topic", label: "Đề theo chuyên đề" },
 	{ value: "vsat", label: "Đề VSAT" },
 ];
-
-const QUESTION_TYPE_LABELS = {
-	mcq: "Trắc nghiệm",
-	tf: "Đúng / Sai (4 ý)",
-	short: "Trả lời ngắn (4 ô)",
-	matching: "Ghép cột (VSAT)",
-};
-
-const getDefaultBankPoints = (question) => {
-	if (!question) return 0.25;
-	if (question.type === "short") return 0.5;
-	return 0.25;
-};
-
-const getBankUnitMultiplier = (question) => {
-	const qType = question?.type || "mcq";
-	if (qType === "tf") {
-		const count = Array.isArray(question?.statements)
-			? question.statements.length
-			: 4;
-		return Math.max(1, count);
-	}
-	if (qType === "matching") {
-		const count = Array.isArray(question?.matching?.leftItems)
-			? question.matching.leftItems.length
-			: 2;
-		return Math.max(1, count);
-	}
-	return 1;
-};
 
 const parseShortChars = (str = "") => {
 	const cleaned = String(str).slice(0, 4).split("");
@@ -205,58 +175,8 @@ const ExamCreate = () => {
 	const [editingRowId, setEditingRowId] = useState(null);
 	const shortInputRefs = useRef({});
 
-	// Dành cho đề từ ngân hàng câu hỏi
-	const [bankQuestions, setBankQuestions] = useState([]);
-	const [bankLoading, setBankLoading] = useState(isEdit);
-	const [selectedQuestions, setSelectedQuestions] = useState([]);
-	const [questionPoints, setQuestionPoints] = useState({});
-	const [questionSolutions, setQuestionSolutions] = useState({});
-	const [bankSearch, setBankSearch] = useState("");
-	const [bankTypeFilter, setBankTypeFilter] = useState("");
-	const [showManualModal, setShowManualModal] = useState(false);
-	const [saveManualToBank, setSaveManualToBank] = useState(true);
-	const [manualSaving, setManualSaving] = useState(false);
-	const [customQuestions, setCustomQuestions] = useState([]);
-
-	const handleCreateManualQuestion = async (payload) => {
-		setManualSaving(true);
-		try {
-			let created = {
-				...payload,
-				_id: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-				isManualOnly: !saveManualToBank,
-			};
-
-			if (saveManualToBank) {
-				const { data } = await axiosClient.post("/questions", payload);
-				created = data?.question || data?._id ? data : { ...payload, ...data };
-				toast.success("Đã lưu câu hỏi vào ngân hàng và thêm vào đề!");
-			} else {
-				setCustomQuestions((prev) => [...prev, created]);
-				toast.success("Đã thêm câu hỏi thủ công vào đề!");
-			}
-
-			const qId = created._id;
-			setBankQuestions((prev) => [created, ...prev]);
-			setSelectedQuestions((prev) => (prev.includes(qId) ? prev : [...prev, qId]));
-			setQuestionPoints((prev) => ({
-				...prev,
-				[String(qId)]: getDefaultBankPoints(created),
-			}));
-			setQuestionSolutions((prev) => ({
-				...prev,
-				[String(qId)]: {
-					showExplanation: Boolean(created.explanation),
-					explanation: created.explanation || "",
-					explanationImageUrl: "",
-				},
-			}));
-			setShowManualModal(false);
-			return { reset: true };
-		} finally {
-			setManualSaving(false);
-		}
-	};
+	const [bankRows, setBankRows] = useState([]);
+	const [selected, select] = useState(1);
 
 	useEffect(() => {
 		if (!isEdit) return;
@@ -278,8 +198,6 @@ const ExamCreate = () => {
 				setScoringMode(data.scoringMode === "manual" ? "manual" : "auto10");
 
 				if (data.examType === "pdf") {
-					setQuestionSolutions({});
-					setQuestionPoints({});
 					setExistingPdfUrl(data.pdfUrl || "");
 					const savedKey = Array.isArray(data.answerKey) ? data.answerKey : [];
 					setMcqCount(savedKey.filter((q) => q.type === "mcq").length);
@@ -305,49 +223,8 @@ const ExamCreate = () => {
 						})),
 					);
 				} else {
-					const populatedQuestions = data.questions || [];
-					const qIds = populatedQuestions.map((q) => q._id || q);
-					setSelectedQuestions(qIds);
-					setBankQuestions((prev) => {
-						const map = new Map(prev.map((q) => [String(q._id), q]));
-						for (const q of populatedQuestions) {
-							if (q && typeof q === "object" && q._id) {
-								map.set(String(q._id), q);
-							}
-						}
-						return Array.from(map.values());
-					});
-
-					const pointsMap = {};
-					for (const cfg of data.questionConfigs || []) {
-						if (cfg?.questionId) {
-							pointsMap[String(cfg.questionId)] = Number(cfg.points) || 0;
-						}
-					}
-					for (const q of populatedQuestions) {
-						if (q && typeof q === "object" && q._id) {
-							const key = String(q._id);
-							if (pointsMap[key] === undefined) {
-								pointsMap[key] = getDefaultBankPoints(q);
-							}
-						}
-					}
-					setQuestionPoints(pointsMap);
-
-					setQuestionSolutions(
-						Object.fromEntries(
-							(data.questionSolutions || []).map((solution) => [
-								String(solution.questionId),
-								{
-									showExplanation:
-										solution.showExplanation ??
-										Boolean(solution.explanation || solution.explanationImageUrl),
-									explanation: solution.explanation || "",
-									explanationImageUrl: solution.explanationImageUrl || "",
-								},
-							]),
-						),
-					);
+					setBankRows(loadBankRows(data));
+					select(1);
 				}
 			} catch (error) {
 				toast.error(getErrorMessage(error, "Không thể tải thông tin đề thi"));
@@ -358,48 +235,6 @@ const ExamCreate = () => {
 		};
 		loadExam();
 	}, [id, isEdit, navigate, user]);
-
-	useEffect(() => {
-		if (examType !== "bank") return;
-		let isCurrent = true;
-		setBankLoading(true);
-		axiosClient
-			.get("/questions", { params: { grade, limit: 200 } })
-			.then(({ data }) => {
-				if (!isCurrent) return;
-				const list = Array.isArray(data) ? data : data.questions || [];
-				setBankQuestions((prev) => {
-					const map = new Map();
-					for (const item of list) map.set(String(item._id), item);
-					for (const custom of customQuestions) {
-						map.set(String(custom._id), custom);
-					}
-					for (const item of prev) {
-						if (!map.has(String(item._id))) {
-							map.set(String(item._id), item);
-						}
-					}
-					return Array.from(map.values());
-				});
-				setQuestionPoints((prev) => {
-					const next = { ...prev };
-					for (const q of list) {
-						const key = String(q._id);
-						if (next[key] === undefined) {
-							next[key] = getDefaultBankPoints(q);
-						}
-					}
-					return next;
-				});
-			})
-			.catch(() => {})
-			.finally(() => {
-				if (isCurrent) setBankLoading(false);
-			});
-		return () => {
-			isCurrent = false;
-		};
-	}, [examType, grade, customQuestions]);
 
 	const handleCountsChange = (nextMcq, nextTf, nextShort) => {
 		const m = Math.max(0, Math.min(100, Number(nextMcq) || 0));
@@ -480,68 +315,11 @@ const ExamCreate = () => {
 		);
 	};
 
-	const applyBankBulkPoints = (type, value) => {
-		const pts = Math.max(0, Number(value) || 0);
-		setQuestionPoints((prev) => {
-			const next = { ...prev };
-			for (const qId of selectedQuestions) {
-				const q = bankQuestions.find((item) => String(item._id) === String(qId));
-				if ((q?.type || "mcq") === type) {
-					next[String(qId)] = pts;
-				}
-			}
-			return next;
-		});
-	};
-
-	const ensureSolutionInit = (qId) => {
-		const bankQuestion = bankQuestions.find(
-			(question) => String(question._id) === String(qId),
-		);
-		setQuestionSolutions((current) =>
-			current[qId]
-				? current
-				: {
-						...current,
-						[qId]: {
-							showExplanation: Boolean(bankQuestion?.explanation),
-							explanation: bankQuestion?.explanation || "",
-							explanationImageUrl: "",
-						},
-					},
-		);
-		setQuestionPoints((prev) =>
-			prev[String(qId)] !== undefined
-				? prev
-				: { ...prev, [String(qId)]: getDefaultBankPoints(bankQuestion) },
-		);
-	};
-
-	const toggleBankQuestion = (qId) => {
-		if (selectedQuestions.includes(qId)) {
-			setSelectedQuestions((prev) => prev.filter((item) => item !== qId));
-			return;
-		}
-		ensureSolutionInit(qId);
-		setSelectedQuestions((prev) => (prev.includes(qId) ? prev : [...prev, qId]));
-	};
-
 	const updatePdfSolution = (rowId, patch) => updateRow(rowId, patch);
-	const updateBankSolution = (questionId, patch) =>
-		setQuestionSolutions((current) => ({
-			...current,
-			[questionId]: { ...(current[questionId] || {}), ...patch },
-		}));
 
 	const totalMaxScore = answerKey.reduce((sum, item) => {
 		const pts = Number(item.points) || 0;
 		return sum + (item.type === "tf" ? pts * 4 : pts);
-	}, 0);
-
-	const bankTotalMaxScore = selectedQuestions.reduce((sum, qId) => {
-		const q = bankQuestions.find((item) => String(item._id) === String(qId));
-		const pts = Number(questionPoints[String(qId)] ?? getDefaultBankPoints(q)) || 0;
-		return sum + pts * getBankUnitMultiplier(q);
 	}, 0);
 
 	const renderEditableQuestionNumber = (item) => {
@@ -676,22 +454,20 @@ const ExamCreate = () => {
 			}
 		}
 
-		const incompleteSolution =
-			examType === "pdf"
-				? answerKey.find(
-						(question) =>
-							question.showExplanation &&
-							!String(question.explanation || "").trim() &&
-							!question.explanationImageUrl,
-					)
-				: selectedQuestions.find((questionId) => {
-						const solution = questionSolutions[questionId] || {};
-						return (
-							solution.showExplanation &&
-							!String(solution.explanation || "").trim() &&
-							!solution.explanationImageUrl
-						);
-					});
+		if (examType === "bank") {
+			if (!bankRows.length) return toast.error("Hãy thêm ít nhất một câu hỏi.");
+			const index = bankRows.findIndex(bankError);
+			if (index >= 0) {
+				select(index + 1);
+				toast.error(`Câu ${index + 1} ${bankError(bankRows[index])}.`);
+				document.querySelector(".vsat-picker")?.scrollIntoView();
+				return;
+			}
+			if (bankTotal(bankRows) <= 0) return toast.error("Tổng điểm phải lớn hơn 0.");
+		}
+
+		const incompleteSolution = examType === "pdf" && answerKey.some((question) =>
+			question.showExplanation && !String(question.explanation || "").trim() && !question.explanationImageUrl);
 		if (incompleteSolution) {
 			toast.error(
 				"Vui lòng nhập nội dung hoặc thêm ảnh cho mỗi lời giải đã bật.",
@@ -716,35 +492,6 @@ const ExamCreate = () => {
 				explanationImageUrl: item.explanationImageUrl || "",
 			}));
 
-			const normalizedConfigs = selectedQuestions.map((questionId) => {
-				const q = bankQuestions.find(
-					(item) => String(item._id) === String(questionId),
-				);
-				const pts =
-					questionPoints[String(questionId)] ?? getDefaultBankPoints(q);
-				return {
-					questionId,
-					points: Math.max(0, Number(pts) || 0),
-				};
-			});
-
-			const normalizedSolutions = selectedQuestions.map((questionId) => {
-				const question = bankQuestions.find(
-					(item) => String(item._id) === String(questionId),
-				);
-				const solution = questionSolutions[questionId] || {
-					showExplanation: Boolean(question?.explanation),
-					explanation: question?.explanation || "",
-					explanationImageUrl: "",
-				};
-				return {
-					questionId,
-					showExplanation: Boolean(solution.showExplanation),
-					explanation: String(solution.explanation || "").trim(),
-					explanationImageUrl: solution.explanationImageUrl || "",
-				};
-			});
-
 			if (isEdit) {
 				const payload = {
 					title: title.trim(),
@@ -757,15 +504,7 @@ const ExamCreate = () => {
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
 				} else {
-					if (selectedQuestions.length === 0) {
-						toast.error("Vui lòng chọn ít nhất 1 câu hỏi");
-						setSubmitting(false);
-						return;
-					}
-					payload.scoringMode = scoringMode;
-					payload.questions = selectedQuestions;
-					payload.questionConfigs = normalizedConfigs;
-					payload.questionSolutions = normalizedSolutions;
+					Object.assign(payload, { scoringMode, ...bankPayload(bankRows) });
 				}
 				await axiosClient.put(`/exams/${id}`, payload);
 				toast.success("Cập nhật đề thi và bảng điểm thành công!");
@@ -795,11 +534,6 @@ const ExamCreate = () => {
 				toast.success("Tạo đề thi PDF thành công!");
 				navigate("/exams");
 			} else {
-				if (selectedQuestions.length === 0) {
-					toast.error("Vui lòng chọn ít nhất 1 câu hỏi từ ngân hàng");
-					setSubmitting(false);
-					return;
-				}
 				await axiosClient.post("/exams", {
 					title: title.trim(),
 					description: description.trim(),
@@ -809,9 +543,7 @@ const ExamCreate = () => {
 					maxAttempts: Number(maxAttempts) || 0,
 					examType: "bank",
 					scoringMode,
-					questions: selectedQuestions,
-					questionConfigs: normalizedConfigs,
-					questionSolutions: normalizedSolutions,
+					...bankPayload(bankRows),
 				});
 				toast.success("Tạo đề thi thành công!");
 				navigate("/exams");
@@ -831,42 +563,6 @@ const ExamCreate = () => {
 	const tfRows = answerKey.filter((q) => q.type === "tf");
 	const shortRows = answerKey.filter((q) => q.type === "short");
 
-	const filteredBank = bankQuestions.filter((q) => {
-		const qType = q.type || "mcq";
-		const matchType = !bankTypeFilter || qType === bankTypeFilter;
-		const matchSearch = (q.content || "")
-			.toLowerCase()
-			.includes(bankSearch.toLowerCase());
-		return matchType && matchSearch;
-	});
-
-	const selectedTypeCounts = selectedQuestions.reduce((acc, qId) => {
-		const q = bankQuestions.find((item) => String(item._id) === String(qId));
-		const t = q?.type || "mcq";
-		acc[t] = (acc[t] || 0) + 1;
-		return acc;
-	}, {});
-
-	const allFilteredSelected =
-		filteredBank.length > 0 &&
-		filteredBank.every((q) => selectedQuestions.includes(q._id));
-
-	const toggleSelectAllFiltered = () => {
-		const filteredIds = filteredBank.map((q) => q._id);
-		if (allFilteredSelected) {
-			setSelectedQuestions((prev) =>
-				prev.filter((idItem) => !filteredIds.includes(idItem)),
-			);
-		} else {
-			filteredIds.forEach(ensureSolutionInit);
-			setSelectedQuestions((prev) =>
-				Array.from(new Set([...prev, ...filteredIds])),
-			);
-		}
-	};
-
-	const bankSummaryScore = parseFloat(bankTotalMaxScore.toFixed(2));
-
 	return (
 		<div className="tm-page">
 			<header className="tm-pagehead">
@@ -877,7 +573,7 @@ const ExamCreate = () => {
 					<p className="tm-subtitle">
 						{isEdit
 							? "Cập nhật thông tin đề thi, đáp án và điểm số từng câu."
-							: "Tải lên đề PDF kèm phiếu đáp án hoặc chọn câu hỏi từ ngân hàng."}
+							: "Soạn thủ công, dán đề, chọn từ ngân hàng hoặc tải đề PDF kèm bảng đáp án."}
 					</p>
 				</div>
 				<Link
@@ -911,7 +607,6 @@ const ExamCreate = () => {
 								value={grade}
 								onChange={(e) => {
 									setGrade(Number(e.target.value));
-									if (examType === "bank") setBankLoading(true);
 								}}>
 								{GRADES.map((g) => (
 									<option key={g} value={g}>
@@ -970,10 +665,9 @@ const ExamCreate = () => {
 									onChange={(e) => {
 										const nextType = e.target.value;
 										setExamType(nextType);
-										setBankLoading(nextType === "bank");
 									}}>
 									<option value="pdf">Đề file PDF + Bảng đáp án</option>
-									<option value="bank">Chọn từ Ngân hàng câu hỏi</option>
+									<option value="bank">Soạn thủ công / Ngân hàng câu hỏi</option>
 								</select>
 							</label>
 						)}
@@ -1535,399 +1229,9 @@ const ExamCreate = () => {
 						</div>
 					</section>
 				) : (
-					<section className="tm-sheet tm-stack">
-						<div
-							style={{
-								display: "flex",
-								justifyContent: "space-between",
-								alignItems: "center",
-								flexWrap: "wrap",
-								gap: "0.65rem",
-							}}>
-							<div>
-								<h2 className="tm-heading" style={{ margin: 0 }}>
-									2. Chọn câu hỏi từ ngân hàng ({selectedQuestions.length} câu đã
-									chọn)
-								</h2>
-								{selectedQuestions.length > 0 && (
-									<div
-										className="tm-meta"
-										style={{ marginTop: "0.3rem", gap: "0.4rem" }}>
-										{Object.entries(selectedTypeCounts).map(([type, count]) => (
-											<span key={type} className="tm-tag">
-												{QUESTION_TYPE_LABELS[type] || type}: {count}
-											</span>
-										))}
-									</div>
-								)}
-							</div>
-							<div
-								style={{
-									display: "flex",
-									gap: "0.5rem",
-									flexWrap: "wrap",
-									alignItems: "center",
-								}}>
-								<span className="tm-badge tm-badge--open">
-									{scoringMode === "manual"
-										? `Tổng điểm đề: ${bankSummaryScore} điểm`
-										: `Quy đổi thang 10 (tổng cấu hình: ${bankSummaryScore}đ)`}
-								</span>
-								<button
-									type="button"
-									className="tm-btn tm-btn--primary"
-									onClick={() => setShowManualModal(true)}>
-									+ Tạo câu thủ công
-								</button>
-								<select
-									className="tm-input"
-									value={bankTypeFilter}
-									onChange={(e) => setBankTypeFilter(e.target.value)}
-									style={{ minWidth: "175px" }}>
-									<option value="">Tất cả dạng câu</option>
-									<option value="mcq">Trắc nghiệm</option>
-									<option value="tf">Đúng / Sai (4 ý)</option>
-									<option value="short">Trả lời ngắn (4 ô)</option>
-									<option value="matching">Ghép cột (VSAT)</option>
-								</select>
-								<input
-									type="text"
-									className="tm-input"
-									style={{ maxWidth: "280px" }}
-									placeholder="Tìm nội dung câu hỏi..."
-									value={bankSearch}
-									onChange={(e) => setBankSearch(e.target.value)}
-								/>
-								{filteredBank.length > 0 && (
-									<button
-										type="button"
-										className="tm-btn tm-btn--ghost"
-										onClick={toggleSelectAllFiltered}>
-										{allFilteredSelected
-											? "Bỏ chọn nhóm lọc"
-											: `Chọn nhóm lọc (${filteredBank.length})`}
-									</button>
-								)}
-							</div>
-						</div>
-
-						<div
-							style={{
-								display: "flex",
-								flexWrap: "wrap",
-								gap: "0.75rem",
-								padding: "0.65rem 0.85rem",
-								borderRadius: "8px",
-								border: "1px solid #d7e3dc",
-								background: "#f8fafc",
-							}}>
-							<label
-								style={{
-									display: "flex",
-									alignItems: "center",
-									gap: "0.45rem",
-									cursor: "pointer",
-									fontWeight: 600,
-								}}>
-								<input
-									type="radio"
-									name="scoringMode"
-									checked={scoringMode === "auto10"}
-									onChange={() => setScoringMode("auto10")}
-								/>
-								<span>Chia tỉ lệ thang 10 (auto10)</span>
-							</label>
-							<label
-								style={{
-									display: "flex",
-									alignItems: "center",
-									gap: "0.45rem",
-									cursor: "pointer",
-									fontWeight: 600,
-								}}>
-								<input
-									type="radio"
-									name="scoringMode"
-									checked={scoringMode === "manual"}
-									onChange={() => setScoringMode("manual")}
-								/>
-								<span>Tính theo điểm cấu hình thủ công (manual)</span>
-							</label>
-						</div>
-
-						<div
-							style={{
-								maxHeight: "420px",
-								overflowY: "auto",
-								display: "flex",
-								flexDirection: "column",
-								gap: "0.5rem",
-							}}>
-							{bankLoading ? (
-								<LoadingState message="Đang tải câu hỏi..." />
-							) : filteredBank.length === 0 ? (
-								<p className="tm-state">Không có câu hỏi phù hợp.</p>
-							) : (
-								filteredBank.map((q) => {
-									const qType = q.type || "mcq";
-									const checked = selectedQuestions.includes(q._id);
-									return (
-										<label
-											key={q._id}
-											style={{
-												display: "flex",
-												alignItems: "flex-start",
-												gap: "0.65rem",
-												padding: "0.65rem",
-												border: checked
-													? "1px solid #164e3f"
-													: "1px solid #e2e8f0",
-												borderRadius: "8px",
-												background: checked ? "#f0fdf4" : "#fff",
-												cursor: "pointer",
-											}}>
-											<input
-												type="checkbox"
-												checked={checked}
-												onChange={() => toggleBankQuestion(q._id)}
-											/>
-											<div style={{ flex: 1 }}>
-												<MathText>{q.content}</MathText>
-												<div
-													className="tm-meta"
-													style={{ marginTop: "0.25rem", gap: "0.45rem" }}>
-													<span className="tm-tag">
-														{QUESTION_TYPE_LABELS[qType] || qType}
-													</span>
-													{q.topic && <span className="tm-tag">{q.topic}</span>}
-													<span>{DIFFICULTY_LABELS[q.difficulty]}</span>
-												</div>
-											</div>
-										</label>
-									);
-								})
-							)}
-						</div>
-
-						{selectedQuestions.length > 0 && (
-							<div className="tm-stack" style={{ gap: "0.75rem" }}>
-								<div
-									style={{
-										display: "flex",
-										justifyContent: "space-between",
-										alignItems: "center",
-										flexWrap: "wrap",
-										gap: "0.5rem",
-									}}>
-									<h3 className="tm-heading" style={{ margin: 0 }}>
-										3. Cấu hình điểm từng dạng & từng câu (đáp án lấy từ ngân hàng)
-									</h3>
-								</div>
-
-								<div className="tm-filters tm-filters--four">
-									{selectedTypeCounts.mcq > 0 && (
-										<label className="tm-field">
-											<span className="tm-label">Đặt nhanh điểm / câu TN</span>
-											<input
-												type="number"
-												step="any"
-												min={0}
-												className="tm-input"
-												placeholder="VD: 0.25"
-												onChange={(e) =>
-													applyBankBulkPoints("mcq", e.target.value)
-												}
-											/>
-										</label>
-									)}
-									{selectedTypeCounts.tf > 0 && (
-										<label className="tm-field">
-											<span className="tm-label">Đặt nhanh điểm / ý Đ/S</span>
-											<input
-												type="number"
-												step="any"
-												min={0}
-												className="tm-input"
-												placeholder="VD: 0.25"
-												onChange={(e) =>
-													applyBankBulkPoints("tf", e.target.value)
-												}
-											/>
-										</label>
-									)}
-									{selectedTypeCounts.short > 0 && (
-										<label className="tm-field">
-											<span className="tm-label">
-												Đặt nhanh điểm / câu Trả lời ngắn
-											</span>
-											<input
-												type="number"
-												step="any"
-												min={0}
-												className="tm-input"
-												placeholder="VD: 0.5"
-												onChange={(e) =>
-													applyBankBulkPoints("short", e.target.value)
-												}
-											/>
-										</label>
-									)}
-									{selectedTypeCounts.matching > 0 && (
-										<label className="tm-field">
-											<span className="tm-label">
-												Đặt nhanh điểm / cặp Ghép cột
-											</span>
-											<input
-												type="number"
-												step="any"
-												min={0}
-												className="tm-input"
-												placeholder="VD: 0.25"
-												onChange={(e) =>
-													applyBankBulkPoints("matching", e.target.value)
-												}
-											/>
-										</label>
-									)}
-								</div>
-
-								<div
-									style={{
-										display: "flex",
-										flexDirection: "column",
-										gap: "0.45rem",
-									}}>
-									{selectedQuestions.map((questionId, index) => {
-										const q = bankQuestions.find(
-											(item) => String(item._id) === String(questionId),
-										);
-										const qType = q?.type || "mcq";
-										const pts =
-											questionPoints[String(questionId)] ??
-											getDefaultBankPoints(q);
-										const multiplier = getBankUnitMultiplier(q);
-										const unitLabel =
-											qType === "tf"
-												? "Điểm / ý"
-												: qType === "matching"
-													? "Điểm / cặp"
-													: "Điểm / câu";
-
-										return (
-											<div
-												key={questionId}
-												style={{
-													display: "flex",
-													alignItems: "center",
-													justifyContent: "space-between",
-													gap: "0.75rem",
-													padding: "0.55rem 0.75rem",
-													border: "1px solid #d7e3dc",
-													borderRadius: "8px",
-													background: "#fff",
-													flexWrap: "wrap",
-												}}>
-												<div
-													style={{
-														display: "flex",
-														alignItems: "center",
-														gap: "0.5rem",
-														flex: 1,
-														minWidth: "220px",
-													}}>
-													<strong>Câu {index + 1}</strong>
-													<span className="tm-tag">
-														{QUESTION_TYPE_LABELS[qType] || qType}
-													</span>
-													<span className="tm-meta" style={{ margin: 0 }}>
-														Đáp án từ ngân hàng
-													</span>
-												</div>
-
-												<div
-													style={{
-														display: "flex",
-														alignItems: "center",
-														gap: "0.5rem",
-													}}>
-													<span style={{ fontSize: "0.85rem" }}>
-														{unitLabel}:
-													</span>
-													<input
-														type="number"
-														step="any"
-														min={0}
-														value={pts}
-														onChange={(e) => {
-															const val = Math.max(0, Number(e.target.value));
-															setQuestionPoints((prev) => ({
-																...prev,
-																[String(questionId)]: val,
-															}));
-														}}
-														style={{
-															width: "72px",
-															padding: "0.25rem 0.45rem",
-															borderRadius: "6px",
-															border: "1px solid #cbd5e1",
-															textAlign: "right",
-														}}
-													/>
-													<span
-														className="tm-meta"
-														style={{ margin: 0, minWidth: "74px" }}>
-														(Tối đa{" "}
-														{parseFloat((pts * multiplier).toFixed(2))}đ)
-													</span>
-													<button
-														type="button"
-														className="tm-btn tm-btn--ghost"
-														style={{ padding: "0.2rem 0.5rem" }}
-														onClick={() => toggleBankQuestion(questionId)}>
-														Bỏ
-													</button>
-												</div>
-											</div>
-										);
-									})}
-								</div>
-							</div>
-						)}
-
-						{selectedQuestions.length > 0 && (
-							<div className="exam-solutions-list">
-								<div className="exam-solutions-list__heading">
-									<h3>Lời giải chi tiết theo câu</h3>
-									<p>
-										Bật lời giải cho câu đã chọn; lời giải có thể gồm công thức và
-										ảnh.
-									</p>
-								</div>
-								{selectedQuestions.map((questionId, index) => {
-									const question = bankQuestions.find(
-										(item) => String(item._id) === String(questionId),
-									);
-									const solution = questionSolutions[questionId] || {
-										showExplanation: Boolean(question?.explanation),
-										explanation: question?.explanation || "",
-										explanationImageUrl: "",
-									};
-									return (
-										<QuestionSolutionEditor
-											key={questionId}
-											idPrefix={`bank-${questionId}`}
-											questionNumber={index + 1}
-											questionPreview={question?.content || ""}
-											value={solution}
-											onChange={(patch) =>
-												updateBankSolution(questionId, patch)
-											}
-										/>
-									);
-								})}
-							</div>
-						)}
-					</section>
+					<BankExamComposer grade={grade} rows={bankRows} setRows={setBankRows}
+						selected={selected} select={select} scoringMode={scoringMode} setScoringMode={setScoringMode}
+						saving={submitting} isEdit={isEdit} />
 				)}
 
 				<div className="tm-actions" style={{ justifyContent: "flex-end" }}>
@@ -1948,61 +1252,6 @@ const ExamCreate = () => {
 					</button>
 				</div>
 			</form>
-
-			{showManualModal && (
-				<div
-					style={{
-						position: "fixed",
-						inset: 0,
-						zIndex: 1200,
-						background: "rgba(15, 23, 42, 0.55)",
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
-						padding: "1rem",
-					}}
-					onClick={() => !manualSaving && setShowManualModal(false)}>
-					<div
-						className="tm-sheet"
-						style={{
-							width: "min(760px, 100%)",
-							maxHeight: "90vh",
-							overflowY: "auto",
-						}}
-						onClick={(e) => e.stopPropagation()}>
-						<h2 className="tm-heading" style={{ marginTop: 0 }}>
-							Tạo câu hỏi thủ công (4 định dạng)
-						</h2>
-						<QuestionEditorForm
-							idPrefix="exam-manual-q"
-							defaultGrade={grade}
-							submitLabel="Thêm vào đề thi"
-							submitting={manualSaving}
-							showCancel
-							onCancel={() => setShowManualModal(false)}
-							onSubmit={handleCreateManualQuestion}
-							renderExtraFooter={() => (
-								<label
-									style={{
-										display: "flex",
-										alignItems: "center",
-										gap: "0.5rem",
-										marginBottom: "0.75rem",
-										fontWeight: 600,
-										cursor: "pointer",
-									}}>
-									<input
-										type="checkbox"
-										checked={saveManualToBank}
-										onChange={(e) => setSaveManualToBank(e.target.checked)}
-									/>
-									<span>Lưu luôn câu hỏi này vào Ngân hàng câu hỏi</span>
-								</label>
-							)}
-						/>
-					</div>
-				</div>
-			)}
 		</div>
 	);
 };

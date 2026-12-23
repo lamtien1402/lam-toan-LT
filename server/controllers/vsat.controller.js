@@ -1,10 +1,16 @@
 const VSATExam = require("../models/VSATExam");
 const VSATAttempt = require("../models/VSATAttempt");
-const { HttpError } = require("../utils/http");
+const User = require("../models/User");
+const { HttpError, parsePagination } = require("../utils/http");
 
 const MCQ_LABELS = ["A", "B", "C", "D"];
 const MATCH_LABELS = ["A", "B", "C", "D", "E", "F"];
-const EXAM_DURATION_MINUTES = 90;
+const examDuration = (value = 90) => {
+	const minutes = Number(value);
+	if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180)
+		throw new HttpError(400, "Thời gian thi phải từ 1 đến 180 phút");
+	return minutes;
+};
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const normalizePoints = (value, label) => {
@@ -69,8 +75,8 @@ const normalizeOptions = (options, labels, message) => {
 
 const normalizeSections = (sections = {}) => {
 	const trueFalse = Array.isArray(sections.trueFalse) ? sections.trueFalse : [];
-	if (trueFalse.length < 1 || trueFalse.length > 100)
-		throw new HttpError(400, "Phần I cần từ 1 đến 100 câu Đúng/Sai");
+	if (trueFalse.length > 100)
+		throw new HttpError(400, "Tối đa 100 câu Đúng/Sai");
 	const normalizedTrueFalse = trueFalse.map((question, index) => {
 		const statements = Array.isArray(question?.statements) ? question.statements : [];
 		if (!text(question?.prompt) || statements.length !== 4 || statements.some((item) => !text(item?.content) || typeof item.correct !== "boolean"))
@@ -86,8 +92,10 @@ const normalizeSections = (sections = {}) => {
 
 	const mcqGroups = Array.isArray(sections.mcqGroups) ? sections.mcqGroups : [];
 	const mcqCount = mcqGroups.reduce((total, group) => total + (Array.isArray(group?.questions) ? group.questions.length : 0), 0);
-	if (mcqCount < 2 || mcqCount > 100 || !mcqGroups.length || mcqGroups.some((group) => !Array.isArray(group.questions) || group.questions.length < 2 || group.questions.length > 5 || !text(group.passage)))
-		throw new HttpError(400, "Phần II cần từ 2 đến 100 câu, chia thành các nhóm 2–5 câu dùng chung phần dẫn");
+	if (mcqCount > 100 || mcqGroups.some((group) =>
+		!Array.isArray(group?.questions) || group.questions.length < 1 || group.questions.length > 5
+	))
+		throw new HttpError(400, "Tối đa 100 câu trắc nghiệm, mỗi nhóm từ 1 đến 5 câu");
 	const normalizedGroups = mcqGroups.map((group) => ({
 		passage: text(group.passage),
 		imageUrl: checkImageUrl(group.imageUrl),
@@ -106,7 +114,7 @@ const normalizeSections = (sections = {}) => {
 	}));
 
 	const matching = Array.isArray(sections.matching) ? sections.matching : [];
-	if (matching.length < 1 || matching.length > 100) throw new HttpError(400, "Phần III cần từ 1 đến 100 câu Ghép hợp");
+	if (matching.length > 100) throw new HttpError(400, "Tối đa 100 câu nối cột");
 	const normalizedMatching = matching.map((question, index) => {
 		const leftItems = Array.isArray(question?.leftItems) ? question.leftItems : [];
 		if (!text(question?.prompt) || leftItems.length !== 4 || leftItems.some((item) => !text(item?.content) || !MATCH_LABELS.includes(item.correctOption)))
@@ -122,7 +130,7 @@ const normalizeSections = (sections = {}) => {
 	});
 
 	const shortAnswer = Array.isArray(sections.shortAnswer) ? sections.shortAnswer : [];
-	if (shortAnswer.length < 1 || shortAnswer.length > 100) throw new HttpError(400, "Phần IV cần từ 1 đến 100 câu Trả lời ngắn");
+	if (shortAnswer.length > 100) throw new HttpError(400, "Tối đa 100 câu trả lời ngắn");
 	const normalizedShort = shortAnswer.map((question, index) => {
 		const acceptedAnswers = Array.isArray(question?.acceptedAnswers)
 			? question.acceptedAnswers.map(text).filter(Boolean)
@@ -144,7 +152,8 @@ const normalizeSections = (sections = {}) => {
 		matching: normalizedMatching,
 		shortAnswer: normalizedShort,
 	};
-	if (getMaxScore(normalized) <= 0) throw new HttpError(400, "Tổng điểm của đề phải lớn hơn 0");
+	if (!getQuestionCount(normalized)) throw new HttpError(400, "Đề thi cần ít nhất một câu hỏi");
+	if (roundScore(getMaxScore(normalized)) <= 0) throw new HttpError(400, "Tổng điểm của đề phải lớn hơn 0");
 	return normalized;
 };
 
@@ -306,24 +315,103 @@ const scoreAttempt = (exam, answers) => {
 	};
 };
 
+const makeReview = (exam) => ({
+	exam: sanitizeExam(exam, { includeExplanations: true }),
+	correctAnswers: {
+		trueFalse: exam.sections.trueFalse.map((q) => q.statements.map((s) => s.correct)),
+		matching: exam.sections.matching.map((q) => q.leftItems.map((item) => item.correctOption)),
+		mcq: exam.sections.mcqGroups.map((group) => group.questions.map((q) => q.correctAnswer)),
+		shortAnswer: exam.sections.shortAnswer.map((q) => [...q.acceptedAnswers]),
+	},
+});
+
+const attemptSummary = (attempt) => {
+	const items = Object.values(attempt.breakdown || {}).flatMap((part) => part.items || []);
+	const correctCount = items.filter((item) => item.correct === true ||
+		(item.totalStatements && item.correctStatements === item.totalStatements) ||
+		(item.totalPairs && item.correctPairs === item.totalPairs)).length;
+	const timeTaken = Math.max(0, Math.floor((attempt.submittedAt - attempt.startedAt) / 1000));
+	const minutes = attempt.review?.exam?.durationMinutes ?? attempt.exam?.durationMinutes;
+	return {
+		_id: attempt._id, rawScore: attempt.rawScore, maxScore: attempt.maxScore,
+		submittedAt: attempt.submittedAt, correctCount, totalQuestions: items.length,
+		timeTaken: minutes ? Math.min(timeTaken, minutes * 60) : timeTaken,
+	};
+};
+
+const resultDetail = (attempt, review) => ({
+	...attemptSummary(attempt),
+	attemptId: attempt._id,
+	breakdown: attempt.breakdown,
+	answers: attempt.answers,
+	...review,
+});
+
 const submitAttempt = async (attempt, exam, answers = attempt.answers) => {
 	const normalizedAnswers = normalizeSubmittedAnswers(exam, answers);
 	const result = scoreAttempt(exam, normalizedAnswers);
-	attempt.answers = normalizedAnswers;
-	attempt.rawScore = result.rawScore;
-	attempt.maxScore = result.maxScore;
-	attempt.breakdown = result.breakdown;
-	attempt.submittedAt = new Date();
-	await attempt.save();
-	return attempt;
+	const submitted = await VSATAttempt.findOneAndUpdate(
+		{ _id: attempt._id, submittedAt: null },
+		{ $set: { ...result, answers: normalizedAnswers, review: makeReview(exam), submittedAt: new Date() } },
+		{ returnDocument: "after" },
+	).select("+review").lean();
+	if (!submitted) throw new HttpError(409, "Lượt thi này đã kết thúc");
+	return submitted;
 };
+
+exports.getMyResults = async (req, res) => {
+	const attempts = await VSATAttempt.find({ student: req.user._id, submittedAt: { $ne: null } })
+		.select("exam review.exam.title review.exam.durationMinutes rawScore maxScore startedAt submittedAt breakdown")
+		.populate("exam", "title durationMinutes")
+		.sort({ submittedAt: -1 }).lean();
+	res.json(attempts.map((attempt) => ({
+		...attemptSummary(attempt),
+		title: attempt.review?.exam?.title ?? attempt.exam?.title ?? "Đề V-SAT",
+	})));
+};
+
+exports.getManageResults = async (req, res) => {
+	const { limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
+	const admins = await User.distinct("_id", { role: "admin" });
+	const filter = { submittedAt: { $ne: null }, student: { $nin: admins } };
+	const [attempts, total] = await Promise.all([
+		VSATAttempt.find(filter)
+			.select("student exam review.exam.title rawScore maxScore submittedAt")
+			.populate("student", "name").populate("exam", "title")
+			.sort({ submittedAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+		VSATAttempt.countDocuments(filter),
+	]);
+	res.json({ totalPages: Math.ceil(total / limit), attempts: attempts.map((a) => ({
+		_id: a._id, studentName: a.student?.name || "Tài khoản đã xóa",
+		title: a.review?.exam?.title || a.exam?.title || "Đề V-SAT",
+		rawScore: a.rawScore, maxScore: a.maxScore, submittedAt: a.submittedAt,
+	})) });
+};
+
+async function readResult(filter, includeStudent = false) {
+	const query = VSATAttempt.findOne({ ...filter, submittedAt: { $ne: null } }).select("+review");
+	if (includeStudent) query.populate("student", "name");
+	const attempt = await query.lean();
+	if (!attempt) throw new HttpError(404, "Không tìm thấy bài thi V-SAT đã nộp");
+	const student = includeStudent ? { studentName: attempt.student?.name || "Tài khoản đã xóa" } : {};
+	if (attempt.review) return { ...student, ...resultDetail(attempt, attempt.review) };
+	// Lượt thi cũ không có bản lưu đề. Không đối chiếu với đáp án đã bị thay đổi.
+	const exam = await VSATExam.findById(attempt.exam);
+	if (exam && exam.updatedAt && exam.updatedAt <= attempt.submittedAt)
+		return { ...student, ...resultDetail(attempt, makeReview(exam)) };
+	return { ...student, ...attemptSummary(attempt), breakdown: attempt.breakdown, title: exam?.title };
+}
+
+exports.getResult = async (req, res) => res.json(await readResult({ _id: req.params.id, student: req.user._id }));
+exports.getManageResult = async (req, res) => res.json(await readResult({ _id: req.params.id }, true));
 
 exports.getExams = async (req, res) => {
 	const exams = await VSATExam.find({ isActive: true })
 		.select("title description subject durationMinutes questionCount maxScore sections.trueFalse.points sections.mcqGroups.questions.points sections.matching.points sections.shortAnswer.points createdAt")
-		.sort({ createdAt: -1 })
+		.sort({ createdAt: -1, _id: -1 })
 		.lean();
 	const attempts = await VSATAttempt.find({ student: req.user._id, exam: { $in: exams.map((exam) => exam._id) }, submittedAt: { $ne: null } })
+		.select("exam rawScore")
 		.sort({ startedAt: -1 })
 		.lean();
 	const latestByExam = new Map();
@@ -333,6 +421,7 @@ exports.getExams = async (req, res) => {
 		questionCount: exam.questionCount ?? getQuestionCount(exam.sections),
 		maxScore: exam.maxScore ?? roundScore(getMaxScore(exam.sections)),
 		latestScore: latestByExam.get(String(exam._id))?.rawScore ?? null,
+		latestAttemptId: latestByExam.get(String(exam._id))?._id ?? null,
 	})));
 };
 
@@ -351,13 +440,16 @@ exports.getTakeExam = async (req, res) => {
 	const exam = await VSATExam.findById(req.params.id);
 	if (!exam || (!exam.isActive && req.user.role !== "admin")) throw new HttpError(404, "Không tìm thấy đề VSAT đang mở");
 	let attempt = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: null }).sort({ startedAt: -1 });
+	let expiredAttemptId;
 	if (attempt && Date.now() >= attempt.startedAt.getTime() + exam.durationMinutes * 60_000) {
 		await submitAttempt(attempt, exam);
+		expiredAttemptId = attempt._id;
 		attempt = null;
 	}
-	const latest = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: { $ne: null } }).sort({ submittedAt: -1 }).select("_id rawScore maxScore breakdown submittedAt").lean();
+	const latest = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: { $ne: null } }).sort({ submittedAt: -1 }).select("_id rawScore maxScore submittedAt").lean();
 	res.json({
-		exam: sanitizeExam(exam, { includeExplanations: !attempt && Boolean(latest) }),
+		exam: sanitizeExam(exam),
+		expiredAttemptId,
 		activeAttempt: attempt ? {
 			_id: attempt._id,
 			startedAt: attempt.startedAt,
@@ -373,10 +465,13 @@ exports.startAttempt = async (req, res) => {
 	if (!exam || !exam.isActive) throw new HttpError(404, "Không tìm thấy đề VSAT đang mở");
 	let attempt = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: null }).sort({ startedAt: -1 });
 	if (attempt && Date.now() < attempt.startedAt.getTime() + exam.durationMinutes * 60_000)
-		return res.json({ _id: attempt._id, startedAt: attempt.startedAt, answers: attempt.answers });
+		return res.json({
+			_id: attempt._id, startedAt: attempt.startedAt, answers: attempt.answers,
+			remainingSeconds: Math.ceil((attempt.startedAt.getTime() + exam.durationMinutes * 60_000 - Date.now()) / 1000),
+		});
 	if (attempt) await submitAttempt(attempt, exam);
 	attempt = await VSATAttempt.create({ student: req.user._id, exam: exam._id, startedAt: new Date() });
-	res.status(201).json({ _id: attempt._id, startedAt: attempt.startedAt, answers: attempt.answers });
+	res.status(201).json({ _id: attempt._id, startedAt: attempt.startedAt, answers: attempt.answers, remainingSeconds: exam.durationMinutes * 60 });
 };
 
 const findActiveAttempt = async (req) => {
@@ -393,8 +488,11 @@ const findActiveAttempt = async (req) => {
 
 exports.saveAnswers = async (req, res) => {
 	const { exam, attempt } = await findActiveAttempt(req);
-	attempt.answers = normalizeSubmittedAnswers(exam, req.body.answers);
-	await attempt.save();
+	if (req.body.attemptId && String(attempt._id) !== req.body.attemptId)
+		throw new HttpError(409, "Lượt thi này đã kết thúc");
+	const update = await VSATAttempt.updateOne({ _id: attempt._id, submittedAt: null },
+		{ $set: { answers: normalizeSubmittedAnswers(exam, req.body.answers) } });
+	if (!update.matchedCount) throw new HttpError(409, "Lượt thi này đã kết thúc");
 	res.json({ savedAt: new Date() });
 };
 
@@ -403,17 +501,11 @@ exports.submitExam = async (req, res) => {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề VSAT");
 	const attempt = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: null }).sort({ startedAt: -1 });
 	if (!attempt) throw new HttpError(409, "Bài thi đã được nộp hoặc chưa bắt đầu");
+	if (req.body.attemptId && String(attempt._id) !== req.body.attemptId)
+		throw new HttpError(409, "Lượt thi này đã kết thúc");
 	const acceptedUntil = attempt.startedAt.getTime() + exam.durationMinutes * 60_000 + 30_000;
-	if (Date.now() > acceptedUntil) throw new HttpError(409, "Đã hết thời gian làm bài");
-	const submitted = await submitAttempt(attempt, exam, req.body.answers ?? attempt.answers);
-	res.json({
-		attemptId: submitted._id,
-		rawScore: submitted.rawScore,
-		maxScore: submitted.maxScore,
-		breakdown: submitted.breakdown,
-		submittedAt: submitted.submittedAt,
-		exam: sanitizeExam(exam, { includeExplanations: true }),
-	});
+	const submitted = await submitAttempt(attempt, exam, Date.now() > acceptedUntil ? attempt.answers : req.body.answers ?? attempt.answers);
+	res.json(resultDetail(submitted, submitted.review));
 };
 
 exports.createExam = async (req, res) => {
@@ -424,7 +516,7 @@ exports.createExam = async (req, res) => {
 		title,
 		description: text(req.body.description),
 		subject: "Toán",
-		durationMinutes: EXAM_DURATION_MINUTES,
+		durationMinutes: examDuration(req.body.durationMinutes),
 		isActive: req.body.isActive !== false,
 		sections,
 		maxScore: roundScore(getMaxScore(sections)),
@@ -444,7 +536,7 @@ exports.updateExam = async (req, res) => {
 		title,
 		description: text(req.body.description),
 		subject: "Toán",
-		durationMinutes: EXAM_DURATION_MINUTES,
+		durationMinutes: examDuration(req.body.durationMinutes ?? exam.durationMinutes),
 		isActive: req.body.isActive !== false,
 		sections,
 		maxScore: roundScore(getMaxScore(sections)),
