@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { MAX_UPLOAD_SIZE_BYTES, MAX_UPLOAD_SIZE_MB } from "../constants";
 import { getErrorMessage } from "../services/apiError";
@@ -9,11 +9,14 @@ const VSATImageField = ({
 	onChange,
 	label = "Hình minh họa (không bắt buộc)",
 	uploadUrl = "/vsat/upload-image",
+	onUploadingChange,
+	showPreview = true,
 }) => {
 	const [uploading, setUploading] = useState(false);
+	const uploadInProgress = useRef(false);
 
 	const upload = async (file) => {
-		if (!file) return;
+		if (!file || uploadInProgress.current) return;
 		const mime = String(file.type || "").toLowerCase();
 		const extension = mime === "image/png"
 			? ".png"
@@ -38,7 +41,9 @@ const VSATImageField = ({
 		});
 		data.append("file", uploadFile);
 		try {
+			uploadInProgress.current = true;
 			setUploading(true);
+			onUploadingChange?.(true);
 			const { data: result } = await axiosClient.post(uploadUrl, data, {
 				headers: { "Content-Type": "multipart/form-data" },
 			});
@@ -47,7 +52,9 @@ const VSATImageField = ({
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Chưa tải được ảnh minh họa"));
 		} finally {
+			uploadInProgress.current = false;
 			setUploading(false);
+			onUploadingChange?.(false);
 		}
 	};
 
@@ -69,7 +76,7 @@ const VSATImageField = ({
 					<input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" disabled={uploading} onChange={(event) => upload(event.target.files?.[0])} />
 				</label>
 			</div>
-			{value && <div className="vsat-image-field__preview"><img src={value} alt="Xem trước hình minh họa" /><button type="button" onClick={() => onChange("")}>Xóa ảnh</button></div>}
+			{value && <div className="vsat-image-field__preview">{showPreview && <img src={value} alt="Xem trước hình minh họa" />}<button type="button" disabled={uploading} onClick={() => onChange("")}>Xóa ảnh</button></div>}
 			<p>{value ? "Chọn vùng này rồi nhấn Ctrl+V để thay ảnh bằng ảnh trong clipboard." : `Thêm ảnh JPG/PNG (tối đa ${MAX_UPLOAD_SIZE_MB} MB), hoặc chọn vùng này rồi nhấn Ctrl+V để dán ảnh.`}</p>
 		</div>
 	);

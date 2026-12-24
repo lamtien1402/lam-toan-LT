@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import MathText from "../../components/MathText";
+import VSATImageField from "../../components/VSATImageField";
 import { parseVSAT } from "./parseVSAT.js";
 import { answerSummary } from "./vsatAnswerKey";
 import { questionTypes } from "./vsatSections";
@@ -38,6 +39,7 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 	const [copyStatus, setCopyStatus] = useState("");
 	const [mode, setMode] = useState("");
 	const [autoNext, setAutoNext] = useState(true);
+	const [pendingImages, setPendingImages] = useState(0);
 	const { rows: parsed, errors, rejected } = useMemo(() => {
 		const result = parseVSAT(source, mode);
 		if (bankMode) {
@@ -85,9 +87,13 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 	function editKey(patch) {
 		const key = keys[selected];
 		const question = { ...row.question, ...patch };
-		setEdits((prev) => ({ ...prev, [key]: question }));
+		updateQuestion(key, row.question, patch);
 		if (autoNext && selected < rows.length - 1 && row.type !== "shortAnswer" &&
 			!validate({ ...row, question })) setSelected(selected + 1);
+	}
+
+	function updateQuestion(key, fallback, patch) {
+		setEdits((prev) => ({ ...prev, [key]: { ...(prev[key] || fallback), ...patch } }));
 	}
 
 	function changeSource(text) {
@@ -97,6 +103,7 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 	}
 
 	function confirmImport() {
+		if (pendingImages) return;
 		onImport(rows);
 		if (errors.length) {
 			setCopyStatus(`Đã thêm ${rows.length} câu. Các câu lỗi vẫn nằm trong ô văn bản để bạn sửa tiếp.`);
@@ -135,7 +142,7 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 					<div className="vsat-import-body">
 						<div>
 							<label htmlFor="vsat-import-mode">Dạng câu hỏi</label>
-							<select id="vsat-import-mode" className="tm-input" value={mode} onChange={(event) => {
+							<select id="vsat-import-mode" className="tm-input" value={mode} disabled={pendingImages > 0} onChange={(event) => {
 								setMode(event.target.value);
 								setSelected(0);
 								setEdits({});
@@ -146,7 +153,7 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 							<label htmlFor="vsat-source">Dán danh sách câu hỏi</label>
 							<p>Dán cả nhóm 10–40 câu có số thứ tự <b>Câu 1.</b>, <b>Câu 2.</b> hoặc <b>1.</b>, <b>2.</b> trên dòng mới. Có thể dán A–D trên cùng dòng. Nếu dán một dạng duy nhất, hãy chọn dạng đó để nhận diện chính xác hơn.</p>
 							<textarea id="vsat-source" className="tm-input" ref={textArea} rows={12} spellCheck={false}
-								value={source} placeholder={example}
+								value={source} placeholder={example} readOnly={pendingImages > 0}
 								onChange={(event) => changeSource(event.target.value)} />
 							{rows.length > 0 && <button type="button" className="tm-textlink vsat-import-preview-link"
 								onClick={() => preview.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>Xem trước {rows.length} câu ↓</button>}
@@ -187,6 +194,10 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 								<div className="vsat-import-card">
 									<VSATQuestion row={row} bankMode={bankMode} onEditKey={editKey}
 										onNext={autoNext && selected < rows.length - 1 && !issues[selected] ? () => setSelected(selected + 1) : undefined} />
+									<VSATImageField key={keys[selected]} value={row.question.imageUrl} showPreview={false}
+										uploadUrl={bankMode ? "/exams/upload-solution-image" : undefined}
+										onChange={(imageUrl) => updateQuestion(keys[selected], row.question, { imageUrl })}
+										onUploadingChange={(uploading) => setPendingImages((total) => total + (uploading ? 1 : -1))} />
 									<p aria-live="polite"><b>Đáp án</b> · {answerSummary(row.question) || "Chưa chọn"}</p>
 									{issues[selected] && <p className="vsat-import-errors">Câu {row.number} {issues[selected]}.</p>}
 									{row.question.explanation && <details>
@@ -198,13 +209,14 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 						</div>
 					</div>
 					<footer>
-						{overLimit ? <p role="alert">Vượt giới hạn 100 câu {overLimit.label} trong đề.</p>
+						{pendingImages > 0 ? <p role="status">Đang tải ảnh, bạn có thể tiếp tục đặt đáp án.</p>
+							: overLimit ? <p role="alert">Vượt giới hạn 100 câu {overLimit.label} trong đề.</p>
 							: errors.length > 0 ? <p>Nhận diện được {rows.length} câu, còn {errors.length} câu lỗi. Bạn có thể thêm các câu hợp lệ và giữ lại phần lỗi để sửa tiếp.</p>
 							: missing > 0 ? <p>Còn {missing} câu chưa hoàn chỉnh. Bạn có thể sửa ở khung xem trước hoặc sau khi thêm vào đề.</p>
 							: <p>Các câu mới sẽ được thêm theo dạng, giữ nguyên câu đã soạn.</p>}
 						<button type="button" className="tm-btn tm-btn--ghost" onClick={() => dialog.current.close()}>Đóng</button>
 						<button type="button" className="tm-btn tm-btn--primary" onClick={confirmImport}
-							disabled={!rows.length || Boolean(overLimit)}>
+							disabled={!rows.length || Boolean(overLimit) || pendingImages > 0}>
 							{rows.length ? `Thêm ${rows.length} câu ${errors.length ? "hợp lệ" : "vào đề"}` : "Thêm vào đề"}
 						</button>
 					</footer>
