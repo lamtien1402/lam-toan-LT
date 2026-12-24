@@ -1,0 +1,28 @@
+.exam-folder-browser { display: grid; gap: .85rem; margin-bottom: .85rem; }
+.exam-folder-filters > summary { display: none; }
+.exam-folder-filters.is-in-folder > summary { display: revert; color: #176b55; font-size: .88rem; font-weight: 600; cursor: pointer; padding: .45rem 0; }
+.exam-folder-filters.is-in-folder { margin-bottom: .65rem; }
+.exam-folder-toolbar, .exam-folder-actions, .exam-folder-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.exam-folder-toolbar { justify-content: space-between; }
+.exam-folder-breadcrumb { font-size: 1rem; font-weight: 600; }
+.exam-folder-breadcrumb button { color: #176b55; text-align: left; overflow-wrap: anywhere; }
+.exam-folder-breadcrumb button:hover { text-decoration: underline; }
+.exam-folder-breadcrumb strong { overflow-wrap: anywhere; }
+.exam-folder-actions .tm-btn { font-size: .83rem; padding: .45rem .7rem; }
+.exam-folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .65rem; }
+.exam-folder-card { display: flex; align-items: center; gap: .85rem; min-width: 0; text-align: left; border: 1px solid #cfded5; border-radius: .75rem; background: #f3f9f5; padding: .85rem; }
+.exam-folder-card:hover { border-color: #30876b; background: #e8f5ec; }
+.exam-folder-card strong, .exam-folder-card small { display: block; overflow-wrap: anywhere; }
+.exam-folder-card small { color: #577064; font-size: .8rem; margin-top: .25rem; }
+.exam-folder-icon { flex: none; position: relative; width: 2rem; height: 1.45rem; border-radius: .3rem; background: #5c9e86; }
+.exam-folder-icon::before { content: ""; position: absolute; left: 0; top: -.3rem; width: .95rem; height: .5rem; border-radius: .2rem .2rem 0 0; background: #5c9e86; }
+.exam-folder-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.exam-folder-name-form { display: flex; gap: .55rem; align-items: flex-end; flex-wrap: wrap; }
+.exam-folder-name-form label { flex: 1 1 14rem; }
+.exam-folder-dialog { width: min(540px, calc(100% - 1rem)); max-height: 85vh; overflow: auto; margin: auto; padding: 1.2rem; background: #fff; border-radius: .9rem; border: 1px solid #cfded5; color: var(--tm-ink); }
+.exam-folder-dialog::backdrop { background: #142e27aa; }
+@media (max-width: 600px) {
+	.exam-folder-fields { grid-template-columns: minmax(0, 1fr); }
+	.exam-folder-grid { grid-template-columns: minmax(0, 1fr); }
+	.exam-folder-actions { gap: .4rem; }
+}

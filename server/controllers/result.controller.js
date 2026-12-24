@@ -4,6 +4,7 @@ const User = require("../models/User");
 const { HttpError, assertOwner } = require("../utils/http");
 const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
+const { countVSATExams } = require("../utils/studentExamProgress");
 const {
 	LEARNER_ROLES,
 	STUDENT_ROLES,
@@ -369,6 +370,9 @@ exports.getLeaderboard = async (req, res) => {
 	const performanceByStudent = new Map(
 		performances.map((item) => [String(item._id), item]),
 	);
+	const vsatCounts = req.user.role === "admin"
+		? await countVSATExams(students.map((student) => student._id))
+		: null;
 	const leaderboard = students.map((student) => {
 		const performance = performanceByStudent.get(String(student._id));
 		return {
@@ -377,6 +381,7 @@ exports.getLeaderboard = async (req, res) => {
 			elo: student.elo ?? 1000,
 			averageBestScore: performance?.averageBestScore ?? 0,
 			examsAttempted: performance?.examsAttempted ?? 0,
+			...(vsatCounts && { vsatExamCount: vsatCounts.get(String(student._id)) ?? 0 }),
 			createdAt: student.createdAt,
 		};
 	});

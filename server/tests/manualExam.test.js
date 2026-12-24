@@ -1,6 +1,6 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { connect, disconnect, createUser, createQuestions } = require("./helpers");
+const { connect, disconnect, createUser, createQuestions, request, app } = require("./helpers");
 const User = require("../models/User");
 const Question = require("../models/Question");
 
@@ -116,4 +116,59 @@ test("đề PDF vẫn lưu bảng đáp án riêng, không thêm câu vào ngân
 	assert.equal(exam.examType, "pdf");
 	assert.equal(exam.answerKey[0].correctAnswer, "B");
 	assert.equal(await Question.countDocuments(), count);
+});
+
+test("thư mục theo lớp có chương, bài và xếp đề mà không thay bài làm", async () => {
+	const admin = await createUser();
+	await User.findByIdAndUpdate(admin._id, { role: "admin" });
+	const root = "/api/exams/folders";
+	const patch = (user, path, body) => request(app).patch(path).set("Authorization", "Bearer " + user.token).send(body);
+	await student.post(root).send({ grade: 10, name: "Chương 1" }).expect(403);
+	const create = async (grade, name) => (await admin.post(root).send({ grade, name }).expect(201)).body;
+	const chapter = await create(10, "Chương 1");
+	const other = await create(10, "Chương 2");
+	const differentGrade = await create(11, "Chương 1");
+	await admin.post(root).send({ grade: 10, name: " chương 1 " }).expect(409);
+	const first = (await admin.post(root + "/" + chapter._id + "/lessons").send({ name: "Bài 1" }).expect(201)).body;
+	const lessonId = first.lessons[0]._id;
+	const second = (await admin.post(root + "/" + chapter._id + "/lessons").send({ name: "Bài 2" }).expect(201)).body;
+	const secondId = second.lessons[1]._id;
+	await admin.post(root + "/" + chapter._id + "/lessons").send({ name: "Bài 1" }).expect(409);
+	await patch(admin, root + "/" + chapter._id + "/lessons/" + secondId, { name: "Bài 1" }).expect(409);
+	await patch(admin, root + "/" + chapter._id + "/lessons/" + lessonId, { name: "Bài 1 đổi tên" }).expect(200);
+	await patch(admin, root + "/" + chapter._id, { name: "Chương đổi tên" }).expect(200);
+
+	const payload = { ...info, ...draft.bankPayload([rows[2]]), category: "chapter" };
+	await teacher.post("/api/exams").send({ ...payload, chapterId: differentGrade._id }).expect(400);
+	await teacher.post("/api/exams").send({ ...payload, chapterId: other._id, lessonId }).expect(400);
+	const exam = (await teacher.post("/api/exams").send({ ...payload, chapterId: chapter._id, lessonId }).expect(201)).body;
+	assert.equal(exam.chapterId, chapter._id);
+	assert.equal(exam.lessonId, lessonId);
+	assert.equal(exam.category, "chapter");
+	const path = "/api/exams/" + exam._id;
+	await student.get(path + "/take").expect(200);
+	await student.post("/api/exams/submit").send({ examId: exam._id, answers: [{ questionId: exam.questions[0], selectedOption: "B" }] }).expect(201);
+	await patch(student, path + "/folder", { chapterId: "", lessonId: "" }).expect(403);
+	await patch(admin, path + "/folder", { chapterId: chapter._id, lessonId: secondId }).expect(200);
+	const loaded = (await admin.get(path + "/teacher").expect(200)).body;
+	assert.equal(loaded.lessonId, secondId);
+	assert.deepEqual(loaded.questions.map((question) => question._id), exam.questions);
+	const history = (await student.get("/api/results/my-results").expect(200)).body;
+	assert.equal(history.find((result) => result.exam._id === exam._id).score, 0.25);
+	const folders = (await student.get(root).expect(200)).body;
+	assert.equal(folders.find((item) => item._id === chapter._id).name, "Chương đổi tên");
+	assert.equal(folders.find((item) => item._id === other._id).lessons.length, 0);
+	assert.equal((await student.get("/api/exams").expect(200)).body.find((item) => item._id === exam._id).lessonId, secondId);
+	await patch(admin, path + "/folder", { chapterId: "", lessonId: "" }).expect(200);
+	assert.equal((await admin.get(path + "/teacher").expect(200)).body.chapterId, null);
+
+	const pdf = (await teacher.post("/api/exams")
+		.field("title", "PDF theo chương").field("grade", "10").field("duration", "45")
+		.field("examType", "pdf").field("chapterId", chapter._id).field("lessonId", lessonId)
+		.field("answerKey", JSON.stringify([{ number: 1, type: "mcq", correctAnswer: "A", points: 1 }]))
+		.attach("file", Buffer.from("%PDF-1.4 test"), "exam.pdf").expect(201)).body;
+	assert.equal(pdf.lessonId, lessonId);
+	const edited = (await teacher.put("/api/exams/" + pdf._id)
+		.send({ title: pdf.title, grade: 10, duration: 45 }).expect(200)).body;
+	assert.equal(edited.chapterId, chapter._id);
 });

@@ -2,7 +2,8 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const { HttpError, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
-const { DEFAULT_PAGE_SIZE, GRADES, ROLES } = require("../constants");
+const { DEFAULT_PAGE_SIZE, GRADES, ROLES, STUDENT_ROLES } = require("../constants");
+const { countRegularExams, countVSATExams, getStudentExamProgress } = require("../utils/studentExamProgress");
 
 const toSafeUser = (user) => ({
 	_id: user._id,
@@ -69,11 +70,31 @@ exports.listUsers = async (req, res) => {
 		User.countDocuments(filter),
 	]);
 	const totalPages = Math.ceil(total / limit);
+	const studentIds = users.filter((user) => STUDENT_ROLES.includes(user.role)).map((user) => user._id);
+	const [regularCounts, vsatCounts] = await Promise.all([
+		countRegularExams(studentIds),
+		countVSATExams(studentIds),
+	]);
 	res.json({
-		users: users.map(toSafeUser),
+		users: users.map((user) => ({
+			...toSafeUser(user),
+			...(STUDENT_ROLES.includes(user.role) && {
+				examCount: regularCounts.get(String(user._id)) ?? 0,
+				vsatExamCount: vsatCounts.get(String(user._id)) ?? 0,
+			}),
+		})),
 		total,
 		totalPages,
 		currentPage: page,
+	});
+};
+
+exports.getUserExamProgress = async (req, res) => {
+	const user = await User.findOne({ _id: req.params.id, role: { $in: STUDENT_ROLES } }).select("name grade role").lean();
+	if (!user) throw new HttpError(404, "Không tìm thấy học sinh");
+	res.json({
+		student: { _id: user._id, name: user.name, grade: user.role === "vsat" ? 12 : user.grade },
+		...await getStudentExamProgress(user._id),
 	});
 };
 

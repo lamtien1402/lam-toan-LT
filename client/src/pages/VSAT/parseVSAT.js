@@ -7,48 +7,147 @@ const markers = {
 	shortAnswer: "",
 };
 
-const header = /^câu\s*(\d+)(?:\s*[.:)]|(?=\s|$))\s*/i;
-const option = /^(?!\d\.\d)([a-fA-F1-9])\s*[).:]\s*/;
+const header = /^c(?:â|a)u(?:\s+hỏi)?\s*(\d+)(?:\s*[.:)：．]|(?=\s|$))\s*/i;
+const bareHeader = /^(\d+)\s*[.):：．](?!\d)\s*/;
+const option = /^(?!\d\.\d)([a-fA-F1-9])\s*[).:：．]\s*/;
 const answerKey = /^(?:đáp án đúng|đáp án|đáp số)(?=\s|[:.：]|$)\s*[:.：]?\s*/i;
 const solution = /^(?:lời giải|hướng dẫn giải|giải thích)\s*(?:[:.：]|$)\s*/i;
 const column = /^cột\s*[12]\s*[:.]?$/i;
+const sectionHeader = /^phần\s+(?:[ivxlcdm]+|\d+)(?:[.:)]|\s|$)/i;
+const shortTag = /^\[TLN\]\s*/i;
+const standaloneSection = /^(?:trắc nghiệm(?: 4 (?:phương án|lựa chọn))?|đúng\s*[/–-]?\s*sai|trả lời ngắn|nối cột|ghép cột)\s*[:.]?$/i;
+const examHeading = /^(?:đề thi|đề kiểm tra|môn\s*:|thời gian\s*:)/i;
+
+// Không tìm dấu đầu câu hoặc phương án bên trong công thức LaTeX.
+function maskMath(text) {
+	return text.replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+\$/g,
+		(math) => math.replace(/[^\n]/g, "\uE000"));
+}
 
 // Only unwrap Markdown on structural labels. Keep emphasis inside the question.
 function cleanLine(line) {
 	const original = line.trim();
 	const cleaned = original
 		.replace(/^(?:>\s*|#{1,6}\s+|[-*•]\s+)/, "")
-		.replace(/^\*\*(câu\s*\d+|[a-f1-9]|cột\s*[12]|đáp án đúng|đáp án|đáp số|lời giải|hướng dẫn giải|giải thích)([.):：]?)\*\*/i, "$1$2")
+		.replace(/^\*\*(c(?:â|a)u(?:\s+hỏi)?\s*\d+|\d+|[a-f]|cột\s*[12]|đáp án đúng|đáp án|đáp số|lời giải|hướng dẫn giải|giải thích)([.):：．]?)\*\*/i, "$1$2")
+		.replace(/^\*\*\(([a-fA-F])\)\*\*/, "$1)")
+		.replace(/^\(([a-fA-F1-9])\)\s*/, "$1) ")
 		.trim();
-	return [header, option, column, answerKey, solution].some((pattern) => pattern.test(cleaned)) ? cleaned : original;
+	return [header, bareHeader, option, column, answerKey, solution].some((pattern) => pattern.test(cleaned)) ? cleaned : original;
 }
 
-function splitQuestions(source) {
-	const lines = source.normalize("NFC")
+function sectionType(line) {
+	if (/đúng\s*[/–-]?\s*sai/i.test(line)) return "trueFalse";
+	if (/trả lời ngắn|đáp số ngắn/i.test(line)) return "shortAnswer";
+	if (/nối cột|ghép cột/i.test(line)) return "matching";
+	if (/trắc nghiệm/i.test(line)) return "mcq";
+}
+
+function splitQuestions(source, mode) {
+	const normalized = source.normalize("NFC")
 		.replace(/\r\n?/g, "\n")
 		.replace(/[\u200B\uFEFF]/g, "")
 		// Some chat exports double the delimiters. Keep LaTeX commands and matrix row breaks.
 		.replace(/\\\\\(([\s\S]*?)\\\\\)/g, "\\($1\\)")
-		.replace(/\\\\\[([\s\S]*?)\\\\\]/g, "\\[$1\\]")
-		.split("\n");
+		.replace(/\\\\\[([\s\S]*?)\\\\\]/g, "\\[$1\\]");
+	const shadow = maskMath(normalized);
+	const explicit = /^\s*(?:(?:[-*•]|#{1,6})\s+)?\*{0,2}c(?:â|a)u(?:\s+hỏi)?\s*\d+/im.test(shadow);
+	const firstContent = shadow.split("\n").map((line) => line.trim().replace(/^#{1,6}\s+/, "").replace(/^\*\*(.*?)\*\*/, "$1"))
+		.find((line) => line && !sectionHeader.test(line) && !standaloneSection.test(line) && !examHeading.test(line) && !/^```\w*$/.test(line));
+	const allowBare = !explicit && mode !== "matching" && !/^\s*cột\s*[12]/im.test(shadow) &&
+		bareHeader.test(cleanLine(firstContent || ""));
+	const lines = normalized.split("\n");
+	const maskedLines = shadow.split("\n");
 	const blocks = [];
 	let block;
-	for (const raw of lines) {
-		if (/^\s*(?:```\w*|---+)\s*$/.test(raw)) continue;
-		const line = cleanLine(raw);
-		const start = header.exec(line);
+	let hint;
+	let previousNumber;
+	function addLine(raw, protectedLine) {
+		if (/^\s*(?:```\w*|---+)\s*$/.test(raw)) return;
+		const heading = protectedLine.trim().replace(/^#{1,6}\s+/, "").replace(/^\*\*(.*?)\*\*/, "$1");
+		if (sectionHeader.test(heading) || standaloneSection.test(heading)) {
+			hint = sectionType(heading);
+			block = undefined;
+			return;
+		}
+		if (/^(?:[-–—]+\s*)?hết(?:\s*[-–—]+)?$/i.test(heading)) return;
+		if (!block && (explicit || allowBare) && examHeading.test(heading)) return;
+		const line = protectedLine.trim().startsWith("\uE000") ? raw : cleanLine(raw);
+		const structural = protectedLine.trim().startsWith("\uE000") ? "" : line;
+		const start = header.exec(structural) || (allowBare ? bareHeader.exec(structural) : null);
 		if (start) {
-			block = { number: Number(start[1]), lines: [line.slice(start[0].length)] };
+			block = { number: Number(start[1]), lines: [line.slice(start[0].length)], hint, numbered: true };
+			previousNumber = block.number;
 			blocks.push(block);
 		} else if (block || line) {
 			if (!block) {
-				block = { number: 1, lines: [] };
+				block = { number: (previousNumber || 0) + 1, lines: [], hint };
 				blocks.push(block);
 			}
 			block.lines.push(line);
 		}
 	}
+	for (let i = 0; i < lines.length; i++) {
+		const raw = lines[i];
+		const masked = maskedLines[i];
+		// Một số văn bản Word gom cả đề vào cùng một dòng.
+		const inlineHeaders = /(?:^|[\s;])(?<label>\*{0,2}c(?:â|a)u(?:\s+hỏi)?\s*(\d+)\s*(?:\*\*)?\s*[.:)：．](?:\*\*)?)/gi;
+		let offset = 0;
+		for (const match of masked.matchAll(inlineHeaders)) {
+			const start = match.index + match[0].length - match.groups.label.length;
+			if (start === 0 || !masked.slice(offset, start).trim()) continue;
+			const prefix = cleanLine(raw.slice(offset, start));
+			const currentNumber = Number(header.exec(prefix)?.[1] || previousNumber);
+			if (!currentNumber || Number(match[2]) !== currentNumber + 1) continue;
+			addLine(raw.slice(offset, start), masked.slice(offset, start));
+			offset = start;
+		}
+		addLine(raw.slice(offset), masked.slice(offset));
+	}
 	return blocks;
+}
+
+// Tách các lựa chọn nằm chung dòng, chỉ nhận ký hiệu ngoài công thức.
+function expandInlineChoices(lines) {
+	const maskedLines = maskMath(lines.join("\n")).split("\n");
+	let inDetails = false;
+	return lines.flatMap((raw, i) => {
+		const masked = maskedLines[i];
+		if (!masked.trim().startsWith("\uE000") && (solution.test(cleanLine(raw)) || answerKey.test(cleanLine(raw)))) inDetails = true;
+		if (inDetails) return [raw];
+		const pattern = /(?:^|\s)(?<label>\*{0,2}(?:[a-fA-F](?:\*\*)?\s*[).:：．]|\([a-fA-F]\))(?:\*\*)?)/g;
+		const matches = [...masked.matchAll(pattern)].map((match) => ({
+			start: match.index + match[0].length - match.groups.label.length,
+			label: match.groups.label.match(/[a-fA-F]/)[0],
+		}));
+		if (!matches.length) return [raw];
+		const atStart = !masked.slice(0, matches[0].start).trim();
+		const sequence = [matches[0]];
+		for (const match of matches.slice(1)) {
+			if (match.label.toUpperCase().charCodeAt(0) === sequence.at(-1).label.toUpperCase().charCodeAt(0) + 1) sequence.push(match);
+		}
+		if (!atStart && sequence.length < 2) return [raw];
+		const details = [];
+		if (/[df]/i.test(sequence.at(-1).label)) {
+			const detailPattern = /\s(?<label>\*{0,2}(?:đáp án đúng|đáp án|đáp số|lời giải|hướng dẫn giải|giải thích)(?:\*\*)?\s*[:：](?:\*\*)?)/gi;
+			for (const match of masked.matchAll(detailPattern)) {
+				const start = match.index + match[0].length - match.groups.label.length;
+				if (start > sequence.at(-1).start) details.push(start);
+			}
+		}
+		const pieces = [];
+		if (!atStart) pieces.push(raw.slice(0, sequence[0].start).trim());
+		for (let j = 0; j < sequence.length; j++) {
+			const start = sequence[j].start;
+			const end = sequence[j + 1]?.start ?? details[0] ?? raw.length;
+			pieces.push(cleanLine(raw.slice(start, end)));
+		}
+		for (let j = 0; j < details.length; j++) {
+			pieces.push(cleanLine(raw.slice(details[j], details[j + 1] ?? raw.length)));
+		}
+		if (details.length) inDetails = true;
+		return pieces;
+	});
 }
 
 function parseKey(type, text) {
@@ -75,7 +174,7 @@ function parseKey(type, text) {
 	return [key];
 }
 
-function parseBlock({ number, lines }) {
+function parseBlock({ number, lines, hint, numbered }, mode) {
 	const stem = [];
 	const items = [];
 	const explanation = [];
@@ -84,28 +183,32 @@ function parseBlock({ number, lines }) {
 	let hasColumns = false;
 	let inSolution = false;
 
-	for (const line of lines) {
+	const expanded = expandInlineChoices(lines);
+	const maskedLines = maskMath(expanded.join("\n")).split("\n");
+	for (let i = 0; i < expanded.length; i++) {
+		const line = expanded[i];
+		const structural = !maskedLines[i].trim().startsWith("\uE000");
 		if (inSolution) {
 			explanation.push(line);
 			continue;
 		}
-		if (solution.test(line)) {
+		if (structural && solution.test(line)) {
 			inSolution = true;
 			explanation.push(line.replace(solution, ""));
 			continue;
 		}
-		if (answerKey.test(line)) {
+		if (structural && answerKey.test(line)) {
 			if (key !== undefined) throw new Error("Có hai dòng đáp án. Mỗi câu cần bắt đầu bằng Câu 1., Câu 2., …");
 			key = [];
 			target = key;
 			target.push(line.replace(answerKey, ""));
 			continue;
 		}
-		if (column.test(line)) {
+		if (structural && column.test(line)) {
 			hasColumns = true;
 			continue;
 		}
-		const match = option.exec(line);
+		const match = structural ? option.exec(line) : null;
 		if (match) {
 			if (key) throw new Error("Đặt dòng đáp án sau tất cả các ý.");
 			target = [line.slice(match[0].length)];
@@ -116,17 +219,19 @@ function parseBlock({ number, lines }) {
 	}
 
 	const content = stem.join("\n").trim();
-	const short = /^\[TLN\]\s*/i;
-	const prompt = content.replace(short, "");
+	const prompt = content.replace(shortTag, "");
 	if (!prompt) throw new Error("Thiếu nội dung trước các ý.");
-	const labels = items.map((item) => item.label).join("");
+	let labels = items.map((item) => item.label).join("");
 	let type;
-	if (short.test(content)) type = "shortAnswer";
+	if (shortTag.test(content)) type = "shortAnswer";
+	else if (mode) type = mode;
 	else if (hasColumns || /\d/.test(labels)) type = "matching";
+	else if (hint) type = hint;
 	else if (/[a-f]/.test(labels)) type = "trueFalse";
 	else if (labels) type = "mcq";
-	else if (key) type = "shortAnswer";
+	else if (key || numbered) type = "shortAnswer";
 	else throw new Error("Chưa nhận ra dạng câu. Đặt mỗi ý trên một dòng hoặc ghi [TLN] trước câu trả lời ngắn.");
+	if (mode || hint) labels = type === "trueFalse" ? labels.toLowerCase() : labels.toUpperCase();
 	if (labels !== markers[type]) {
 		if (type === "shortAnswer") throw new Error("Câu [TLN] không có phương án lựa chọn.");
 		throw new Error(`Cần đủ các ý ${[...markers[type]].join(", ")} theo thứ tự, mỗi ý trên một dòng. Đã nhận ${[...labels].join(", ") || "0 ý"}.`);
@@ -157,15 +262,20 @@ function parseBlock({ number, lines }) {
 	return { ...questionTypes.find((info) => info.type === type), number, question };
 }
 
-export function parseVSAT(source) {
+export function parseVSAT(source, mode = "") {
 	const rows = [];
 	const errors = [];
-	for (const block of splitQuestions(source)) {
+	const rejected = [];
+	const blocks = splitQuestions(source, mode);
+	for (let i = 0; i < blocks.length; i++) {
+		const block = blocks[i];
 		try {
-			rows.push(parseBlock(block));
+			rows.push({ ...parseBlock(block, mode), sourceIndex: i });
 		} catch (error) {
 			errors.push(`Câu ${block.number}: ${error.message}`);
+			const section = questionTypes.find((item) => item.type === block.hint);
+			rejected.push(`${section ? `Phần I. ${section.label}\n` : ""}Câu ${block.number}. ${block.lines.join("\n").trim()}`);
 		}
 	}
-	return { rows, errors };
+	return { rows, errors, rejected };
 }

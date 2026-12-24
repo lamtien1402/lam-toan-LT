@@ -2,6 +2,7 @@ const express = require("express");
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const {
 	listUsers,
+	getUserExamProgress,
 	suggestUsersByEmail,
 	resetUsersPasswords,
 	updateRole,
@@ -20,6 +21,7 @@ const { ADMIN_ROLES } = require("../constants");
 const router = express.Router();
 router.use(protect, authorize(...ADMIN_ROLES));
 router.get("/users", listUsers);
+router.get("/users/:id/exams", idParam(), validate, getUserExamProgress);
 router.get("/users/suggestions", adminEmailSuggestionsRules, validate, suggestUsersByEmail);
 router.patch(
 	"/users/passwords",

@@ -22,10 +22,19 @@ const {
 } = require("../validations/rules");
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const upload = require("../middlewares/upload.middleware");
-const { LEARNER_ROLES, TEACHER_ROLES } = require("../constants");
+const { LEARNER_ROLES, TEACHER_ROLES, ADMIN_ROLES } = require("../constants");
+const folders = require("../controllers/examFolder.controller");
 
 const router = express.Router();
 const teacher = authorize(...TEACHER_ROLES);
+const admin = authorize(...ADMIN_ROLES);
+
+router.get("/folders", protect, folders.listFolders);
+router.post("/folders", protect, admin, folders.createChapter);
+router.patch("/folders/:id", protect, admin, idParam(), validate, folders.renameChapter);
+router.post("/folders/:id/lessons", protect, admin, idParam(), validate, folders.createLesson);
+router.patch("/folders/:id/lessons/:lessonId", protect, admin, idParam(), idParam("lessonId"), validate, folders.renameLesson);
+router.patch("/:id/folder", protect, admin, idParam(), validate, folders.moveExam);
 
 router.post("/upload-solution-image", protect, teacher, upload.single("file"), uploadQuestionSolutionImage);
 

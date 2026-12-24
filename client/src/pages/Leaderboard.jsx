@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { STUDENT_ROLES } from "../constants";
 import LoadingState from "../components/LoadingState";
+import StudentExamProgress from "../components/StudentExamProgress";
 import { getErrorMessage } from "../services/apiError";
 import axiosClient from "../services/axiosClient";
 import { toast } from "react-toastify";
@@ -59,6 +60,8 @@ const Leaderboard = () => {
 	const [students, setStudents] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const [showEloRules, setShowEloRules] = useState(false);
+	const [progressStudentId, setProgressStudentId] = useState(null);
+	const isAdmin = user?.role === "admin";
 
 	useEffect(() => {
 		const fetchLeaderboard = async () => {
@@ -253,7 +256,7 @@ const Leaderboard = () => {
 								<th>Hạng</th>
 								<th>Học sinh</th>
 								<th>Elo</th>
-								<th>Điểm TB tốt nhất</th>
+								<th>{isAdmin ? "Điểm TB đề thường tốt nhất" : "Điểm TB tốt nhất"}</th>
 								<th>Số đề đã làm</th>
 							</tr>
 						</thead>
@@ -316,7 +319,11 @@ const Leaderboard = () => {
 												? student.averageBestScore.toFixed(2)
 												: "—"}
 										</td>
-										<td>{student.examsAttempted}</td>
+										<td>
+											{student.examsAttempted + (isAdmin ? (student.vsatExamCount ?? 0) : 0)}
+											{isAdmin && <> đề{" "}<button type="button" className="tm-textlink" aria-label={`Chi tiết đề đã thi của ${student.name}`}
+												onClick={() => setProgressStudentId(student._id)}>Chi tiết</button></>}
+										</td>
 									</tr>
 								);
 							})}
@@ -324,6 +331,8 @@ const Leaderboard = () => {
 					</table>
 				</div>
 			)}
+			{isAdmin && progressStudentId && <StudentExamProgress studentId={progressStudentId} key={progressStudentId}
+				onClose={() => setProgressStudentId(null)} />}
 		</div>
 	);
 };

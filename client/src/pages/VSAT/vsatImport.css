@@ -26,6 +26,18 @@
 	border-top: 1px solid #e4ebe7;
 }
 .vsat-import-body label[for="vsat-source"] { font-weight: 700; }
+.vsat-import-body label[for="vsat-import-mode"] { display: block; font-weight: 600; }
+.vsat-import-body #vsat-import-mode { margin: .4rem 0 .8rem; }
+.vsat-import-preview-link { display: none; }
+.vsat-import-stats { display: flex; flex-wrap: wrap; gap: .35rem; margin: .55rem 0; font-size: .78rem; }
+.vsat-import-stats span { background: #f0edf9; color: #514195; padding: .25rem .5rem; border-radius: .45rem; }
+.vsat-import-stats strong { color: #176b55; align-self: center; }
+.vsat-import-auto { display: flex; gap: .45rem; align-items: center; font-size: .84rem; margin: .65rem 0; }
+.vsat-import .vsat-import-index { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.4rem, 1fr)); align-items: stretch; gap: .35rem; padding: .2rem; max-height: 10.5rem; }
+.vsat-import .vsat-import-index button { width: 100%; min-height: 2.25rem; }
+.vsat-import-navigation { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin: .65rem 0; font-size: .8rem; }
+.vsat-import-navigation .tm-btn { padding: .35rem .6rem; font-size: .8rem; }
+.vsat-import-navigation .tm-textlink { margin-left: auto; }
 .vsat-import-card {
 	margin-top: .75rem;
 	border: 1px solid #dcd7f0;
@@ -55,6 +67,7 @@
 	.vsat-import { padding: 1rem 1rem 0; }
 	.vsat-import-body { grid-template-columns: minmax(0, 1fr); }
 	.vsat-import #vsat-source { height: 12rem; }
+	.vsat-import-preview-link { display: inline-block; margin-top: .55rem; }
 	.vsat-import footer { position: static; }
 	.vsat-import footer p { flex-basis: 100%; }
 }

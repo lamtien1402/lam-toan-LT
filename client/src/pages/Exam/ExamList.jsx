@@ -8,6 +8,9 @@ import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import { canManage, STUDENT_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
+import ExamFolderBrowser from "./ExamFolderBrowser";
+import { MoveExamDialog } from "./ExamFolderFields";
+import useExamFolders, { emptyFolder, folderLabel } from "./useExamFolders";
 
 const GRADE_BUTTONS = [6, 7, 8, 9, 10, 11, 12];
 const HIGHLIGHT_GRADES = new Set([9, 12]);
@@ -101,6 +104,7 @@ const computeCountsFromList = (list = []) => {
 		if (cat && Object.prototype.hasOwnProperty.call(byCategory, cat)) {
 			byCategory[cat] += 1;
 		}
+		if (exam.chapterId && cat !== "chapter") byCategory.chapter += 1;
 	}
 
 	return {
@@ -117,11 +121,15 @@ const ExamList = () => {
 	const [vsatCount, setVsatCount] = useState(null);
 	const [loading, setLoading] = useState(true);
 	const [resettingId, setResettingId] = useState(null);
+	const folders = useExamFolders();
+	const [folder, setFolder] = useState(emptyFolder);
+	const [movingExam, setMovingExam] = useState(null);
 	const { user } = useAuth();
 	const navigate = useNavigate();
 	const isStudent = STUDENT_ROLES.includes(user?.role);
 	const isGuest = user?.role === "guest";
 	const isLearner = isStudent || isGuest;
+	const isAdmin = user?.role === "admin";
 	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
 	const visibleGradeButtons = GRADE_BUTTONS;
 
@@ -145,6 +153,7 @@ const ExamList = () => {
 	}, []);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		loadFixedCounts();
 	}, [loadFixedCounts]);
 
@@ -183,15 +192,17 @@ const ExamList = () => {
 	}, [appliedFilters]);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchExams();
 	}, [fetchExams]);
 
-	const visibleExams = exams.filter((exam) => {
+	const baseExams = exams.filter((exam) => {
 		const matchesGrade =
-			!appliedFilters.grade ||
-			Number(exam.grade) === Number(appliedFilters.grade);
+			!filters.grade ||
+			Number(exam.grade) === Number(filters.grade);
 		const matchesCategory =
 			!appliedFilters.category ||
+			(appliedFilters.category === "chapter" && Boolean(exam.chapterId)) ||
 			detectExamCategory(exam) === appliedFilters.category;
 		const matchesSearch =
 			!appliedFilters.search ||
@@ -200,6 +211,9 @@ const ExamList = () => {
 			);
 		return matchesGrade && matchesCategory && matchesSearch;
 	});
+	const visibleExams = baseExams.filter((exam) =>
+		(!folder.chapterId || exam.chapterId === folder.chapterId) &&
+		(!folder.lessonId || exam.lessonId === folder.lessonId));
 
 	const displayCounts = fixedCounts || computeCountsFromList(exams);
 
@@ -262,19 +276,21 @@ const ExamList = () => {
 		setFilters({ ...filters, [key]: e.target.value });
 
 	const handleSelectAll = () => {
+		setFolder(emptyFolder());
 		setFilters((prev) => ({
 			...prev,
 			grade: "",
-			category: prev.category === "vsat" ? "" : prev.category,
+			category: "",
 		}));
 	};
 
 	const handleSelectGrade = (g) => {
 		const target = String(g);
+		setFolder(emptyFolder());
 		setFilters((prev) => ({
 			...prev,
 			grade: prev.grade === target ? "" : target,
-			category: prev.category === "vsat" ? "" : prev.category,
+			category: "",
 		}));
 	};
 
@@ -287,6 +303,16 @@ const ExamList = () => {
 			...prev,
 			category: prev.category === catValue ? "" : catValue,
 		}));
+	};
+
+	const selectFolder = (next) => {
+		setFolder(next);
+		setFilters((prev) => ({ ...prev, category: "" }));
+	};
+
+	const movedExam = (id, location) => {
+		setExams((previous) => previous.map((exam) => exam._id === id ? { ...exam, ...location } : exam));
+		loadFixedCounts();
 	};
 
 	const renderStudentAction = (exam) => {
@@ -376,6 +402,7 @@ const ExamList = () => {
 					className="tm-action">
 					Sửa
 				</Link>
+				{isAdmin && <button type="button" className="tm-action" onClick={() => setMovingExam(exam)}>Xếp thư mục</button>}
 				<button
 					type="button"
 					className="tm-action"
@@ -574,6 +601,13 @@ const ExamList = () => {
 				</button>
 			</div>
 
+			{filters.grade ? <ExamFolderBrowser key={filters.grade} grade={filters.grade} folders={folders}
+				selection={folder} selectFolder={selectFolder} exams={baseExams} isAdmin={isAdmin} />
+				: filters.category === "chapter" && <p className="tm-state">Chọn một lớp ở trên để xem thư mục chương và bài.</p>}
+
+			<details className={`exam-folder-filters${folder.chapterId ? " is-in-folder" : ""}`}
+				open={!folder.chapterId || Boolean(filters.search || filters.category || filters.mine)}>
+			<summary>Bộ lọc đề trong thư mục</summary>
 			<div
 				role="group"
 				aria-label="Chọn đề theo thể loại"
@@ -689,6 +723,12 @@ const ExamList = () => {
 					</select>
 				)}
 			</div>
+			</details>
+
+			{filters.grade && !loading && <h2 className="tm-heading">
+				{folder.chapterId ? (folderLabel(folders.chapters, folder) || "Đề trong thư mục") : `Đề thi lớp ${filters.grade}`}
+				{" "}({visibleExams.length} đề)
+			</h2>}
 
 			{loading ? (
 				<LoadingState message="Đang tải danh sách đề thi..." />
@@ -700,6 +740,7 @@ const ExamList = () => {
 				<ul className="tm-rows">
 					{visibleExams.map((exam) => {
 						const structureText = getExamStructureText(exam);
+						const location = folderLabel(folders.chapters, exam);
 						return (
 							<li
 								key={exam._id}
@@ -732,6 +773,7 @@ const ExamList = () => {
 									)}
 									<div className="tm-meta">
 										<span className="tm-tag">Lớp {exam.grade}</span>
+										{location && <span className="tm-tag">{location}</span>}
 										<span>{exam.duration} phút</span>
 										<span>{exam.questionCount} câu</span>
 										{exam.maxAttempts > 0 && (
@@ -770,6 +812,8 @@ const ExamList = () => {
 					})}
 				</ul>
 			)}
+			{movingExam && <MoveExamDialog exam={movingExam} key={movingExam._id} folders={folders}
+				onClose={() => setMovingExam(null)} onSaved={movedExam} />}
 		</div>
 	);
 };

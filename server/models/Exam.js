@@ -41,6 +41,9 @@ const examSchema = new mongoose.Schema(
 		title: { type: String, required: true },
 		description: { type: String },
 		grade: { type: Number, required: true },
+		category: { type: String, default: "", trim: true },
+		chapterId: { type: mongoose.Schema.Types.ObjectId, ref: "ExamChapter", default: null },
+		lessonId: { type: mongoose.Schema.Types.ObjectId, default: null },
 		duration: { type: Number, required: true },
 		examType: { type: String, enum: ["bank", "pdf"], default: "bank" },
 		scoringMode: {

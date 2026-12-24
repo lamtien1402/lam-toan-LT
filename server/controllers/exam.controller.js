@@ -4,6 +4,7 @@ const { Readable } = require("node:stream");
 const Exam = require("../models/Exam");
 const Question = require("../models/Question");
 const { prepareQuestions, saveWithQuestions } = require("../utils/examQuestions");
+const { resolveExamFolder } = require("../utils/examFolder");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
 const User = require("../models/User");
@@ -606,7 +607,9 @@ exports.createExam = async (req, res) => {
 		examType,
 		answerKey,
 		scoringMode,
+		category,
 	} = req.body;
+	const folder = await resolveExamFolder(grade, req.body);
 
 	if (examType === "pdf") {
 		if (!req.file) {
@@ -629,6 +632,8 @@ exports.createExam = async (req, res) => {
 			title,
 			description,
 			grade,
+			category,
+			...folder,
 			duration,
 			maxAttempts: maxAttempts || 0,
 			examType: "pdf",
@@ -648,6 +653,8 @@ exports.createExam = async (req, res) => {
 		title,
 		description,
 		grade,
+		category,
+		...folder,
 		duration,
 		maxAttempts,
 		examType: "bank",
@@ -1183,7 +1190,9 @@ exports.updateExam = async (req, res) => {
 		questions,
 		answerKey,
 		scoringMode,
+		category,
 	} = req.body;
+	const folder = await resolveExamFolder(grade, req.body, exam);
 
 	let shouldRegrade = false;
 	let nextScoringMode;
@@ -1259,6 +1268,8 @@ exports.updateExam = async (req, res) => {
 			title,
 			description,
 			grade,
+			category,
+			...folder,
 			duration,
 			maxAttempts,
 			scoringMode: nextScoringMode,

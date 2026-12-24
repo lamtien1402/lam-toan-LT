@@ -8,6 +8,7 @@ import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
 import AdminPasswordReset from "../../components/AdminPasswordReset";
+import StudentExamProgress from "../../components/StudentExamProgress";
 import {
 	DEFAULT_PAGE_SIZE,
 	GRADES,
@@ -29,6 +30,7 @@ const AdminUsers = () => {
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState("");
 	const [savingId, setSavingId] = useState(null);
+	const [progressStudentId, setProgressStudentId] = useState(null);
 	const appliedFilters = useDebounced(filters);
 
 	const fetchUsers = useCallback(async () => {
@@ -182,7 +184,7 @@ const AdminUsers = () => {
 				<div className="tm-tablewrap" tabIndex="0" aria-label="Danh sách tài khoản">
 					<table className="tm-table">
 						<thead>
-							<tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Khối lớp</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+							<tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Khối lớp</th><th>Số đề đã thi</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
 						</thead>
 						<tbody>
 							{users.map((item) => {
@@ -224,6 +226,13 @@ const AdminUsers = () => {
 												<span className="tm-meta">—</span>
 											)}
 										</td>
+										<td>
+											{["student", "vsat"].includes(item.role) ? <>
+												<strong>{(item.examCount ?? 0) + (item.vsatExamCount ?? 0)} đề</strong>{" "}
+												<button type="button" className="tm-textlink" aria-label={`Chi tiết đề đã thi của ${item.name}`}
+													onClick={() => setProgressStudentId(item._id)}>Chi tiết</button>
+											</> : "—"}
+										</td>
 										<td><span className={`tm-badge${item.isActive ? " tm-badge--open" : ""}`}>{item.isActive ? "Hoạt động" : "Đã khóa"}</span></td>
 										<td>{item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN") : "—"}</td>
 										<td>
@@ -242,6 +251,8 @@ const AdminUsers = () => {
 			)}
 
 			<Pager page={page} totalPages={totalPages} onChange={setPage} label="Phân trang tài khoản" />
+			{progressStudentId && <StudentExamProgress studentId={progressStudentId} key={progressStudentId}
+				onClose={() => setProgressStudentId(null)} />}
 		</div>
 	);
 };

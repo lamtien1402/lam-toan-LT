@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import MathEditor from "../../components/MathEditor";
@@ -17,6 +17,8 @@ import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import BankExamComposer from "./BankExamComposer";
 import { bankError, bankPayload, bankTotal, loadBankRows } from "./bankDraft";
+import useExamFolders, { emptyFolder } from "./useExamFolders";
+import { ExamFolderFields } from "./ExamFolderFields";
 
 const EXAM_CATEGORY_OPTIONS = [
 	{ value: "", label: "-- Chọn thể loại đề --" },
@@ -148,6 +150,7 @@ const QuestionSolutionEditor = ({
 
 const ExamCreate = () => {
 	const { id } = useParams();
+	const [params] = useSearchParams();
 	const isEdit = Boolean(id);
 	const navigate = useNavigate();
 	const { user } = useAuth();
@@ -158,8 +161,12 @@ const ExamCreate = () => {
 	// Thông tin chung
 	const [title, setTitle] = useState("");
 	const [description, setDescription] = useState("");
-	const [grade, setGrade] = useState(12);
-	const [category, setCategory] = useState("");
+	const [grade, setGrade] = useState(() => GRADES.includes(Number(params.get("grade"))) ? Number(params.get("grade")) : 12);
+	const [category, setCategory] = useState(() => params.get("chapterId") ? "chapter" : "");
+	const folders = useExamFolders();
+	const [folder, setFolder] = useState(() => ({
+		chapterId: params.get("chapterId") || "", lessonId: params.get("lessonId") || "",
+	}));
 	const [duration, setDuration] = useState(90);
 	const [maxAttempts, setMaxAttempts] = useState(0);
 	const [examType, setExamType] = useState("pdf");
@@ -192,6 +199,7 @@ const ExamCreate = () => {
 				setDescription(data.description || "");
 				setGrade(data.grade || 12);
 				setCategory(data.category || "");
+				setFolder({ chapterId: data.chapterId || "", lessonId: data.lessonId || "" });
 				setDuration(data.duration || 90);
 				setMaxAttempts(data.maxAttempts ?? 0);
 				setExamType(data.examType || "bank");
@@ -498,6 +506,7 @@ const ExamCreate = () => {
 					description: description.trim(),
 					grade: Number(grade),
 					category: category || "",
+					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
 				};
@@ -523,6 +532,8 @@ const ExamCreate = () => {
 				formData.append("description", description.trim());
 				formData.append("grade", Number(grade));
 				formData.append("category", category || "");
+				formData.append("chapterId", folder.chapterId);
+				formData.append("lessonId", folder.lessonId);
 				formData.append("duration", Number(duration));
 				formData.append("maxAttempts", Number(maxAttempts) || 0);
 				formData.append("examType", "pdf");
@@ -539,6 +550,7 @@ const ExamCreate = () => {
 					description: description.trim(),
 					grade: Number(grade),
 					category: category || "",
+					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
 					examType: "bank",
@@ -607,6 +619,7 @@ const ExamCreate = () => {
 								value={grade}
 								onChange={(e) => {
 									setGrade(Number(e.target.value));
+									setFolder(emptyFolder());
 								}}>
 								{GRADES.map((g) => (
 									<option key={g} value={g}>
@@ -628,6 +641,12 @@ const ExamCreate = () => {
 								))}
 							</select>
 						</label>
+					</div>
+
+					<div className="tm-stack">
+						<strong className="tm-label">Thư mục đề theo chương (tùy chọn)</strong>
+						<ExamFolderFields grade={grade} folders={folders} value={folder} onChange={setFolder} />
+						{user?.role === "admin" && <small className="tm-meta">Tạo thêm chương và bài trong trang Thi thử của từng lớp.</small>}
 					</div>
 
 					<div className="tm-filters tm-filters--four">

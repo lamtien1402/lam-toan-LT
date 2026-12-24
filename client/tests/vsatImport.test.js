@@ -168,3 +168,89 @@ test("Đổi đáp án từ văn bản dán, bỏ và chọn lại cặp nối, 
 	assert.ok(missingAnswer(edit(short, "; ")));
 	assert.deepEqual(splitAnswers(answerValue(edit(short, "1/3; 0,333"))), ["1/3", "0,333"]);
 });
+
+test("tách 40 câu trắc nghiệm từ văn bản có phương án nằm cùng dòng", () => {
+	const source = Array.from({ length: 40 }, (_, i) =>
+		`**Câu ${i + 1}.** Tính $x_${i+1}$?\n**A.** $1$    B) $2$\t(C) $3$    **D**. $4$`
+	).join("\r\n");
+	const { rows, errors } = parseVSAT(source);
+	assert.deepEqual(errors, []);
+	assert.equal(rows.length, 40);
+	for (const [index, row] of rows.entries()) {
+		assert.equal(row.type, "mcq");
+		assert.equal(row.number, index + 1);
+		assert.equal(row.question.prompt, `Tính $x_${index+1}$?`);
+		assert.deepEqual(row.question.options.map((o) => o.text), ["$1$", "$2$", "$3$", "$4$"]);
+		assert.equal(row.question.correctAnswer, "");
+	}
+	const flattened = Array.from({ length: 40 }, (_, i) =>
+		`Câu ${i + 1}. Chọn số A. 1 B. 2 C. 3 D. 4`
+	).join(" ");
+	const result = parseVSAT(flattened);
+	assert.deepEqual(result.errors, []);
+	assert.equal(result.rows.length, 40);
+	assert.equal(result.rows.at(-1).question.options[3].text, "4");
+	const inlineKey = parseVSAT("Câu 1. $x=1$ A.$1$ B.$2$ C.$3$ D.$4$ **Đáp án:** A Lời giải: $x=1$");
+	assert.deepEqual(inlineKey.errors, []);
+	assert.equal(inlineKey.rows[0].question.options[3].text, "$4$");
+	assert.equal(inlineKey.rows[0].question.correctAnswer, "A");
+	assert.equal(inlineKey.rows[0].question.explanation, "$x=1$");
+});
+
+test("tách 40 câu đúng sai đánh số thường, nhận chữ hoa khi đã chọn dạng", () => {
+	const source = Array.from({ length: 40 }, (_, i) =>
+		`${i + 1}) Xét mệnh đề ${i + 1}.\nA) Ý một B) Ý hai C) Ý ba D) Ý bốn`
+	).join("\n\n");
+	const { rows, errors } = parseVSAT(source, "trueFalse");
+	assert.deepEqual(errors, []);
+	assert.equal(rows.length, 40);
+	for (const row of rows) {
+		assert.equal(row.type, "trueFalse");
+		assert.deepEqual(row.question.statements.map((item) => item.correct), [null, null, null, null]);
+		assert.equal(row.question.statements[3].content, "Ý bốn");
+	}
+});
+
+test("tách 40 câu trả lời ngắn không có [TLN] và giữ công thức nhiều dòng", () => {
+	const source = Array.from({ length: 40 }, (_, i) =>
+		`${i + 1}. Tính biểu thức\n$$\n1.5 + ${i + 1}\n$$`
+	).join("\n");
+	for (const mode of ["", "shortAnswer"]) {
+		const { rows, errors } = parseVSAT(source, mode);
+		assert.deepEqual(errors, []);
+		assert.equal(rows.length, 40);
+		assert.equal(rows.at(-1).question.prompt, "Tính biểu thức\n$$\n1.5 + 40\n$$");
+		assert.ok(rows.every((r) => r.type === "shortAnswer" && r.question.acceptedAnswersText === ""));
+	}
+});
+
+test("tách đề có tiêu đề từng phần, số câu lặp lại và giữ đúng dạng câu", () => {
+	const source = `ĐỀ THI THỬ
+PHẦN I. Trắc nghiệm 4 phương án
+Câu 1. Tính $A. B.$ và chọn.
+A. 1 B. 2 C. 3 D. 4
+PHẦN II. Trắc nghiệm đúng/sai
+Câu 1. Xét các ý.
+a) Một b) Hai c) Ba d) Bốn
+PHẦN III. Trả lời ngắn
+Câu 1. Tính $2+2$.
+Câu 2. Tính $3+3$.
+--- HẾT ---`;
+	const { rows, errors } = parseVSAT(source);
+	assert.deepEqual(errors, []);
+	assert.deepEqual(rows.map((r) => r.type), ["mcq", "trueFalse", "shortAnswer", "shortAnswer"]);
+	assert.equal(rows[0].question.prompt, "Tính $A. B.$ và chọn.");
+	assert.equal(rows[3].question.prompt, "Tính $3+3$.");
+});
+
+test("giữ câu lỗi riêng khi tách phần hợp lệ, nhận nối cột không có số câu", () => {
+	const source = "Câu 1. Chọn.\nA. 1 B. 2 C. 3 D. 4\nCâu 2. Chọn.\nA. 1 B. 2 C. 3";
+	const result = parseVSAT(source, "mcq");
+	assert.equal(result.rows.length, 1);
+	assert.equal(result.errors.length, 1);
+	assert.match(result.rejected[0], /^Câu 2\./);
+	assert.equal(parseVSAT(result.rejected[0] + " D. 4", "mcq").rows.length, 1);
+	const matching = parseVSAT("Nối cặp.\n1) Một\n2) Hai\n3) Ba\n4) Bốn\nA) 1\nB) 2\nC) 3\nD) 4\nE) 5\nF) 6");
+	assert.deepEqual(matching.errors, []);
+	assert.equal(matching.rows[0].type, "matching");
+});

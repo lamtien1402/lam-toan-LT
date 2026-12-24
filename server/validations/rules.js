@@ -237,6 +237,7 @@ const examFieldRules = [
 		.notEmpty(),
 	check("description", "Mô tả phải là văn bản").optional().isString(),
 	check("grade", "Khối lớp phải từ 1 đến 12").isInt(gradeOptions).toInt(),
+	check("category", "Thể loại đề không hợp lệ").optional().isIn(["", "gk1", "ck1", "gk2", "ck2", "chapter", "topic", "vsat"]),
 	check("duration", "Thời gian thi phải từ 1 đến 300 phút")
 		.isInt({ min: 1, max: 300 })
 		.toInt(),

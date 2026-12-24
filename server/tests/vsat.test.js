@@ -137,3 +137,56 @@ test("lượt hết giờ chấm theo câu đã lưu và mở được bản đ�
 	assert.equal(result.timeTaken, 60);
 	assert.equal(result.correctCount, 4);
 });
+
+test("admin xem tổng số đề riêng biệt và điểm tốt nhất của mỗi học sinh từ hai danh sách", async () => {
+	const pupil = await createUser();
+	await User.findByIdAndUpdate(pupil._id, { role: "vsat", grade: 12 });
+	const Exam = require("../models/Exam");
+	const Result = require("../models/Result");
+	const [first, second, trial] = await Exam.create(
+		["Đề thường 1", "Đề thường 2", "Đề của khách"].map((title) => ({ title, grade: 12, duration: 45 })),
+	);
+	await Result.create([
+		{ exam: first._id, score: 10 },
+		{ exam: first._id, score: 6 },
+		{ exam: second._id, score: 7 },
+		{ exam: trial._id, score: 9, isTrial: true },
+	].map((result) => ({ student: pupil._id, totalQuestions: 1, correctCount: 0, ...result })));
+	const vsatExam = (await admin.post("/api/vsat").send({
+		title: "Đề V-SAT", sections: { shortAnswer: sections.shortAnswer },
+	}).expect(201)).body;
+	const vsatPath = "/api/vsat/" + vsatExam._id;
+	for (const answer of ["0,5", "3"]) {
+		await pupil.post(vsatPath + "/start").expect(201);
+		await pupil.post(vsatPath + "/submit").send({ answers: { shortAnswer: [answer] } }).expect(200);
+	}
+	const unfinished = (await admin.post("/api/vsat").send({
+		title: "Đề đang làm", sections: { shortAnswer: sections.shortAnswer },
+	}).expect(201)).body;
+	await pupil.post("/api/vsat/" + unfinished._id + "/start").expect(201);
+
+	const path = "/api/admin/users/" + pupil._id + "/exams";
+	await pupil.get(path).expect(403);
+	const data = (await admin.get(path).expect(200)).body;
+	assert.equal(data.examCount, 2);
+	assert.equal(data.vsatExamCount, 1);
+	assert.equal(data.exams.length, 3);
+	assert.equal(data.exams.reduce((sum, exam) => sum + exam.attemptCount, 0), 5);
+	assert.deepEqual(data.exams.filter((exam) => exam.type === "regular")
+		.map((exam) => [exam.title, exam.attemptCount, exam.bestScore]).sort(),
+		[["Đề thường 1", 2, 10], ["Đề thường 2", 1, 7]]);
+	const vsatResult = data.exams.find((exam) => exam.type === "vsat");
+	assert.equal(vsatResult.attemptCount, 2);
+	assert.equal(vsatResult.bestScore, 6);
+	assert.equal(vsatResult.maxScore, 6);
+	const users = (await admin.get("/api/admin/users?search=" + encodeURIComponent(pupil.email)).expect(200)).body.users;
+	assert.equal(users[0].examCount, 2);
+	assert.equal(users[0].vsatExamCount, 1);
+	const row = (await admin.get("/api/results/leaderboard").expect(200)).body.find((entry) => entry._id === pupil._id);
+	assert.equal(row.examsAttempted, 2);
+	assert.equal(row.vsatExamCount, 1);
+	const publicRow = (await pupil.get("/api/results/leaderboard").expect(200)).body.find((entry) => entry._id === pupil._id);
+	assert.equal(publicRow.examsAttempted, 2);
+	assert.equal(publicRow.vsatExamCount, undefined);
+	assert.equal(publicRow.rank, row.rank);
+});

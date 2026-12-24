@@ -1,0 +1,38 @@
+.student-progress-dialog {
+	width: min(860px, calc(100% - 2rem));
+	max-height: 88vh;
+	margin: auto;
+	padding: 0;
+	border: 1px solid #d3dfd8;
+	border-radius: 1rem;
+	color: var(--tm-ink);
+	background: #fff;
+	overflow: hidden;
+}
+.student-progress-dialog[open] {
+	display: flex;
+	flex-direction: column;
+}
+.student-progress-dialog::backdrop { background: #132b27a8; }
+.student-progress-dialog > header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: .75rem;
+	padding: 1rem 1.25rem;
+	border-bottom: 1px solid #dce5df;
+}
+.student-progress-body { padding: 1rem 1.25rem; overflow: auto; min-height: 0; }
+.student-progress-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: .9rem; }
+.student-progress-dialog .tm-table { min-width: 0; }
+.student-progress-dialog .tm-table__name { overflow-wrap: anywhere; }
+.student-progress-dialog .tm-table th:not(:first-child),
+.student-progress-dialog .tm-table td:not(:first-child) { text-align: center; }
+.student-progress-dialog .tm-table td:not(:first-child) { white-space: nowrap; }
+@media (max-width: 600px) {
+	.student-progress-dialog { width: calc(100% - 1rem); }
+	.student-progress-dialog > header, .student-progress-body { padding: .8rem; }
+	.student-progress-summary .tm-tile { min-width: 0; padding: .7rem; }
+	.student-progress-dialog .tm-table th, .student-progress-dialog .tm-table td { padding: .65rem .45rem; }
+	.student-progress-dialog .tm-table th { font-size: .78rem; }
+}
