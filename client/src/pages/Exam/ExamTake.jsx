@@ -1359,6 +1359,7 @@ const ExamTake = () => {
 																	key={opt}
 																	type="button"
 																	className="tm-exam-pdf__answer-choice"
+																	aria-pressed={active}
 																	onClick={() =>
 																		handleSelectPdfMcq(item.number, opt)
 																	}
@@ -1436,6 +1437,7 @@ const ExamTake = () => {
 																			key={choice}
 																			type="button"
 																			className="tm-exam-pdf__tf-choice"
+																			aria-pressed={active}
 																			onClick={() =>
 																				handleSelectPdfTf(
 																					item.number,
@@ -1793,6 +1795,7 @@ const ExamTake = () => {
 														optIdx === 0 ? `${qId}-${stmt.key}` : undefined
 													}
 													aria-pressed={active}
+													data-selected={active}
 													onClick={() =>
 														handleSelectBankTf(qId, stmt.key, opt.value, index)
 													}
@@ -1928,6 +1931,7 @@ const ExamTake = () => {
 									</strong>
 									<select
 										aria-label={`Ghép đáp án cho ${left.key}`}
+										data-selected={Boolean(matchingMap[left.key])}
 										value={matchingMap[left.key] || ""}
 										onChange={(e) =>
 											handleSelectBankMatching(qId, left.key, e.target.value)
@@ -1963,6 +1967,7 @@ const ExamTake = () => {
 									type="button"
 									onClick={() => handleSelect(qId, opt.label, index)}
 									aria-pressed={isSelected}
+									data-selected={isSelected}
 									style={{
 										display: "flex",
 										alignItems: "flex-start",

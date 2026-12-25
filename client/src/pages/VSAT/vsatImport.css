@@ -46,6 +46,11 @@
 	overflow-wrap: anywhere;
 }
 .vsat-import-card > p, .vsat-import-card > details { padding: .75rem; margin: 0; background: #f5f3fd; }
+.vsat-import-image { padding: .65rem .8rem; background: #f5faf7; border-bottom: 1px solid #e4ebe7; }
+.vsat-import-image .vsat-image-field { margin: 0; }
+.vsat-import-image .vsat-image-field:focus-visible { outline: 2px solid #23705d; outline-offset: 2px; }
+.vsat-import-image .vsat-image-field__top > strong { color: #294536; font-size: .88rem; }
+.vsat-import-image > button { margin-top: .45rem; font-size: .8rem; }
 .vsat-import-card .vsat-mcq-options { grid-template-columns: minmax(0, 1fr); }
 .vsat-import .vsat-picker-row { max-height: 9rem; overflow-y: auto; }
 .vsat-import-errors, .vsat-import p[role="alert"] { font-size: .86rem; color: #9b3b21; }

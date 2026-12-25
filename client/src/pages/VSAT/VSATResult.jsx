@@ -50,7 +50,7 @@ function Comparison({ row, showKey }) {
 
 function Review({ result, management, historyPath }) {
 	const [filter, setFilter] = useState("all");
-	const [showKey, setShowKey] = useState(true);
+	const [showKey, setShowKey] = useState(management);
 	const { user } = useAuth();
 	const { exam, breakdown, rawScore, maxScore, totalQuestions, correctCount } = result;
 	const parts = exam ? getParts(exam.sections) : [];
@@ -92,9 +92,9 @@ function Review({ result, management, historyPath }) {
 						</div>
 					))}
 				</div>
-				<section className="tm-sheet tm-stack">
+				<details className="tm-sheet tm-stack tm-result-compare" open={management || undefined}>
+					<summary>Bảng đối chiếu đáp án từng câu</summary>
 					<div className="vsat-review-head">
-						<h2 className="tm-heading">Bảng đối chiếu đáp án từng câu</h2>
 						<button className="tm-textlink" type="button" aria-pressed={showKey} onClick={() => setShowKey(!showKey)}>
 							{showKey ? "Ẩn đáp án đúng" : "Hiện đáp án đúng"}
 						</button>
@@ -114,23 +114,26 @@ function Review({ result, management, historyPath }) {
 							</a>
 						))}
 					</div> : <p>Không có câu nào trong nhóm này.</p>}
-				</section>
+				</details>
 				{visible.map((row) => (
 					<section className="tm-sheet vsat-review-item" id={`vsat-review-${row.number}`} key={row.number}>
 						<VSATQuestion row={row} value={row.value} review={showKey} actions={<>
 							<Verdict status={row.status} />
 							<strong>{formatScore(row.item.score)}/{formatScore(row.item.maxScore)} điểm</strong>
 						</>} />
-						<Comparison row={row} showKey={showKey} />
-						{showKey && (row.question.explanation || row.question.explanationImageUrl) && (
-							<details className="tm-solution-disclosure">
-								<summary>Lời giải chi tiết</summary>
+						{(!management || showKey) && (row.question.explanation || row.question.explanationImageUrl) && (
+							<details className="tm-solution-disclosure tm-result-solution">
+								<summary>Hiện lời giải chi tiết</summary>
 								<div className="tm-solution-disclosure__body">
 									<MathText>{row.question.explanation}</MathText>
 									<ExamImage src={row.question.explanationImageUrl} alt={`Lời giải câu ${row.number}`} />
 								</div>
 							</details>
 						)}
+						<details className="tm-result-compare" open={management || undefined}>
+							<summary>Đối chiếu câu {row.number}</summary>
+							<Comparison row={row} showKey={showKey} />
+						</details>
 					</section>
 				))}
 			</>}

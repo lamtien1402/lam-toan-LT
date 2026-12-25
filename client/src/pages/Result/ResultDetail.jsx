@@ -40,11 +40,30 @@ const statusOf = (item) => {
 		: { key: "wrong", label: "Sai" };
 };
 
-const QuestionSolutionDisclosure = ({ item, questionNumber }) => {
-	if (!item?.showExplanation || (!item.explanation && !item.explanationImageUrl))
-		return null;
+const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled }) => {
+	const [solution, setSolution] = useState(null);
+	const [loading, setLoading] = useState(false);
+	const content = solution || item;
+	if (!item?.showExplanation) return null;
+	if (onReveal && !solution) return (
+		<button type="button" className="tm-btn tm-result-solution-button" disabled={disabled || loading}
+			onClick={async () => {
+				setLoading(true);
+				try {
+					const data = await onReveal(questionNumber);
+					if (data) setSolution(data);
+				} catch (error) {
+					toast.error(getErrorMessage(error, "Không thể mở lời giải"));
+				} finally {
+					setLoading(false);
+				}
+			}}>
+			{loading ? "Đang mở lời giải..." : "Hiện lời giải"}
+		</button>
+	);
+	if (!content.explanation && !content.explanationImageUrl) return null;
 	return (
-		<details className="tm-solution-disclosure">
+		<details className="tm-solution-disclosure tm-result-solution" open={solution ? true : undefined}>
 			<summary>
 				<span className="tm-solution-disclosure__closed">
 					Xem chi tiết lời giải
@@ -52,10 +71,10 @@ const QuestionSolutionDisclosure = ({ item, questionNumber }) => {
 				<span className="tm-solution-disclosure__open">Thu lời giải</span>
 			</summary>
 			<div className="tm-solution-disclosure__body">
-				{item.explanation && <MathText>{item.explanation}</MathText>}
-				{item.explanationImageUrl && (
+				{content.explanation && <MathText>{content.explanation}</MathText>}
+				{content.explanationImageUrl && (
 					<img
-						src={item.explanationImageUrl}
+						src={content.explanationImageUrl}
 						alt={`Hình lời giải câu ${questionNumber}`}
 						loading="lazy"
 					/>
@@ -218,6 +237,7 @@ const ResultDetail = () => {
 	const { user, setUser } = useAuth();
 	const [result, setResult] = useState(null);
 	const [revealingAnswers, setRevealingAnswers] = useState(false);
+	const [solutionResultId, setSolutionResultId] = useState(null);
 	const [hideAnswers, setHideAnswers] = useState(
 		[...STUDENT_ROLES, "guest"].includes(user?.role),
 	);
@@ -256,6 +276,34 @@ const ResultDetail = () => {
 			? { to: "/exams", label: "Về danh sách thi thử" }
 			: { to: `/exams/${examId}/results`, label: "Về bảng điểm" };
 
+	const applyEloChange = (data) => {
+		if (data.eloAdjustment) {
+			setUser((current) => current ? { ...current, elo: (current.elo ?? 1000) + data.eloAdjustment } : current);
+		}
+		if (data.lockedResultId && data.lockedResultId !== result._id) {
+			const attempt = data.lockedAttemptNumber ? `lần làm thứ ${data.lockedAttemptNumber}` : "một lần làm khác";
+			toast.info(`Elo của đề đã được chốt theo ${attempt}.`);
+		} else if (data.newlyLocked) {
+			const adjustment = Number(data.eloAdjustment) || 0;
+			const message = adjustment ? ` Elo được điều chỉnh ${adjustment > 0 ? "+" : ""}${adjustment}.` : "";
+			toast.info(`Đã chốt Elo của đề theo lần làm thứ ${data.lockedAttemptNumber}.${message}`);
+		}
+	};
+
+	const revealSolution = async (number) => {
+		if (revealingAnswers) return null;
+		if (isStudent && solutionResultId !== id && !window.confirm("Mở lời giải có thể chốt Elo của đề theo lần làm này. Em muốn tiếp tục?")) return null;
+		setRevealingAnswers(true);
+		try {
+			const { data } = await axiosClient.post(`/results/${id}/solutions/${number}`);
+			applyEloChange(data);
+			setSolutionResultId(id);
+			return data;
+		} finally {
+			setRevealingAnswers(false);
+		}
+	};
+
 	const handleToggleAnswers = async () => {
 		if (!canRevealAnswers) {
 			toast.info(
@@ -269,32 +317,7 @@ const ResultDetail = () => {
 				const { data } = await axiosClient.post(
 					`/results/${id}/reveal-answers`,
 				);
-				if (data.eloAdjustment) {
-					setUser((currentUser) =>
-						currentUser
-							? {
-									...currentUser,
-									elo: (currentUser.elo ?? 1000) + data.eloAdjustment,
-								}
-							: currentUser,
-					);
-				}
-				if (data.lockedResultId && data.lockedResultId !== result._id) {
-					const lockedAttemptLabel = data.lockedAttemptNumber
-						? `lần làm thứ ${data.lockedAttemptNumber}`
-						: "một lần làm khác";
-					toast.info(
-						`Elo của đề đã được chốt theo ${lockedAttemptLabel}.`,
-					);
-				} else if (data.newlyLocked) {
-					const adjustment = Number(data.eloAdjustment) || 0;
-					const adjustmentMessage = adjustment
-						? ` Elo được điều chỉnh ${adjustment > 0 ? "+" : ""}${adjustment}.`
-						: "";
-					toast.info(
-						`Đã chốt Elo của đề theo lần làm thứ ${data.lockedAttemptNumber}.${adjustmentMessage}`,
-					);
-				}
+				applyEloChange(data);
 				setHideAnswers(false);
 			} catch (error) {
 				toast.error(getErrorMessage(error, "Không thể mở đáp án"));
@@ -307,10 +330,11 @@ const ResultDetail = () => {
 	};
 
 	const optionClass = (item, label) => {
-		if (effectiveHideAnswers) return "tm-answer";
-		if (label === item.correctAnswer) return "tm-answer tm-answer--correct";
+		const choice = label === item.selectedOption ? " tm-answer--selected" : "";
+		if (effectiveHideAnswers) return "tm-answer" + choice;
+		if (label === item.correctAnswer) return "tm-answer tm-answer--correct" + choice;
 		if (label === item.selectedOption && !item.isCorrect) {
-			return "tm-answer tm-answer--wrong";
+			return "tm-answer tm-answer--wrong" + choice;
 		}
 		return "tm-answer";
 	};
@@ -401,8 +425,7 @@ const ResultDetail = () => {
 					🔒 <strong>Chưa đủ điều kiện mở đáp án:</strong> Điểm của em hiện tại là{" "}
 					<strong>{score}</strong> điểm. Cần đạt từ{" "}
 					<strong>{MIN_SCORE_FOR_ANSWERS} điểm</strong> trở lên mới được mở khóa
-					đáp án chi tiết và đối chiếu câu sai. Em hãy tự kiểm tra lại bài làm và
-					thử sức lại để chinh phục mốc 9+ nhé!
+					toàn bộ đáp án. Em vẫn có thể mở lời giải ở các câu có lời giải.
 				</div>
 			);
 		}
@@ -567,7 +590,9 @@ const ResultDetail = () => {
 					)}
 				</section>
 
-				<div
+				<details className="tm-sheet tm-result-compare" open={!isLearner || undefined}>
+					<summary>Bảng đối chiếu đáp án</summary>
+					<div
 					style={{
 						display: "grid",
 						gridTemplateColumns:
@@ -679,14 +704,15 @@ const ResultDetail = () => {
 														color = "#fff";
 														border = "1px solid #b91c1c";
 													} else if (isChosenNeutral) {
-														bg = "#e2e8f0";
-														color = "#0f172a";
-														border = "1px solid #94a3b8";
+														bg = "#255d4c";
+														color = "#fff";
+														border = "1px solid #255d4c";
 													}
 
 													return (
 														<span
 															key={opt}
+															className={opt === item.selectedOption ? "tm-result-pdf-choice--selected" : undefined}
 															style={{
 																width: "28px",
 																height: "28px",
@@ -694,7 +720,7 @@ const ResultDetail = () => {
 																display: "inline-flex",
 																alignItems: "center",
 																justifyContent: "center",
-																fontWeight: 600,
+																fontWeight: opt === item.selectedOption ? 800 : 600,
 																fontSize: "0.82rem",
 																background: bg,
 																color,
@@ -1031,34 +1057,35 @@ const ResultDetail = () => {
 						</section>
 					)}
 
-					{result.review?.some(
-						(item) =>
-							item.showExplanation &&
-							(item.explanation || item.explanationImageUrl),
-					) && (
-						<section className="tm-sheet tm-stack tm-solution-section">
-							<div>
-								<h2 className="tm-heading">Lời giải chi tiết</h2>
-								<p className="tm-meta">
-									Mở từng câu để xem nội dung và hình ảnh lời giải.
-								</p>
-							</div>
-							{result.review
-								.filter(
-									(item) =>
-										item.showExplanation &&
-										(item.explanation || item.explanationImageUrl),
-								)
-								.map((item) => (
-									<QuestionSolutionDisclosure
-										key={item._id}
-										item={item}
-										questionNumber={item.number}
-									/>
-								))}
-						</section>
-					)}
-				</div>
+					</div>
+				</details>
+				{result.review?.some(
+					(item) =>
+						item.showExplanation &&
+						(item.explanation || item.explanationImageUrl),
+				) && (
+					<section className="tm-sheet tm-stack tm-solution-section">
+						<div>
+							<h2 className="tm-heading">Lời giải chi tiết</h2>
+							<p className="tm-meta">
+								Mở từng câu để xem nội dung và hình ảnh lời giải.
+							</p>
+						</div>
+						{result.review
+							.filter(
+								(item) =>
+									item.showExplanation &&
+									(item.explanation || item.explanationImageUrl),
+							)
+							.map((item) => (
+								<QuestionSolutionDisclosure
+									key={item._id}
+									item={item}
+									questionNumber={item.number}
+								/>
+							))}
+					</section>
+				)}
 			</div>
 		);
 	}
@@ -1347,8 +1374,8 @@ const ResultDetail = () => {
 				</div>
 			</section>
 
-			<section className="tm-sheet tm-stack">
-				<div
+			<details className="tm-sheet tm-stack tm-result-compare" open={!isLearner || undefined}>
+				<summary
 					style={{
 						display: "flex",
 						justifyContent: "space-between",
@@ -1362,7 +1389,7 @@ const ResultDetail = () => {
 					<strong>
 						Đúng {correctCount}/{totalQuestions} câu
 					</strong>
-				</div>
+				</summary>
 
 				<div
 					style={{
@@ -1510,7 +1537,7 @@ const ResultDetail = () => {
 						);
 					})}
 				</div>
-			</section>
+			</details>
 
 			<section className="tm-stack">
 				{bankReview.map((item, index) => {
@@ -1576,8 +1603,11 @@ const ResultDetail = () => {
 							</div>
 							{renderBankQuestionBody(item)}
 							<QuestionSolutionDisclosure
+								key={`${id}-${questionNum}`}
 								item={item}
 								questionNumber={questionNum}
+								onReveal={isLearner ? revealSolution : undefined}
+								disabled={revealingAnswers}
 							/>
 						</article>
 					);

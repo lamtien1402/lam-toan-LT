@@ -13,7 +13,6 @@
 .vsat-review-item { scroll-margin-top: 5rem; }
 .vsat-review-item .vsat-live-question__title .tm-verdict { margin-left: auto; }
 .vsat-review .vsat-mcq-options label, .vsat-review .vsat-truefalse-row label { cursor: default; }
-.vsat-review-item .vsat-mcq-options label.is-selected:not([data-check]),
 .vsat-review-item .vsat-truefalse-row > label.is-selected:not([data-check]) { color: #3c3379; background: #f0edff; border-color: #7665ba; }
 .vsat-review-item .vsat-mcq-options label.is-selected:not([data-check]) b { background: #594aa3; }
 .vsat-review .vsat-review-item .vsat-live-question [data-check=right] {
@@ -24,6 +23,19 @@
 }
 .vsat-review .vsat-review-item [data-check=right] > b { background: #1d764e; color: #fff; }
 .vsat-review .vsat-review-item [data-check=wrong] > b { background: #b1362c; color: #fff; }
+.vsat-review .vsat-review-item .vsat-mcq-options > label:is(.is-selected, [data-check]) {
+	background: #fbfcfb;
+	border-color: #cfdbe3;
+	color: #516158;
+}
+.vsat-review-item .vsat-mcq-options > label.is-selected > b {
+	font-weight: 800;
+	outline: 2px solid #594aa3;
+	outline-offset: 1px;
+}
+.vsat-review-item .vsat-mcq-options > label.is-selected[data-check=right] > b { outline-color: #1d764e; }
+.vsat-review-item .vsat-mcq-options > label.is-selected[data-check=wrong] > b { outline-color: #b1362c; }
+.vsat-review-item > .tm-result-solution { margin-top: .85rem; }
 .vsat-review .vsat-truefalse-row label[data-check] { display: flex; justify-content: center; align-items: center; gap: .3rem; }
 .vsat-review .vsat-truefalse-row label[data-check=right]::before { content: "✓"; }
 .vsat-review .vsat-truefalse-row label[data-check=wrong]::before { content: "✗"; }

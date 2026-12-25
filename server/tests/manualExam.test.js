@@ -172,3 +172,52 @@ test("thư mục theo lớp có chương, bài và xếp đề mà không thay b
 		.send({ title: pdf.title, grade: 10, duration: 45 }).expect(200)).body;
 	assert.equal(edited.chapterId, chapter._id);
 });
+
+test("mở lời giải câu đúng hoặc sai giữ quyền riêng tư và chốt Elo theo lượt đã nộp", async () => {
+	const item = rows[2];
+	const question = { ...item.question, points: 3, explanation: "Hai", showExplanation: true };
+	const exam = (await teacher.post("/api/exams").send({
+		...info, ...draft.bankPayload([
+			{ ...item, question, saveToBank: false },
+			{ ...item, question: { ...question, points: 7 }, saveToBank: false },
+		]),
+	}).expect(201)).body;
+	const take = "/api/exams/" + exam._id + "/take";
+	const submit = (first, second) => student.post("/api/exams/submit").send({
+		examId: exam._id, answers: [first, second].map((selectedOption, index) => ({ questionId: exam.questions[index], selectedOption })),
+	});
+	await student.get(take).expect(200);
+	const low = (await submit("A", "A").expect(201)).body;
+	await student.post("/api/results/" + low.resultId + "/reveal-answers").send({}).expect(403);
+	await student.get(take).expect(200);
+	const first = (await submit("A", "B").expect(201)).body;
+	assert.equal(first.score, 7);
+	const result = "/api/results/" + first.resultId;
+	const before = (await student.get(result).expect(200)).body.review[0];
+	assert.equal(before.showExplanation, true);
+	assert.equal(before.explanation, "");
+	const other = await createUser();
+	await User.findByIdAndUpdate(other._id, { role: "student", grade: 10 });
+	await other.post(result + "/solutions/1").send({}).expect(403);
+	const opened = (await student.post(result + "/solutions/1").send({}).expect(200)).body;
+	assert.equal(opened.explanation, "Hai");
+	assert.equal(opened.newlyLocked, true);
+	assert.equal(opened.lockedResultId, first.resultId);
+	await student.post(result + "/reveal-answers").send({}).expect(200);
+	assert.equal((await student.post(result + "/solutions/1").send({}).expect(200)).body.newlyLocked, false);
+	await student.get(take).expect(200);
+	const second = (await submit("B", "B").expect(201)).body;
+	assert.equal(second.score, 10);
+	assert.equal(second.eloAward, 0);
+	const secondPath = "/api/results/" + second.resultId;
+	const correct = (await student.get(secondPath).expect(200)).body.review[0];
+	assert.equal(correct.isCorrect, true);
+	assert.equal(correct.showExplanation, true);
+	assert.equal(correct.explanation, "");
+	const reopened = (await student.post(secondPath + "/solutions/1").send({}).expect(200)).body;
+	assert.equal(reopened.explanation, "Hai");
+	assert.equal(reopened.lockedResultId, first.resultId);
+	assert.equal(reopened.eloAdjustment, 0);
+	const lowSolution = (await student.post("/api/results/" + low.resultId + "/solutions/1").send({}).expect(200)).body;
+	assert.equal(lowSolution.explanation, "Hai");
+});

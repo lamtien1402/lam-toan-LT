@@ -6956,6 +6956,38 @@ textarea.tm-input {
 	margin: 0;
 }
 
+.tm-result-compare > summary {
+	cursor: pointer;
+	font-weight: 700;
+	color: #255d4c;
+	padding: .45rem .15rem;
+}
+.tm-result-compare > summary::before {
+	content: "▸";
+	margin-right: .4rem;
+}
+.tm-result-compare[open] > summary::before { content: "▾"; }
+.tm-result-compare > summary::marker { content: ""; }
+.tm-answer--selected > .tm-bubble,
+.tm-result-pdf-choice--selected {
+	font-weight: 800;
+	outline: 2px solid #31735b;
+	outline-offset: 1px;
+}
+.tm-answer--selected:not(.tm-answer--correct, .tm-answer--wrong) > .tm-bubble {
+	color: #fff;
+	background: #255d4c;
+	border-color: #255d4c;
+}
+.tm-answer--selected.tm-answer--wrong > .tm-bubble { outline-color: var(--tm-red-pen); }
+.tm-exam-bank__shell [data-selected=true],
+.tm-exam-pdf__shell :is(.tm-exam-pdf__answer-choice,.tm-exam-pdf__tf-choice)[aria-pressed=true] {
+	outline: 2px solid #207250;
+	outline-offset: 1px;
+	font-weight: 750;
+}
+.tm-exam-bank__shell select[data-selected=true] { background: #e4f5eb; color: #134e35; }
+
 .tm-solution-disclosure,
 .vsat-solution-review__item {
 	background: #fff;
@@ -6980,6 +7012,43 @@ textarea.tm-input {
 .tm-solution-disclosure > summary::-webkit-details-marker,
 .vsat-solution-review__item > summary::-webkit-details-marker {
 	display: none;
+}
+
+.tm-solution-disclosure.tm-result-solution {
+	border: 0;
+	background: transparent;
+	overflow: visible;
+}
+
+.tm-btn.tm-result-solution-button,
+.tm-solution-disclosure.tm-result-solution > summary {
+	box-sizing: border-box;
+	width: 50%;
+	min-width: min(100%, 11rem);
+	margin-inline: auto;
+	min-height: 2.5rem;
+	padding: .5rem .75rem;
+	justify-content: center;
+	gap: .5rem;
+	border-radius: .55rem;
+	background: #653da6;
+	color: #fff;
+	font-size: .9rem;
+	font-weight: 700;
+	text-align: center;
+}
+
+.tm-btn.tm-result-solution-button:hover:not(:disabled),
+.tm-solution-disclosure.tm-result-solution > summary:hover {
+	background: #532e8c;
+}
+
+.tm-result-solution > .tm-solution-disclosure__body {
+	margin-top: .65rem;
+	padding: .75rem .9rem;
+	border: 1px solid #e4d9f2;
+	border-radius: .65rem;
+	background: #fbf8fe;
 }
 
 .tm-solution-disclosure > summary::after,

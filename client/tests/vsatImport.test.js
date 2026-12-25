@@ -5,6 +5,38 @@ import { parseVSAT } from "../src/pages/VSAT/parseVSAT.js";
 import { answerPatch, answerSummary, answerValue, missingAnswer, splitAnswers } from "../src/pages/VSAT/vsatAnswerKey.js";
 import { appendQuestions, getParts } from "../src/pages/VSAT/vsatSections.js";
 
+test("ghép lời giải cuối đề theo số câu và ưu tiên lời giải đã đặt trong từng câu", () => {
+	const source = `Câu 1. Chọn số.
+A. 1 B. 2 C. 3 D. 4
+Câu 2. [TLN] Tính $2+2$.
+Đáp án: 4
+**Bài giải:** $2+2=4$.
+
+BẢNG ĐÁP ÁN
+1. B
+
+## Lời giải chi tiết
+Câu 1. Chọn $2$.
+Câu 2. Bản giải khác.`;
+	const { rows, errors, warnings } = parseVSAT(source);
+	assert.deepEqual(errors, []);
+	assert.deepEqual(warnings, []);
+	assert.equal(rows.length, 2);
+	assert.equal(rows[0].question.correctAnswer, "B");
+	assert.equal(rows[0].question.explanation, "Chọn $2$.");
+	assert.equal(rows[0].question.showExplanation, true);
+	assert.equal(rows[1].question.explanation, "$2+2=4$.");
+});
+
+test("số câu lặp được báo riêng, không tự gán lời giải cho nhầm câu", () => {
+	const source = "Câu 1. [TLN] Tính $1+1$.\nCâu 1. [TLN] Tính $2+2$.\nLỜI GIẢI CHI TIẾT\nCâu 1. Kết quả là 2.";
+	const { rows, errors, warnings } = parseVSAT(source);
+	assert.deepEqual(errors, []);
+	assert.equal(rows.length, 2);
+	assert.ok(rows.every((row) => !row.question.explanation));
+	assert.match(warnings.join(" "), /Chưa ghép được lời giải câu 1/);
+});
+
 const sample = String.raw`**Câu 1.** Xét tính đơn điệu của các dãy số sau với \\(n\\) nguyên dương.
 
 a) Dãy \\(u_n=\dfrac{n+3}{n+1}\\) giảm.

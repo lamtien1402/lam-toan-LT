@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { STUDENT_ROLES } from "../constants";
+import { MIN_SCORE_FOR_ANSWERS, STUDENT_ROLES } from "../constants";
 import LoadingState from "../components/LoadingState";
 import StudentExamProgress from "../components/StudentExamProgress";
 import { getErrorMessage } from "../services/apiError";
@@ -220,7 +220,7 @@ const Leaderboard = () => {
 						<div className="tm-elo-rules__note">
 							<strong>Chốt Elo khi mở đáp án</strong>
 							<p>
-								Nếu đạt từ 9 điểm và mở đáp án ở một trong 3 lượt đầu, Elo của đề
+								Nếu mở lời giải hoặc đủ {MIN_SCORE_FOR_ANSWERS} điểm để mở toàn bộ đáp án ở một trong 3 lượt đầu, Elo của đề
 								được chốt theo lượt đó. Những lượt sau không làm thay đổi Elo của đề
 								này.
 							</p>

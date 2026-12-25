@@ -68,6 +68,7 @@ export default function VSATQuestion({ row, value: studentValue, onAnswer, onFoc
 									<b>{i + 1}.</b>
 									<MathText>{item.content}</MathText>
 									<select aria-label={`Câu ${number}, ý ${i + 1} nối với chữ nào ở cột 2?`} disabled={!choose}
+										data-selected={Boolean(value?.[i])}
 										data-check={checkChoice(value?.[i], i)}
 										value={value?.[i] || ""} onChange={(event) => choose(event.target.value || null, i)}>
 										<option value="">—</option>
@@ -103,6 +104,7 @@ export default function VSATQuestion({ row, value: studentValue, onAnswer, onFoc
 					<div className="vsat-short-answer">
 						<span>{bankMode ? "Đáp án duy nhất (tối đa 4 ký tự)" : onEditKey ? "Đáp án chấp nhận (ngăn cách bằng dấu chấm phẩy)" : !onAnswer ? "Đáp số của bạn" : onNext ? "Nhập đáp số rồi nhấn Enter để qua câu" : "Nhập đáp số (chấp nhận số thập phân, phân số, số âm)"}</span>
 						<input type="text" disabled={!choose} value={value || ""} maxLength={onEditKey ? undefined : 200}
+							data-selected={Boolean(value?.trim())}
 							data-check={review ? row.status : undefined}
 							enterKeyHint={onNext ? "next" : undefined}
 							onKeyDown={(e) => {

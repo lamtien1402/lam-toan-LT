@@ -11,7 +11,7 @@ const PointSetting = ({ value, onChange, unit, max }) => (
 	</label>
 );
 
-const SolutionFields = ({ id, question, onChange, uploadUrl }) => {
+export const SolutionFields = ({ id, question, onChange, uploadUrl, showImageField = true }) => {
 	const enabled = Boolean(question.showExplanation ?? (question.explanation || question.explanationImageUrl));
 	return (
 		<div className="vsat-solution-editor">
@@ -21,7 +21,7 @@ const SolutionFields = ({ id, question, onChange, uploadUrl }) => {
 			</label>
 			{enabled && <div className="vsat-solution-editor__fields">
 				<MathEditor id={`${id}-text`} label="Lời giải" value={question.explanation || ""} onChange={(explanation) => onChange({ explanation })} required={false} maxLength={20000} rows={2} />
-				<VSATImageField uploadUrl={uploadUrl} label="Ảnh lời giải (không bắt buộc)" value={question.explanationImageUrl || ""} onChange={(explanationImageUrl) => onChange({ explanationImageUrl })} />
+				{showImageField && <VSATImageField uploadUrl={uploadUrl} label="Ảnh lời giải (không bắt buộc)" value={question.explanationImageUrl || ""} onChange={(explanationImageUrl) => onChange({ explanationImageUrl })} />}
 			</div>}
 		</div>
 	);

@@ -1,4 +1,5 @@
 import { questionTypes } from "./vsatSections.js";
+import { splitAnswerTable } from "./examAnswerTable.js";
 
 const markers = {
 	trueFalse: "abcd",
@@ -11,7 +12,8 @@ const header = /^c(?:â|a)u(?:\s+hỏi)?\s*(\d+)(?:\s*[.:)：．]|(?=\s|$))\s*/i
 const bareHeader = /^(\d+)\s*[.):：．](?!\d)\s*/;
 const option = /^(?!\d\.\d)([a-fA-F1-9])\s*[).:：．]\s*/;
 const answerKey = /^(?:đáp án đúng|đáp án|đáp số)(?=\s|[:.：]|$)\s*[:.：]?\s*/i;
-const solution = /^(?:lời giải|hướng dẫn giải|giải thích)\s*(?:[:.：]|$)\s*/i;
+const solution = /^(?:lời giải(?:\s+chi tiết)?|hướng dẫn giải|bài giải|giải thích|giải)(?:\s+câu\s*\d+)?\s*(?:[:.：]|$)\s*/i;
+const solutionsHeading = /^(?:phần\s+)?(?:lời giải(?:\s+chi tiết)?|hướng dẫn giải|bài giải)\s*[:：.]?$/i;
 const column = /^cột\s*[12]\s*[:.]?$/i;
 const sectionHeader = /^phần\s+(?:[ivxlcdm]+|\d+)(?:[.:)]|\s|$)/i;
 const shortTag = /^\[TLN\]\s*/i;
@@ -29,11 +31,42 @@ function cleanLine(line) {
 	const original = line.trim();
 	const cleaned = original
 		.replace(/^(?:>\s*|#{1,6}\s+|[-*•]\s+)/, "")
-		.replace(/^\*\*(c(?:â|a)u(?:\s+hỏi)?\s*\d+|\d+|[a-f]|cột\s*[12]|đáp án đúng|đáp án|đáp số|lời giải|hướng dẫn giải|giải thích)([.):：．]?)\*\*/i, "$1$2")
+		.replace(/^\*\*(c(?:â|a)u(?:\s+hỏi)?\s*\d+|\d+|[a-f]|cột\s*[12]|đáp án đúng|đáp án|đáp số|(?:lời giải(?:\s+chi tiết)?|hướng dẫn giải|bài giải|giải thích|giải)(?:\s+câu\s*\d+)?)([.):：．]?)\*\*/i, "$1$2")
 		.replace(/^\*\*\(([a-fA-F])\)\*\*/, "$1)")
 		.replace(/^\(([a-fA-F1-9])\)\s*/, "$1) ")
 		.trim();
 	return [header, bareHeader, option, column, answerKey, solution].some((pattern) => pattern.test(cleaned)) ? cleaned : original;
+}
+
+function splitSolutionSection(source, mode) {
+	const lines = source.split("\n");
+	const masked = maskMath(source).split("\n");
+	for (let i = 0; i < lines.length; i++) {
+		const label = masked[i].trim().replace(/^#{1,6}\s+/, "").replace(/^\*\*(.*?)\*\*$/, "$1");
+		if (!solutionsHeading.test(label)) continue;
+		const tail = lines.slice(i + 1);
+		const first = tail.findIndex((line) => line.trim() && !/^[-*]{3,}$/.test(line.trim()));
+		if (first < 0 || !header.test(cleanLine(tail[first]))) continue;
+		const head = lines.slice(0, i).join("\n");
+		const known = new Set(splitQuestions(splitAnswerTable(head).source, mode).map((block) => block.number));
+		const entries = new Map();
+		const duplicates = new Set();
+		let number;
+		for (let j = first; j < tail.length; j++) {
+			const line = tail[j];
+			const marker = !masked[i + j + 1].trim().startsWith("\uE000") && header.exec(cleanLine(line));
+			if (marker) {
+				number = Number(marker[1]);
+				if (entries.has(number)) duplicates.add(number);
+				else entries.set(number, []);
+				entries.get(number).push(cleanLine(line).slice(marker[0].length).replace(solution, ""));
+			} else if (number !== undefined) entries.get(number).push(line);
+		}
+		// Một dòng “Lời giải:” trống giữa hai câu vẫn thuộc phần câu hỏi.
+		if (![...entries.keys()].some((id) => known.has(id))) continue;
+		return { source: head, entries, duplicates };
+	}
+	return { source, entries: new Map(), duplicates: new Set() };
 }
 
 function sectionType(line) {
@@ -174,6 +207,16 @@ function parseKey(type, text) {
 	return [key];
 }
 
+export function importedAnswerPatch(row, text) {
+	const answers = parseKey(row.type, text);
+	if (!answers.length) return null;
+	const { question } = row;
+	if (row.type === "trueFalse") return { statements: question.statements.map((item, index) => ({ ...item, correct: item.correct ?? answers[index] })) };
+	if (row.type === "matching") return { leftItems: question.leftItems.map((item, index) => ({ ...item, correctOption: item.correctOption || answers[index] })) };
+	if (row.type === "mcq") return { correctAnswer: answers[0] };
+	return { acceptedAnswersText: answers.join("; ") };
+}
+
 function parseBlock({ number, lines, hint, numbered }, mode) {
 	const stem = [];
 	const items = [];
@@ -259,23 +302,64 @@ function parseBlock({ number, lines, hint, numbered }, mode) {
 		question.showExplanation = true;
 		question.explanation = detail;
 	}
-	return { ...questionTypes.find((info) => info.type === type), number, question };
+	return { ...questionTypes.find((info) => info.type === type), number, question,
+		answerOrigin: answers.length ? "source" : undefined };
 }
 
 export function parseVSAT(source, mode = "") {
 	const rows = [];
 	const errors = [];
 	const rejected = [];
-	const blocks = splitQuestions(source, mode);
+	const warnings = [];
+	const trailingTable = splitAnswerTable(source);
+	const solutions = splitSolutionSection(trailingTable.source, mode);
+	const table = splitAnswerTable(solutions.source);
+	const blocks = splitQuestions(table.source, mode);
+	const frequencies = new Map();
+	for (const block of blocks) frequencies.set(block.number, (frequencies.get(block.number) || 0) + 1);
+	const unresolved = new Set([...table.ambiguous, ...trailingTable.ambiguous]);
+	const unresolvedSolutions = new Set(solutions.duplicates);
+	const solutionFor = (number) => {
+		const lines = solutions.entries.get(number);
+		if (!lines) return "";
+		if (frequencies.get(number) !== 1 || solutions.duplicates.has(number)) {
+			unresolvedSolutions.add(number);
+			return "";
+		}
+		return lines.join("\n").trim();
+	};
 	for (let i = 0; i < blocks.length; i++) {
 		const block = blocks[i];
 		try {
-			rows.push({ ...parseBlock(block, mode), sourceIndex: i });
+			const row = { ...parseBlock(block, mode), sourceIndex: i };
+			const answer = trailingTable.answers.get(block.number) ?? table.answers.get(block.number);
+			if (answer && !row.answerOrigin) {
+				if (frequencies.get(block.number) !== 1) unresolved.add(block.number);
+				else {
+					try {
+						Object.assign(row.question, importedAnswerPatch(row, answer));
+						row.answerOrigin = "source";
+					} catch {
+						unresolved.add(block.number);
+					}
+				}
+			}
+			const detail = solutionFor(block.number);
+			if (detail && !row.question.explanation) Object.assign(row.question, { explanation: detail, showExplanation: true });
+			rows.push(row);
 		} catch (error) {
 			errors.push(`Câu ${block.number}: ${error.message}`);
 			const section = questionTypes.find((item) => item.type === block.hint);
-			rejected.push(`${section ? `Phần I. ${section.label}\n` : ""}Câu ${block.number}. ${block.lines.join("\n").trim()}`);
+			const detail = solutionFor(block.number);
+			const original = block.lines.join("\n").trim();
+			const suffix = detail && !block.lines.some((line) => solution.test(line)) ? `\nLời giải:\n${detail}` : "";
+			rejected.push(`${section ? `Phần I. ${section.label}\n` : ""}Câu ${block.number}. ${original}${suffix}`);
 		}
 	}
-	return { rows, errors, rejected };
+	if (unresolved.size) warnings.push(`Kiểm tra bảng đáp án ở câu ${[...unresolved].join(", ")}. Số câu bị trùng hoặc đáp án chưa khớp dạng.`);
+	for (const number of solutions.entries.keys()) {
+		if (!frequencies.has(number)) unresolvedSolutions.add(number);
+	}
+	if (unresolvedSolutions.size) warnings.push(`Chưa ghép được lời giải câu ${[...unresolvedSolutions].join(", ")}. Hãy kiểm tra số câu trong phần lời giải.`);
+	return { rows, errors, rejected, warnings };
 }

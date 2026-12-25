@@ -1,6 +1,7 @@
 const Result = require("../models/Result");
 const Exam = require("../models/Exam");
 const User = require("../models/User");
+const Question = require("../models/Question");
 const { HttpError, assertOwner } = require("../utils/http");
 const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
@@ -205,12 +206,16 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 			`Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm mới được mở đáp án`,
 		);
 	}
-	if (!STUDENT_ROLES.includes(req.user.role) || result.isTrial) {
-		return res.json({ locked: false, eloAdjustment: 0 });
+	return res.json(await lockEloForAttempt(result, req.user));
+};
+
+async function lockEloForAttempt(result, user) {
+	if (!STUDENT_ROLES.includes(user.role) || result.isTrial) {
+		return { locked: false, eloAdjustment: 0 };
 	}
 
 	const examResults = await Result.find({
-		student: req.user._id,
+		student: user._id,
 		exam: result.exam,
 		isTrial: { $ne: true },
 	})
@@ -221,12 +226,12 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 		(item) => String(item._id) === String(result._id),
 	);
 	if (resultIndex < 0 || resultIndex >= 3) {
-		return res.json({ locked: false, eloAdjustment: 0 });
+		return { locked: false, eloAdjustment: 0 };
 	}
 
 	const existingLock = examResults.find((item) => item.eloLocked);
 	if (existingLock) {
-		return res.json({
+		return {
 			locked: true,
 			newlyLocked: false,
 			lockedResultId: String(existingLock._id),
@@ -236,7 +241,7 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 				) + 1,
 			eloAward: getEloAward(existingLock.score),
 			eloAdjustment: 0,
-		});
+		};
 	}
 
 	const targetAward = getEloAward(result.score);
@@ -250,12 +255,12 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 		lockedResult = await Result.findOneAndUpdate(
 			{ _id: result._id, eloLocked: { $ne: true } },
 			{ $set: { eloLocked: true }, $inc: { eloAward: eloAdjustment } },
-			{ new: true },
+			{ returnDocument: "after" },
 		);
 	} catch (error) {
 		if (error.code !== 11000) throw error;
 		const concurrentLock = await Result.findOne({
-			student: req.user._id,
+			student: user._id,
 			exam: result.exam,
 			isTrial: { $ne: true },
 			eloLocked: true,
@@ -264,18 +269,18 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 			examResults.findIndex(
 				(item) => String(item._id) === String(concurrentLock?._id),
 			) + 1;
-		return res.json({
+		return {
 			locked: Boolean(concurrentLock),
 			newlyLocked: false,
 			lockedResultId: concurrentLock ? String(concurrentLock._id) : null,
 			lockedAttemptNumber: lockedAttemptNumber || null,
 			eloAward: concurrentLock ? getEloAward(concurrentLock.score) : 0,
 			eloAdjustment: 0,
-		});
+		};
 	}
 	if (!lockedResult) {
 		const concurrentLock = await Result.findOne({
-			student: req.user._id,
+			student: user._id,
 			exam: result.exam,
 			isTrial: { $ne: true },
 			eloLocked: true,
@@ -284,28 +289,28 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 			examResults.findIndex(
 				(item) => String(item._id) === String(concurrentLock?._id),
 			) + 1;
-		return res.json({
+		return {
 			locked: Boolean(concurrentLock),
 			newlyLocked: false,
 			lockedResultId: concurrentLock ? String(concurrentLock._id) : null,
 			lockedAttemptNumber: lockedAttemptNumber || null,
 			eloAward: concurrentLock ? getEloAward(concurrentLock.score) : 0,
 			eloAdjustment: 0,
-		});
+		};
 	}
 
 	try {
 		await User.updateOne(
 			{
-				_id: req.user._id,
-				role: "student",
+				_id: user._id,
+				role: user.role,
 				$or: [{ elo: { $exists: false } }, { elo: null }],
 			},
 			{ $set: { elo: 1000 } },
 		);
 		if (eloAdjustment !== 0) {
 			const userUpdate = await User.updateOne(
-				{ _id: req.user._id, role: "student" },
+				{ _id: user._id, role: user.role },
 				{ $inc: { elo: eloAdjustment } },
 			);
 			if (!userUpdate.matchedCount) {
@@ -323,14 +328,35 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 		throw error;
 	}
 
-	res.json({
+	return {
 		locked: true,
 		newlyLocked: true,
 		lockedResultId: String(lockedResult._id),
 		lockedAttemptNumber: resultIndex + 1,
 		eloAward: targetAward,
 		eloAdjustment,
+	};
+}
+
+exports.revealQuestionSolution = async (req, res) => {
+	const number = Number(req.params.number);
+	if (!Number.isSafeInteger(number) || number < 1) throw new HttpError(400, "Số câu không hợp lệ");
+	const result = await Result.findById(req.params.id).select("student exam score isTrial").lean();
+	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
+	if (String(result.student) !== String(req.user._id)) throw new HttpError(403, "Bạn không có quyền xem bài làm này");
+	const exam = await Exam.findById(result.exam).select("examType grade questions questionSolutions").lean();
+	const questionId = exam?.examType !== "pdf" && exam?.questions?.[number - 1];
+	if (!questionId) throw new HttpError(404, "Không tìm thấy câu hỏi");
+	assertGradeAccess(req.user, exam.grade, {
+		resourceName: "Đề thi này", action: "xem lời giải", requireGrade: true,
 	});
+	const question = await Question.findById(questionId).select("explanation").lean();
+	if (!question) throw new HttpError(404, "Không tìm thấy câu hỏi");
+	const source = (exam.questionSolutions || []).find((item) => String(item.questionId) === String(questionId)) || question;
+	const solution = solutionFields(source);
+	if (!solution.showExplanation) throw new HttpError(404, "Câu này chưa có lời giải");
+	const elo = await lockEloForAttempt(result, req.user);
+	res.json({ ...solution, ...elo });
 };
 
 exports.getMyResults = async (req, res) => {
@@ -755,7 +781,11 @@ exports.getResultDetail = async (req, res) => {
 			return {
 				...rawQuestion,
 				...(question.matching ? { matching: normalizedMatching } : {}),
-				...effectiveSolution,
+				...(LEARNER_ROLES.includes(req.user.role) ? {
+					showExplanation: effectiveSolution.showExplanation,
+					explanation: "",
+					explanationImageUrl: "",
+				} : effectiveSolution),
 				number: index + 1,
 				points: maxPoints,
 				maxPoints,

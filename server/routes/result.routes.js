@@ -5,6 +5,7 @@ const {
 	getResultDetail,
 	getLeaderboard,
 	lockEloByRevealingAnswers,
+	revealQuestionSolution,
 } = require("../controllers/result.controller");
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validator.middleware");
@@ -18,6 +19,7 @@ const router = express.Router();
 
 router.get("/my-results", protect, authorize(...STUDENT_ROLES), getMyResults);
 router.get("/leaderboard", protect, getLeaderboard);
+router.post("/:id/solutions/:number", protect, authorize(...LEARNER_ROLES), idParam(), validate, revealQuestionSolution);
 router.post(
 	"/:id/reveal-answers",
 	protect,
