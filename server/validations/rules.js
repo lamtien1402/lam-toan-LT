@@ -112,7 +112,7 @@ exports.adminEmailSuggestionsRules = [
 		.isLength({ min: MIN_EMAIL_SEARCH_LENGTH, max: 254 }),
 ];
 
-exports.adminBulkResetPasswordRules = [
+exports.adminUserIdsRules = [
 	body("userIds", `Chọn từ 1 đến ${MAX_BULK_PASSWORD_RESET} tài khoản`)
 		.isArray({ min: 1, max: MAX_BULK_PASSWORD_RESET })
 		.bail()
@@ -121,6 +121,10 @@ exports.adminBulkResetPasswordRules = [
 		.custom((ids) => new Set(ids).size === ids.length)
 		.withMessage("Không thể chọn trùng một tài khoản"),
 	body("userIds.*", "Mã tài khoản không hợp lệ").isMongoId(),
+];
+
+exports.adminBulkResetPasswordRules = [
+	...exports.adminUserIdsRules,
 	passwordRule("newPassword", "Mật khẩu mới phải từ 6 đến 72 ký tự"),
 ];
 

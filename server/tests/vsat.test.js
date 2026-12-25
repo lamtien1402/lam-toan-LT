@@ -1,6 +1,6 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { connect, disconnect, createUser } = require("./helpers");
+const { app, request, connect, disconnect, createUser, createQuestions, withToken } = require("./helpers");
 const User = require("../models/User");
 
 let admin, learner, student;
@@ -32,6 +32,47 @@ const answers = {
 	mcq: [["B"]],
 	shortAnswer: ["0,5"],
 };
+
+test("admin tạo tài khoản Test để thi mọi khối và VSAT với lịch sử riêng", async () => {
+	const credentials = { name: "Test các khối", email: "exam-tester@example.com", password: "Only-for-tests-123" };
+	await learner.post("/api/admin/users/test").send(credentials).expect(403);
+	const { body: created } = await admin.post("/api/admin/users/test").send({ ...credentials, role: "admin" }).expect(201);
+	assert.equal(created.user.role, "test");
+	assert.equal(created.user.password, undefined);
+	await admin.post("/api/admin/users/test").send(credentials).expect(409);
+	const { body: account } = await request(app).post("/api/auth/login").send(credentials).expect(200);
+	const tester = withToken(account, account.token);
+	await tester.get("/api/admin/users").expect(403);
+	for (const grade of [6, 12]) {
+		const [question] = await createQuestions(admin, 1, { grade });
+		const { body: exam } = await admin.post("/api/exams").send({
+			title: `Test lớp ${grade}`, duration: 15, grade, maxAttempts: 1, questions: [question._id],
+		}).expect(201);
+		const path = `/api/exams/${exam._id}`;
+		for (let i = 0; i < 2; i++) {
+			await tester.get(path + "/take").expect(200);
+			const { body: result } = await tester.post("/api/exams/submit").send({
+				examId: exam._id, answers: [{ questionId: question._id, selectedOption: "B" }],
+			}).expect(201);
+			assert.equal(result.eloAward, 0);
+		}
+		await admin.put(path + "/toggle-status").expect(200);
+		await tester.get(path + "/take").expect(404);
+	}
+	const { body: normalHistory } = await tester.get("/api/results/my-results").expect(200);
+	assert.equal(normalHistory.length, 4);
+	assert.ok(normalHistory.every((result) => result.isTrial));
+	const { body: vsatExam } = await admin.post("/api/vsat").send({
+		title: "V-SAT Test riêng", durationMinutes: 15, sections: { mcqGroups: sections.mcqGroups },
+	}).expect(201);
+	const path = `/api/vsat/${vsatExam._id}`;
+	await tester.get(path + "/take").expect(200);
+	await tester.post(path + "/start").expect(201);
+	const { body: result } = await tester.post(path + "/submit").send({ answers }).expect(200);
+	await tester.get(`/api/vsat/results/${result.attemptId}`).expect(200);
+	const { body: managed } = await admin.get("/api/vsat/manage/results").expect(200);
+	assert.equal(managed.attempts.some((attempt) => attempt._id === result.attemptId), false);
+});
 
 for (const key of [...Object.keys(sections), "all"]) {
 	test(`publish, take and score V-SAT: ${key}`, async () => {

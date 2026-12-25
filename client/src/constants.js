@@ -5,7 +5,7 @@ export const TEACHER_ROLES = sharedConstants.roleGroups.teachers;
 export const STUDENT_ROLES = sharedConstants.roleGroups.students;
 export const LEARNER_ROLES = sharedConstants.roleGroups.learners;
 export const VSAT_ROLES = sharedConstants.roleGroups.vsat;
-export const EXAM_HISTORY_ROLES = sharedConstants.roleGroups.examHistory;
+export const EXAM_HISTORY_ROLES = sharedConstants.roleGroups.examHistory ?? STUDENT_ROLES;
 export const ADMIN_ROLES = sharedConstants.roleGroups.admins;
 export const ROLE_LABELS = sharedConstants.roleLabels;
 export const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({

@@ -36,6 +36,14 @@ const questionSolutionSchema = new mongoose.Schema(
 	{ _id: false },
 );
 
+const questionOverrideSchema = new mongoose.Schema(
+	{
+		questionId: { type: mongoose.Schema.Types.ObjectId, ref: "Question", required: true },
+		fields: { type: mongoose.Schema.Types.Mixed, required: true },
+	},
+	{ _id: false },
+);
+
 const examSchema = new mongoose.Schema(
 	{
 		title: { type: String, required: true },
@@ -56,6 +64,7 @@ const examSchema = new mongoose.Schema(
 		questions: [{ type: mongoose.Schema.Types.ObjectId, ref: "Question" }],
 		questionConfigs: { type: [questionConfigSchema], default: [] },
 		questionSolutions: { type: [questionSolutionSchema], default: [] },
+		questionOverrides: { type: [questionOverrideSchema], default: [] },
 		createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 		isActive: { type: Boolean, default: true },
 		maxAttempts: { type: Number, default: 0, min: 0 },

@@ -12,12 +12,12 @@ const validate = require("../middlewares/validator.middleware");
 const { idParam } = require("../validations/rules");
 const {
 	LEARNER_ROLES,
-	STUDENT_ROLES,
+	EXAM_HISTORY_ROLES,
 	TEACHER_ROLES,
 } = require("../constants");
 const router = express.Router();
 
-router.get("/my-results", protect, authorize(...STUDENT_ROLES), getMyResults);
+router.get("/my-results", protect, authorize(...EXAM_HISTORY_ROLES), getMyResults);
 router.get("/leaderboard", protect, getLeaderboard);
 router.post("/:id/solutions/:number", protect, authorize(...LEARNER_ROLES), idParam(), validate, revealQuestionSolution);
 router.post(

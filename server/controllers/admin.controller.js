@@ -14,6 +14,7 @@ const toSafeUser = (user) => ({
 	elo: user.elo ?? 1000,
 	isActive: user.isActive !== false,
 	createdAt: user.createdAt,
+	lastLoginAt: user.lastLoginAt ?? null,
 });
 
 const findActiveAdmins = (exceptId) =>
@@ -44,7 +45,7 @@ exports.listUsers = async (req, res) => {
 		defaultLimit: DEFAULT_PAGE_SIZE,
 		maxLimit: 100,
 	});
-	const filter = {};
+	const filter = { deletedAt: null };
 	if (role) filter.role = role;
 	if (grade === "unassigned") {
 		filter.role = "student";
@@ -63,7 +64,7 @@ exports.listUsers = async (req, res) => {
 
 	const [users, total] = await Promise.all([
 		User.find(filter)
-			.select("name email role grade elo isActive createdAt")
+			.select("name email role grade elo isActive createdAt lastLoginAt")
 			.sort({ createdAt: -1, _id: -1 })
 			.skip(skip)
 			.limit(limit),
@@ -90,7 +91,7 @@ exports.listUsers = async (req, res) => {
 };
 
 exports.getUserExamProgress = async (req, res) => {
-	const user = await User.findOne({ _id: req.params.id, role: { $in: STUDENT_ROLES } }).select("name grade role").lean();
+	const user = await User.findOne({ _id: req.params.id, deletedAt: null, role: { $in: STUDENT_ROLES } }).select("name grade role").lean();
 	if (!user) throw new HttpError(404, "Không tìm thấy học sinh");
 	res.json({
 		student: { _id: user._id, name: user.name, grade: user.role === "vsat" ? 12 : user.grade },
@@ -98,9 +99,20 @@ exports.getUserExamProgress = async (req, res) => {
 	});
 };
 
+exports.createTestUser = async (req, res) => {
+	const { name, email, password } = req.body;
+	try {
+		const user = await User.create({ name, email, password, role: "test" });
+		res.status(201).json({ user: toSafeUser(user) });
+	} catch (error) {
+		if (error.code === 11000) throw new HttpError(409, "Email đã được sử dụng");
+		throw error;
+	}
+};
+
 exports.suggestUsersByEmail = async (req, res) => {
 	const pattern = new RegExp(escapeRegex(String(req.query.search).trim()), "i");
-	const users = await User.find({ email: pattern })
+	const users = await User.find({ email: pattern, deletedAt: null })
 		.select("name email role elo isActive createdAt")
 		.sort({ email: 1 })
 		.limit(10);
@@ -110,14 +122,15 @@ exports.suggestUsersByEmail = async (req, res) => {
 exports.resetUsersPasswords = async (req, res) => {
 	const { userIds, newPassword } = req.body ?? {};
 	const uniqueIds = [...new Set(userIds.map(String))];
-	const users = await User.find({ _id: { $in: uniqueIds } })
+	const filter = { _id: { $in: uniqueIds }, deletedAt: null };
+	const users = await User.find(filter)
 		.select("name email role elo isActive createdAt");
 	if (users.length !== uniqueIds.length)
 		throw new HttpError(404, "Không tìm thấy một hoặc nhiều tài khoản đã chọn");
 
 	const hashedPassword = await bcrypt.hash(newPassword, 10);
 	const result = await User.updateMany(
-		{ _id: { $in: uniqueIds } },
+		filter,
 		{ $set: { password: hashedPassword }, $inc: { tokenVersion: 1 } },
 	);
 	res.json({
@@ -127,11 +140,24 @@ exports.resetUsersPasswords = async (req, res) => {
 	});
 };
 
+exports.deleteStudentAccounts = async (req, res) => {
+	const ids = req.body.userIds;
+	const visible = { _id: { $in: ids }, deletedAt: null };
+	if (await User.exists({ ...visible, role: { $nin: STUDENT_ROLES } }))
+		throw new HttpError(409, "Chỉ có thể xóa tài khoản học sinh hoặc VSAT");
+	// Giữ liên kết với bài thi đã nộp khi tài khoản bị xóa khỏi danh sách.
+	const result = await User.updateMany(
+		{ ...visible, role: { $in: STUDENT_ROLES } },
+		{ $set: { deletedAt: new Date(), isActive: false }, $inc: { tokenVersion: 1 } },
+	);
+	res.json({ deletedCount: result.modifiedCount });
+};
+
 exports.updateRole = async (req, res) => {
 	const { role } = req.body ?? {};
 	if (!ROLES.includes(role)) throw new HttpError(400, "Vai trò không hợp lệ");
 
-	const user = await User.findById(req.params.id);
+	const user = await User.findOne({ _id: req.params.id, deletedAt: null });
 	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản");
 	if (String(user._id) === String(req.user._id) && role !== "admin")
 		throw new HttpError(409, "Không thể hạ quyền tài khoản admin đang đăng nhập");
@@ -151,7 +177,7 @@ exports.updateStatus = async (req, res) => {
 	if (typeof isActive !== "boolean")
 		throw new HttpError(400, "Trạng thái tài khoản phải là true hoặc false");
 
-	const user = await User.findById(req.params.id);
+	const user = await User.findOne({ _id: req.params.id, deletedAt: null });
 	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản");
 	if (String(user._id) === String(req.user._id) && !isActive)
 		throw new HttpError(409, "Không thể khóa tài khoản admin đang đăng nhập");
@@ -169,7 +195,7 @@ exports.updateGrade = async (req, res) => {
 	if (grade !== null && !GRADES.includes(grade))
 		throw new HttpError(400, "Khối lớp phải từ lớp 6 đến lớp 12");
 
-	const user = await User.findById(req.params.id);
+	const user = await User.findOne({ _id: req.params.id, deletedAt: null });
 	if (!user) throw new HttpError(404, "Không tìm thấy tài khoản");
 	if (user.role !== "student")
 		throw new HttpError(409, "Chỉ có thể gán khối lớp cho tài khoản học sinh");

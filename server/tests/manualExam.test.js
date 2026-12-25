@@ -50,6 +50,33 @@ Câu 4. [TLN] Một nửa
 });
 after(disconnect);
 
+test("thoát do chống gian lận hủy lượt thi và cho làm lại từ đầu", async () => {
+	const { body: exam } = await teacher.post("/api/exams").send({
+		...info, title: "Thi lại sau khi thoát", maxAttempts: 1, ...draft.bankPayload([{ ...rows[2], saveToBank: false }]),
+	}).expect(201);
+	const path = `/api/exams/${exam._id}`;
+	const submit = (body = {}) => student.post("/api/exams/submit").send({
+		examId: exam._id, answers: [{ questionId: exam.questions[0], selectedOption: "A" }], ...body,
+	});
+	const { body: first } = await student.get(path + "/take").expect(200);
+	await submit({ violationReason: "Chuyển tab" }).expect(200).expect(({ body }) => assert.equal(body.cancelled, true));
+	const { body: second } = await student.get(path + "/take").expect(200);
+	assert.notEqual(second.attemptId, first.attemptId);
+	await student.delete(`${path}/attempt?attemptId=${second.attemptId}`).expect(200);
+	const { body: third } = await student.get(path + "/take").expect(200);
+	assert.notEqual(third.attemptId, second.attemptId);
+	await student.delete(`${path}/attempt?attemptId=${second.attemptId}`).expect(200);
+	const { body: history } = await student.get("/api/results/my-results").expect(200);
+	assert.equal(history.some((item) => item.exam?._id === exam._id), false);
+	const { body: submitted } = await submit().expect(201);
+	assert.equal(submitted.attemptNumber, 1);
+	assert.equal(submitted.score, 0);
+	const { body: list } = await student.get("/api/exams").expect(200);
+	const written = list.find((item) => item._id === exam._id);
+	assert.equal(written.attemptCount, 1);
+	assert.equal(written.bestScore, 0);
+});
+
 test("dán bốn dạng, lưu riêng, mở lại, chấm điểm và bảo vệ đáp án", async () => {
 	assert.equal(rows.find(draft.bankError), undefined);
 	assert.equal(draft.bankTotal(rows), 2.75);
@@ -223,4 +250,55 @@ test("mở lời giải câu đúng hoặc sai giữ quyền riêng tư và ch�
 	assert.equal(reopened.eloAdjustment, 0);
 	const lowSolution = (await student.post("/api/results/" + low.resultId + "/solutions/1").send({}).expect(200)).body;
 	assert.equal(lowSolution.explanation, explanation);
+});
+
+test("admin sửa câu trong đề đã thi, giữ câu gốc và chấm lại bài đã nộp", async () => {
+	const admin = await createUser();
+	await User.findByIdAndUpdate(admin._id, { role: "admin" });
+	const [source] = await createQuestions(teacher, 1);
+	const payload = { ...info, title: "Sửa sau khi nộp", scoringMode: "auto10",
+		...draft.bankPayload([draft.fromBank(source), rows[0], rows[1], rows[3]]) };
+	const { body: exam } = await teacher.post("/api/exams").send(payload).expect(201);
+	const path = `/api/exams/${exam._id}`;
+	const submit = () => student.post("/api/exams/submit").send({ examId: exam._id, answers: [
+		{ questionId: exam.questions[0], selectedOption: "A" },
+		{ questionId: exam.questions[1], selectedOption: { a: "false", b: "false", c: "true", d: "false" } },
+		{ questionId: exam.questions[2], selectedOption: { 1: "E", 2: "B", 3: "C", 4: "D" } },
+		{ questionId: exam.questions[3], selectedOption: "0.6" },
+	] });
+	await student.get(path + "/take").expect(200);
+	const { body: first } = await submit().expect(201);
+	assert.equal(first.correctCount, 0);
+	const { body: original } = await admin.get(path + "/teacher").expect(200);
+	const [mcq, tf, matching, short] = draft.loadBankRows(original);
+	const revised = [
+		{ ...mcq, question: { ...mcq.question, prompt: "Câu hỏi đã sửa", correctAnswer: "A" } },
+		{ ...tf, question: { ...tf.question, statements: tf.question.statements.map((statement, i) =>
+			i === 0 ? { content: "Ý đã sửa", correct: false } : statement) } },
+		{ ...matching, question: { ...matching.question, leftItems: matching.question.leftItems.map((item, i) =>
+			i === 0 ? { ...item, correctOption: "E" } : item) } },
+		{ ...short, question: { ...short.question, acceptedAnswersText: "0,6" } },
+	];
+	const count = await Question.countDocuments();
+	const { body: updated } = await admin.put(path).send({ ...payload, ...draft.bankPayload(revised) }).expect(200);
+	assert.deepEqual(updated.questions, exam.questions);
+	assert.equal(updated.regradedCount, 1);
+	assert.equal(await Question.countDocuments(), count);
+	assert.equal((await Question.findById(source._id)).correctAnswer, "B");
+	const { body: edited } = await admin.get(path + "/teacher").expect(200);
+	assert.equal(edited.questions[0].correctAnswer, "A");
+	assert.equal(edited.questions[1].statements[0].answer, "false");
+	assert.equal(edited.questions[2].matching.pairs["1"], "E");
+	assert.equal(edited.questions[3].shortAnswer, "0,6");
+	const { body: savedAgain } = await admin.put(path).send({ ...payload, ...draft.bankPayload(draft.loadBankRows(edited)) }).expect(200);
+	assert.equal(savedAgain.regradedCount, 0);
+	const { body: result } = await student.get(`/api/results/${first.resultId}`).expect(200);
+	assert.equal(result.score, 10);
+	assert.equal(result.review[0].content, "Câu hỏi đã sửa");
+	assert.equal(result.review[0].selectedOption, "A");
+	const { body: take } = await student.get(path + "/take").expect(200);
+	assert.equal(take.questions[1].statements[0].text, "Ý đã sửa");
+	assert.doesNotMatch(JSON.stringify(take), /"questionOverrides"|"answer"|"correctAnswer"|"pairs"|"shortAnswer"/);
+	assert.equal((await submit().expect(201)).body.score, 10);
+	await admin.put(path).send({ ...payload, ...draft.bankPayload([tf, mcq, matching, short]) }).expect(409);
 });

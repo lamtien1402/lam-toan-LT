@@ -3,7 +3,7 @@ const path = require("node:path");
 const { Readable } = require("node:stream");
 const Exam = require("../models/Exam");
 const Question = require("../models/Question");
-const { prepareQuestions, saveWithQuestions } = require("../utils/examQuestions");
+const { applyQuestionOverrides, prepareQuestions, saveWithQuestions } = require("../utils/examQuestions");
 const { resolveExamFolder } = require("../utils/examFolder");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
@@ -470,6 +470,7 @@ const recalculateEloForStudentExam = (studentResults) => {
 const regradeAllResultsForExam = async (examId) => {
 	const exam = await Exam.findById(examId).populate("questions");
 	if (!exam) return { regradedCount: 0, eloUpdatedStudents: 0 };
+	applyQuestionOverrides(exam);
 
 	const results = await Result.find({ exam: exam._id })
 		.select(
@@ -693,8 +694,9 @@ exports.getExamForStudent = async (req, res) => {
 		return res.status(409).json({ message: "Đề thi chưa có câu hỏi" });
 
 	const isGuest = req.user.role === "guest";
+	const isPractice = isGuest || req.user.role === "test";
 	const filter = { student: req.user._id, exam: exam._id };
-	if (!isGuest && exam.maxAttempts > 0 && !(await ExamAttempt.exists(filter))) {
+	if (!isPractice && exam.maxAttempts > 0 && !(await ExamAttempt.exists(filter))) {
 		const used = await Result.countDocuments({ ...filter, isTrial: { $ne: true } });
 		if (used >= exam.maxAttempts)
 			return res
@@ -706,7 +708,7 @@ exports.getExamForStudent = async (req, res) => {
 	const attempt = await getOrStartAttempt(
 		req.user._id,
 		exam._id,
-		isGuest ? "practice" : "normal",
+		isPractice ? "practice" : "normal",
 	);
 	if (isGuest) {
 		const now = new Date();
@@ -757,8 +759,10 @@ exports.getExamForStudent = async (req, res) => {
 		await attempt.save();
 	}
 
+	applyQuestionOverrides(exam, { forStudent: true });
 	const examData = exam.toObject();
 	delete examData.questionSolutions;
+	delete examData.questionOverrides;
 	if (isPdf) {
 		examData.answerSheet = exam.answerKey.map(({ number, type, points }) => ({
 			number,
@@ -771,6 +775,7 @@ exports.getExamForStudent = async (req, res) => {
 
 	res.json({
 		...examData,
+		attemptId: attempt._id,
 		startedAt: attempt.startedAt,
 		remainingSeconds: durationSeconds - secondsSince(attempt.startedAt),
 	});
@@ -894,6 +899,11 @@ exports.getExamPdfForStudent = async (req, res) => {
 
 exports.submitExam = async (req, res) => {
 	const { examId } = req.body;
+	// Các phiên bản giao diện cũ gửi lý do thoát phòng qua API nộp bài.
+	if (typeof req.body.violationReason === "string" && req.body.violationReason.trim()) {
+		await discardAttempt(req.user, examId, req.body.attemptId);
+		return res.json({ cancelled: true, message: "Đã hủy lượt thi" });
+	}
 	const exam = await Exam.findById(examId).populate("questions");
 	if (!exam) return res.status(404).json({ message: "Bài thi không tồn tại" });
 	assertGradeAccess(req.user, exam.grade, {
@@ -901,6 +911,7 @@ exports.submitExam = async (req, res) => {
 		action: "nộp bài thi",
 		requireGrade: true,
 	});
+	applyQuestionOverrides(exam);
 
 	const isPdf = exam.examType === "pdf";
 	const totalQuestions = isPdf ? exam.answerKey.length : exam.questions.length;
@@ -982,7 +993,7 @@ exports.submitExam = async (req, res) => {
 		score = gradedExam.score;
 	}
 
-	const isTrial = req.user.role === "guest" || attempt.mode === "practice";
+	const isTrial = ["guest", "test"].includes(req.user.role) || attempt.mode === "practice";
 	const previousResults = isTrial
 		? []
 		: await Result.find({
@@ -1074,9 +1085,9 @@ exports.submitExam = async (req, res) => {
 	});
 };
 
-const getStudentProgress = async (studentId) => {
+const getStudentProgress = async (studentId, practice = false) => {
 	const rows = await Result.aggregate([
-		{ $match: { student: studentId, isTrial: { $ne: true } } },
+		{ $match: { student: studentId, isTrial: practice ? true : { $ne: true } } },
 		{
 			$group: {
 				_id: "$exam",
@@ -1091,6 +1102,7 @@ const getStudentProgress = async (studentId) => {
 exports.getExams = async (req, res) => {
 	const { search, sort, mine } = req.query;
 	const isStudent = STUDENT_ROLES.includes(req.user.role);
+	const isTester = req.user.role === "test";
 	const isGuest = req.user.role === "guest";
 	const query = {};
 
@@ -1099,10 +1111,11 @@ exports.getExams = async (req, res) => {
 
 	const [exams, progress] = await Promise.all([
 		Exam.find(query)
+			.select("-questionOverrides")
 			.populate("createdBy", "name")
 			.sort(safeSort(sort, SORT_FIELDS))
 			.lean(),
-		isStudent ? getStudentProgress(req.user._id) : new Map(),
+		isStudent || isTester ? getStudentProgress(req.user._id, isTester) : new Map(),
 	]);
 	const trialCutoff = new Date(Date.now() - GUEST_TRIAL_WINDOW_MS);
 	const canStartGuestTrial =
@@ -1150,7 +1163,9 @@ exports.getExamByIdForTeacher = async (req, res) => {
 		.populate("questions")
 		.populate("createdBy", "name");
 	if (!exam) return res.status(404).json({ message: "Không tìm thấy đề thi" });
-	res.json(exam);
+	applyQuestionOverrides(exam);
+	const { questionOverrides, ...data } = exam.toJSON();
+	res.json(data);
 };
 
 exports.uploadQuestionSolutionImage = async (req, res, next) => {
@@ -1210,29 +1225,38 @@ exports.updateExam = async (req, res) => {
 	}
 
 	if (exam.examType === "pdf" && questions) throw new HttpError(400, "Đề PDF không dùng danh sách câu hỏi");
-	const prepared = questions ? await prepareQuestions(req.body, exam._id, req.user._id) : null;
+	const previousIds = exam.questions.map(String);
+	let preserveIds;
+	if (questions && !sameQuestions(exam, questions)) {
+		const [hasResult, hasAttempt] = await Promise.all([
+			Result.exists({ exam: exam._id }),
+			ExamAttempt.exists({ exam: exam._id }),
+		]);
+		if (hasResult || hasAttempt) preserveIds = previousIds;
+	}
+	const prepared = questions ? await prepareQuestions(req.body, exam._id, req.user._id, { preserveIds }) : null;
 	const questionSolutions = prepared ? prepared.solutions : req.body.questionSolutions;
 	const questionConfigs = prepared ? prepared.configs : req.body.questionConfigs;
-	const previousIds = exam.questions.map(String);
 	if (prepared) {
 		const { ids } = prepared;
 		if (!sameQuestions(exam, ids)) {
-			const [hasResult, hasAttempt] = await Promise.all([
-				Result.exists({ exam: exam._id }),
-				ExamAttempt.exists({ exam: exam._id }),
-			]);
-			if (hasResult || hasAttempt)
-				throw new HttpError(
-					409,
-					"Đề thi đã có học sinh làm bài, không thể đổi danh sách câu hỏi",
-				);
 			exam.questions = ids;
+			const retained = new Set(ids);
+			exam.questionOverrides = exam.questionOverrides.filter(({ questionId }) => retained.has(String(questionId)));
 			exam.questionSolutions =
 				questionSolutions !== undefined
 					? normalizeQuestionSolutions(questionSolutions, ids)
 					: (exam.questionSolutions || []).filter((solution) =>
 							ids.some((id) => String(id) === String(solution.questionId)),
 						);
+		}
+		if (prepared.overrides.length) {
+			const revisedIds = new Set(prepared.overrides.map(({ questionId }) => questionId));
+			exam.questionOverrides = [
+				...exam.questionOverrides.filter(({ questionId }) => !revisedIds.has(String(questionId))),
+				...prepared.overrides,
+			];
+			shouldRegrade = true;
 		}
 	}
 	if (questionSolutions !== undefined)
@@ -1242,19 +1266,26 @@ exports.updateExam = async (req, res) => {
 		);
 
 	if (exam.examType === "pdf" && answerKey !== undefined) {
-		exam.answerKey = normalizePdfAnswerKey(answerKey);
-		shouldRegrade = true;
+		const nextKey = normalizePdfAnswerKey(answerKey);
+		shouldRegrade ||= exam.answerKey.length !== nextKey.length || nextKey.some((item, i) => {
+			const saved = exam.answerKey[i];
+			return item.number !== saved.number || item.type !== saved.type ||
+				item.correctAnswer !== saved.correctAnswer || item.points !== saved.points;
+		});
+		exam.answerKey = nextKey;
 	} else if (exam.examType !== "pdf") {
 		const questionsById = prepared?.byId ?? new Map(
 			(await Question.find({ _id: { $in: exam.questions } }).select("type")).map((q) => [String(q._id), q]),
 		);
 		if (questionConfigs !== undefined) {
-			exam.questionConfigs = normalizeQuestionConfigs(
+			const nextConfigs = normalizeQuestionConfigs(
 				questionConfigs,
 				exam.questions,
 				questionsById,
 			);
-			shouldRegrade = true;
+			const savedPoints = new Map(exam.questionConfigs.map(({ questionId, points }) => [String(questionId), points]));
+			shouldRegrade ||= nextConfigs.some(({ questionId, points }) => points !== savedPoints.get(String(questionId)));
+			exam.questionConfigs = nextConfigs;
 		} else if (questions) {
 			exam.questionConfigs = normalizeQuestionConfigs(
 				exam.questionConfigs,
@@ -1287,8 +1318,9 @@ exports.updateExam = async (req, res) => {
 		regradeSummary = await regradeAllResultsForExam(exam._id);
 	}
 
+	const { questionOverrides, ...data } = exam.toObject();
 	res.json({
-		...exam.toObject(),
+		...data,
 		...regradeSummary,
 	});
 };
@@ -1313,15 +1345,17 @@ exports.deleteExam = async (req, res) => {
 	});
 };
 
-// [Học sinh] Hủy lượt bắt đầu tạm nếu chọn "Đợi em xíu" hoặc bấm nút X
-exports.cancelAttempt = async (req, res) => {
+const discardAttempt = async (user, examId, attemptId) => {
+	if (attemptId !== undefined && (typeof attemptId !== "string" || !/^[a-f\d]{24}$/i.test(attemptId)))
+		throw new HttpError(400, "Mã lượt thi không hợp lệ");
 	const attempt = await ExamAttempt.findOneAndDelete({
-		student: req.user._id,
-		exam: req.params.id,
+		student: user._id,
+		exam: examId,
+		...(attemptId !== undefined && { _id: attemptId }),
 	});
-	if (req.user.role === "guest" && attempt) {
+	if (user.role === "guest" && attempt) {
 		await User.updateOne(
-			{ _id: req.user._id, guestTrialAttemptId: attempt._id },
+			{ _id: user._id, guestTrialAttemptId: attempt._id },
 			{
 				$set: {
 					guestTrialAt: null,
@@ -1331,5 +1365,9 @@ exports.cancelAttempt = async (req, res) => {
 			},
 		);
 	}
-	res.json({ message: "Đã tạm hoãn lượt thi" });
+};
+
+exports.cancelAttempt = async (req, res) => {
+	await discardAttempt(req.user, req.params.id, req.query.attemptId);
+	res.json({ cancelled: true, message: "Đã hủy lượt thi" });
 };

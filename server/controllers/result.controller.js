@@ -5,6 +5,7 @@ const Question = require("../models/Question");
 const { HttpError, assertOwner } = require("../utils/http");
 const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
+const { applyQuestionOverrides } = require("../utils/examQuestions");
 const { countVSATExams } = require("../utils/studentExamProgress");
 const {
 	LEARNER_ROLES,
@@ -362,7 +363,7 @@ exports.revealQuestionSolution = async (req, res) => {
 exports.getMyResults = async (req, res) => {
 	const results = await Result.find({
 		student: req.user._id,
-		isTrial: { $ne: true },
+		isTrial: req.user.role === "test" ? true : { $ne: true },
 	})
 		.select("-answers")
 		.populate("exam", "title grade duration examType")
@@ -372,7 +373,7 @@ exports.getMyResults = async (req, res) => {
 
 exports.getLeaderboard = async (req, res) => {
 	const [students, performances] = await Promise.all([
-		User.find({ role: { $in: STUDENT_ROLES } })
+		User.find({ role: { $in: STUDENT_ROLES }, deletedAt: null })
 			.select("name elo createdAt")
 			.lean(),
 		Result.aggregate([
@@ -486,6 +487,7 @@ exports.getExamResults = async (req, res) => {
 	);
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	assertOwner(exam.createdBy, req.user);
+	applyQuestionOverrides(exam);
 
 	const results = await Result.find({ exam: exam._id, isTrial: { $ne: true } })
 		.populate("student", "name email")
@@ -549,7 +551,7 @@ exports.getResultDetail = async (req, res) => {
 		.populate({
 			path: "exam",
 			select:
-				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions createdBy",
+				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions questionOverrides createdBy",
 			populate: {
 				path: "questions",
 				select:
@@ -572,6 +574,7 @@ exports.getResultDetail = async (req, res) => {
 	});
 
 	const isPdf = result.exam.examType === "pdf";
+	applyQuestionOverrides(result.exam);
 
 	if (isPdf) {
 		const selectedByNum = new Map(

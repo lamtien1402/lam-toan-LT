@@ -6,6 +6,7 @@ const attemptSchema = new mongoose.Schema(
 		exam: { type: mongoose.Schema.Types.ObjectId, ref: "VSATExam", required: true },
 		startedAt: { type: Date, default: Date.now, required: true },
 		submittedAt: { type: Date, default: null },
+		isTrial: { type: Boolean, default: false },
 		answers: {
 			type: mongoose.Schema.Types.Mixed,
 			default: () => ({ trueFalse: {}, mcq: {}, matching: {}, shortAnswer: {} }),

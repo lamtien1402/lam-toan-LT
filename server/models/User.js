@@ -23,6 +23,8 @@ const userSchema = new mongoose.Schema(
 			default: null,
 		},
 		isActive: { type: Boolean, default: true },
+		lastLoginAt: { type: Date, default: null },
+		deletedAt: { type: Date, default: null },
 	},
 	{ timestamps: true },
 );

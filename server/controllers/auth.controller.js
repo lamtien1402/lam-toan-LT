@@ -30,13 +30,13 @@ exports.register = async (req, res) => {
 	const userExists = await User.findOne({ email });
 	if (userExists) return sendFieldError(res, 400, "email", "Email đã tồn tại");
 
-	const user = await User.create({ name, email, password, role: "guest" });
+	const user = await User.create({ name, email, password, role: "guest", lastLoginAt: new Date() });
 	res.status(201).json(toAuthResponse(user));
 };
 
 exports.login = async (req, res) => {
 	const { email, password } = req.body;
-	const user = await User.findOne({ email });
+	const user = await User.findOne({ email, deletedAt: null });
 	if (!user || !(await user.matchPassword(password)))
 		return res.status(401).json({ message: "Email hoặc mật khẩu không đúng" });
 	if (user.isActive === false)
@@ -44,6 +44,11 @@ exports.login = async (req, res) => {
 			code: "ACCOUNT_LOCKED",
 			message: "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.",
 		});
+	const login = await User.updateOne(
+		{ _id: user._id, deletedAt: null, isActive: { $ne: false }, password: user.password },
+		{ $max: { lastLoginAt: new Date() } },
+	);
+	if (!login.matchedCount) return res.status(401).json({ message: "Thông tin tài khoản đã thay đổi. Vui lòng đăng nhập lại." });
 	res.json(toAuthResponse(user));
 };
 

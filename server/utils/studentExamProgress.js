@@ -4,7 +4,7 @@ const Exam = require("../models/Exam");
 const VSATExam = require("../models/VSATExam");
 
 const regular = { model: Result, filter: { isTrial: { $ne: true } } };
-const vsat = { model: VSATAttempt, filter: { submittedAt: { $ne: null } } };
+const vsat = { model: VSATAttempt, filter: { submittedAt: { $ne: null }, isTrial: { $ne: true } } };
 
 async function countDistinctExams({ model, filter }, students) {
 	if (!students.length) return new Map();

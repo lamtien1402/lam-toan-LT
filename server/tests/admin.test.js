@@ -106,4 +106,39 @@ describe("Admin user management", () => {
 		assert.equal(res.status, 409);
 		assert.equal((await admin.get("/api/auth/me")).status, 200);
 	});
+
+	test("records successful logins and shows last login in account management", async () => {
+		const admin = await createAdmin();
+		const learner = await createUser();
+		await User.findByIdAndUpdate(learner._id, { role: "student", lastLoginAt: null });
+		const getEntry = async () => (await admin.get(`/api/admin/users?search=${encodeURIComponent(learner.email)}`).expect(200)).body.users[0];
+		assert.equal((await getEntry()).lastLoginAt, null);
+		await request(app).post("/api/auth/login").send({ email: learner.email, password: "incorrect" }).expect(401);
+		assert.equal((await getEntry()).lastLoginAt, null);
+		const beforeLogin = Date.now();
+		await request(app).post("/api/auth/login").send({ email: learner.email, password: learner.password }).expect(200);
+		assert.ok(new Date((await getEntry()).lastLoginAt).getTime() >= beforeLogin);
+	});
+
+	test("bulk deletion only removes learners from account management and blocks their sessions", async () => {
+		const admin = await createAdmin();
+		const first = await createUser();
+		const second = await createUser();
+		await User.findByIdAndUpdate(first._id, { role: "student" });
+		await User.findByIdAndUpdate(second._id, { role: "vsat" });
+		const route = "/api/admin/users/bulk-delete";
+		await first.post(route).send({ userIds: [second._id] }).expect(403);
+		await admin.post(route).send({ userIds: [first._id, admin._id] }).expect(409);
+		await first.get("/api/auth/me").expect(200);
+		const ids = { userIds: [first._id, second._id] };
+		assert.equal((await admin.post(route).send(ids).expect(200)).body.deletedCount, 2);
+		assert.equal((await admin.post(route).send(ids).expect(200)).body.deletedCount, 0);
+		await first.get("/api/auth/me").expect(401);
+		await second.get("/api/auth/me").expect(401);
+		await request(app).post("/api/auth/login").send({ email: first.email, password: first.password }).expect(401);
+		const { body } = await admin.get(`/api/admin/users?search=${encodeURIComponent(first.email)}`).expect(200);
+		assert.equal(body.total, 0);
+		const { body: suggestions } = await admin.get(`/api/admin/users/suggestions?search=${encodeURIComponent(first.email)}`).expect(200);
+		assert.equal(suggestions.users.length, 0);
+	});
 });

@@ -348,12 +348,13 @@ const resultDetail = (attempt, review) => ({
 	...review,
 });
 
-const submitAttempt = async (attempt, exam, answers = attempt.answers) => {
+const submitAttempt = async (attempt, exam, answers = attempt.answers, isTester = false) => {
 	const normalizedAnswers = normalizeSubmittedAnswers(exam, answers);
 	const result = scoreAttempt(exam, normalizedAnswers);
 	const submitted = await VSATAttempt.findOneAndUpdate(
 		{ _id: attempt._id, submittedAt: null },
-		{ $set: { ...result, answers: normalizedAnswers, review: makeReview(exam), submittedAt: new Date() } },
+		{ $set: { ...result, answers: normalizedAnswers, review: makeReview(exam), submittedAt: new Date(),
+			isTrial: isTester || attempt.isTrial === true } },
 		{ returnDocument: "after" },
 	).select("+review").lean();
 	if (!submitted) throw new HttpError(409, "Lượt thi này đã kết thúc");
@@ -374,7 +375,7 @@ exports.getMyResults = async (req, res) => {
 exports.getManageResults = async (req, res) => {
 	const { limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 	const admins = await User.distinct("_id", { role: "admin" });
-	const filter = { submittedAt: { $ne: null }, student: { $nin: admins } };
+	const filter = { submittedAt: { $ne: null }, student: { $nin: admins }, isTrial: { $ne: true } };
 	const [attempts, total] = await Promise.all([
 		VSATAttempt.find(filter)
 			.select("student exam review.exam.title rawScore maxScore submittedAt")
@@ -443,7 +444,7 @@ exports.getTakeExam = async (req, res) => {
 	let attempt = await VSATAttempt.findOne({ student: req.user._id, exam: exam._id, submittedAt: null }).sort({ startedAt: -1 });
 	let expiredAttemptId;
 	if (attempt && Date.now() >= attempt.startedAt.getTime() + exam.durationMinutes * 60_000) {
-		await submitAttempt(attempt, exam);
+		await submitAttempt(attempt, exam, attempt.answers, req.user.role === "test");
 		expiredAttemptId = attempt._id;
 		attempt = null;
 	}
@@ -470,8 +471,8 @@ exports.startAttempt = async (req, res) => {
 			_id: attempt._id, startedAt: attempt.startedAt, answers: attempt.answers,
 			remainingSeconds: Math.ceil((attempt.startedAt.getTime() + exam.durationMinutes * 60_000 - Date.now()) / 1000),
 		});
-	if (attempt) await submitAttempt(attempt, exam);
-	attempt = await VSATAttempt.create({ student: req.user._id, exam: exam._id, startedAt: new Date() });
+	if (attempt) await submitAttempt(attempt, exam, attempt.answers, req.user.role === "test");
+	attempt = await VSATAttempt.create({ student: req.user._id, exam: exam._id, startedAt: new Date(), isTrial: req.user.role === "test" });
 	res.status(201).json({ _id: attempt._id, startedAt: attempt.startedAt, answers: attempt.answers, remainingSeconds: exam.durationMinutes * 60 });
 };
 
@@ -505,7 +506,8 @@ exports.submitExam = async (req, res) => {
 	if (req.body.attemptId && String(attempt._id) !== req.body.attemptId)
 		throw new HttpError(409, "Lượt thi này đã kết thúc");
 	const acceptedUntil = attempt.startedAt.getTime() + exam.durationMinutes * 60_000 + 30_000;
-	const submitted = await submitAttempt(attempt, exam, Date.now() > acceptedUntil ? attempt.answers : req.body.answers ?? attempt.answers);
+	const answers = Date.now() > acceptedUntil ? attempt.answers : req.body.answers ?? attempt.answers;
+	const submitted = await submitAttempt(attempt, exam, answers, req.user.role === "test");
 	res.json(resultDetail(submitted, submitted.review));
 };
 
