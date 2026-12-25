@@ -2,6 +2,15 @@ import { factories, incomplete } from "../VSAT/questionDraft.js";
 import { questionTypes } from "../VSAT/vsatSections.js";
 
 export const bankTypes = { trueFalse: "tf", matching: "matching", mcq: "mcq", shortAnswer: "short" };
+export const manualOrder = ["mcq", "trueFalse", "matching", "shortAnswer"];
+const orderedRows = (rows) => rows
+	.map((row, index) => ({ row, index }))
+	.sort((a, b) => {
+		const aOrder = manualOrder.indexOf(a.row.type);
+		const bOrder = manualOrder.indexOf(b.row.type);
+		return (aOrder < 0 ? 99 : aOrder) - (bOrder < 0 ? 99 : bOrder) || a.index - b.index;
+	})
+	.map(({ row }) => row);
 const defaults = (type) => type === "shortAnswer" ? 0.5 : 0.25;
 let nextDraftId = 0;
 
@@ -43,7 +52,7 @@ export function fromBank(source, points, solution) {
 export function loadBankRows(exam) {
 	const configs = new Map((exam.questionConfigs || []).map((item) => [item.questionId, item.points]));
 	const solutions = new Map((exam.questionSolutions || []).map((item) => [item.questionId, item]));
-	return exam.questions.map((q) => fromBank(q, configs.get(q._id), solutions.get(q._id)));
+	return orderedRows(exam.questions.map((q) => fromBank(q, configs.get(q._id), solutions.get(q._id))));
 }
 
 // Điểm và lời giải thuộc từng đề. Chỉ tách bản sao nếu nội dung hoặc đáp án thay đổi.

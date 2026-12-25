@@ -12,6 +12,15 @@ const questionLayout = (question) => JSON.stringify([
 	question.matching?.rightItems?.map(({ key }) => key),
 ]);
 
+const bankQuestionOrder = { mcq: 0, tf: 1, matching: 2, short: 3 };
+
+function sortBankExamQuestions(exam) {
+	if (!exam?.questions || exam.examType === "pdf") return exam;
+	exam.questions.sort((a, b) =>
+		(bankQuestionOrder[a?.type || "mcq"] ?? 99) - (bankQuestionOrder[b?.type || "mcq"] ?? 99));
+	return exam;
+}
+
 function applyQuestionOverrides(exam, { forStudent = false } = {}) {
 	if (!exam?.questionOverrides?.length) return;
 	const overrides = new Map(exam.questionOverrides.map(({ questionId, fields }) => [String(questionId), fields]));
@@ -56,8 +65,8 @@ async function prepareQuestions(body, examId, userId, { preserveIds } = {}) {
 		});
 		if (preserveIds) {
 			const sourceId = draft.sourceQuestionId;
-			if (!sourceId || sourceId !== preserveIds[questions.indexOf(key)])
-				throw new HttpError(409, "Đề đã có bài làm. Bạn có thể sửa từng câu hiện có, nhưng không thể thêm, xóa hoặc đổi thứ tự câu.");
+			if (!sourceId || !preserveIds.includes(sourceId))
+				throw new HttpError(409, "Đề đã có bài làm. Bạn có thể sửa từng câu hiện có, nhưng không thể thêm hoặc xóa câu.");
 			await question.validate();
 			const { content, image, options, correctAnswer, statements, shortAnswer, matching } = question.toObject({ flattenMaps: true });
 			overrides.push({ questionId: sourceId, fields: { content, image, options, correctAnswer, statements, shortAnswer, matching }, question });
@@ -82,8 +91,8 @@ async function prepareQuestions(body, examId, userId, { preserveIds } = {}) {
 	const ids = [...selected].map(resolve);
 	const byId = new Map([...existing, ...pending].map((q) => [String(q._id), q]));
 	if (preserveIds) {
-		if (ids.length !== preserveIds.length || ids.some((id, i) => id !== preserveIds[i]))
-			throw new HttpError(409, "Đề đã có bài làm. Bạn có thể sửa từng câu hiện có, nhưng không thể thêm, xóa hoặc đổi thứ tự câu.");
+		if (ids.length !== preserveIds.length || new Set(ids).size !== preserveIds.length || ids.some((id) => !preserveIds.includes(id)))
+			throw new HttpError(409, "Đề đã có bài làm. Bạn có thể sửa từng câu hiện có, nhưng không thể thêm hoặc xóa câu.");
 		for (const { questionId, question } of overrides) {
 			if (questionLayout(byId.get(questionId)) !== questionLayout(question))
 				throw new HttpError(409, "Đề đã có bài làm. Vui lòng giữ nguyên dạng câu và thứ tự các phương án khi sửa.");
@@ -115,4 +124,4 @@ async function saveWithQuestions(exam, pending = []) {
 	}
 }
 
-module.exports = { applyQuestionOverrides, prepareQuestions, saveWithQuestions };
+module.exports = { applyQuestionOverrides, prepareQuestions, saveWithQuestions, sortBankExamQuestions };

@@ -3,7 +3,7 @@ const path = require("node:path");
 const { Readable } = require("node:stream");
 const Exam = require("../models/Exam");
 const Question = require("../models/Question");
-const { applyQuestionOverrides, prepareQuestions, saveWithQuestions } = require("../utils/examQuestions");
+const { applyQuestionOverrides, prepareQuestions, saveWithQuestions, sortBankExamQuestions } = require("../utils/examQuestions");
 const { resolveExamFolder } = require("../utils/examFolder");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
@@ -760,6 +760,7 @@ exports.getExamForStudent = async (req, res) => {
 	}
 
 	applyQuestionOverrides(exam, { forStudent: true });
+	sortBankExamQuestions(exam);
 	const examData = exam.toObject();
 	delete examData.questionSolutions;
 	delete examData.questionOverrides;
@@ -1164,6 +1165,7 @@ exports.getExamByIdForTeacher = async (req, res) => {
 		.populate("createdBy", "name");
 	if (!exam) return res.status(404).json({ message: "Không tìm thấy đề thi" });
 	applyQuestionOverrides(exam);
+	sortBankExamQuestions(exam);
 	const { questionOverrides, ...data } = exam.toJSON();
 	res.json(data);
 };

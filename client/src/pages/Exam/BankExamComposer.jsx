@@ -6,12 +6,9 @@ import QuestionPicker from "../VSAT/QuestionPicker";
 import VSATQuestionEditor from "../VSAT/VSATQuestionEditor";
 import { questionTypes } from "../VSAT/vsatSections";
 import BankBrowser from "./BankBrowser";
-import { bankError, bankTotal, fromBank, needsCopy, newBankRow } from "./bankDraft";
+import { bankError, bankTotal, fromBank, manualOrder, needsCopy, newBankRow } from "./bankDraft";
 import "./bankComposer.css";
 
-// Thứ tự mặc định riêng cho đề thủ công. Thứ tự các phần trong VSAT
-// vẫn dùng cấu hình gốc ở vsatSections.js.
-const manualOrder = ["mcq", "trueFalse", "matching", "shortAnswer"];
 const unit = { mcq: "câu", trueFalse: "ý", matching: "cặp", shortAnswer: "câu" };
 
 function MatchingSize({ question, patch }) {
@@ -43,14 +40,15 @@ function MatchingSize({ question, patch }) {
 }
 
 export default function BankExamComposer({
-	grade, rows, setRows, selected, select, scoringMode, setScoringMode, saving, isEdit,
+	grade, rows, setRows, selected, select, scoringMode, setScoringMode, saving,
 }) {
 	const [browse, setBrowse] = useState(false);
 	const [saveNew, setSaveNew] = useState(true);
 	const numbered = rows.map((row, i) => ({ ...row, number: i + 1, label: questionTypes.find((info) => info.type === row.type).label }));
-	const parts = questionTypes.map((info) => ({
-		...info, rows: numbered.filter((row) => row.type === info.type),
-	})).filter((part) => part.rows.length);
+	const parts = manualOrder
+		.map((type) => questionTypes.find((info) => info.type === type))
+		.map((info) => ({ ...info, rows: numbered.filter((row) => row.type === info.type) }))
+		.filter((part) => part.rows.length);
 	const active = numbered[selected - 1];
 	const count = (type) => parts.find((part) => part.type === type)?.rows.length || 0;
 	const selectedIds = new Set(rows.map((row) => row.sourceId).filter(Boolean));
@@ -62,8 +60,8 @@ export default function BankExamComposer({
 			toast.error("Mỗi dạng được thêm tối đa 100 câu.");
 			return;
 		}
-		// Không thay thứ tự câu của đề đã lưu khi chỉnh sửa.
-		if (!isEdit) next.sort((a, b) => manualOrder.indexOf(a.type) - manualOrder.indexOf(b.type));
+		// Giữ thứ tự từng câu trong cùng dạng, đồng thời chuẩn hóa thứ tự các dạng.
+		next.sort((a, b) => manualOrder.indexOf(a.type) - manualOrder.indexOf(b.type));
 		setRows(next);
 		select(next.indexOf(added.find(bankError) || added[0]) + 1);
 	}

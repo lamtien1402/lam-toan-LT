@@ -5,7 +5,7 @@ const Question = require("../models/Question");
 const { HttpError, assertOwner } = require("../utils/http");
 const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
-const { applyQuestionOverrides } = require("../utils/examQuestions");
+const { applyQuestionOverrides, sortBankExamQuestions } = require("../utils/examQuestions");
 const { countVSATExams } = require("../utils/studentExamProgress");
 const {
 	LEARNER_ROLES,
@@ -488,6 +488,7 @@ exports.getExamResults = async (req, res) => {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	assertOwner(exam.createdBy, req.user);
 	applyQuestionOverrides(exam);
+	sortBankExamQuestions(exam);
 
 	const results = await Result.find({ exam: exam._id, isTrial: { $ne: true } })
 		.populate("student", "name email")
@@ -575,6 +576,7 @@ exports.getResultDetail = async (req, res) => {
 
 	const isPdf = result.exam.examType === "pdf";
 	applyQuestionOverrides(result.exam);
+	sortBankExamQuestions(result.exam);
 
 	if (isPdf) {
 		const selectedByNum = new Map(
