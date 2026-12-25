@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import {
 	formatDate,
 	formatDuration,
+	LEARNER_ROLES,
 	MCQ_OPTIONS,
 	MIN_SCORE_FOR_ANSWERS,
 	STUDENT_ROLES,
@@ -260,7 +261,8 @@ const ResultDetail = () => {
 
 	const isStudent = STUDENT_ROLES.includes(user.role);
 	const isGuest = user.role === "guest";
-	const isLearner = isStudent || isGuest;
+	const isTester = user.role === "test";
+	const isLearner = LEARNER_ROLES.includes(user.role);
 	const score = Number(result.score ?? 0);
 	const canRevealAnswers = !isLearner || score >= MIN_SCORE_FOR_ANSWERS;
 	// effectiveHideAnswers === true nghĩa là đang ẩn đáp án và KHÔNG tô đỏ/xanh đúng sai
@@ -270,7 +272,7 @@ const ResultDetail = () => {
 		typeof result.exam === "string" ? result.exam : result.exam?._id;
 	const retakePath = examId ? `/exams/${examId}/take` : "/exams";
 
-	const backLink = isStudent
+	const backLink = isStudent || isTester
 		? { to: "/my-results", label: "Về lịch sử làm bài" }
 		: isGuest
 			? { to: "/exams", label: "Về danh sách thi thử" }
@@ -341,6 +343,7 @@ const ResultDetail = () => {
 
 	const renderToolbar = () => (
 		<div
+			className="tm-result-toolbar"
 			style={{
 				display: "flex",
 				flexWrap: "wrap",
@@ -525,7 +528,7 @@ const ResultDetail = () => {
 			(shortItems.length > 0 ? 1 : 0);
 
 		return (
-			<div className="tm-page">
+			<div className="tm-page tm-result-detail">
 				{reportModal.open && (
 					<ReportIssueModal
 						examId={examId}
@@ -597,7 +600,7 @@ const ResultDetail = () => {
 						display: "grid",
 						gridTemplateColumns:
 							activeSectionCount > 1
-								? "repeat(auto-fit, minmax(360px, 1fr))"
+								? "repeat(auto-fit, minmax(min(100%, 360px), 1fr))"
 								: "1fr",
 						gap: "1.25rem",
 						alignItems: "start",
@@ -623,7 +626,7 @@ const ResultDetail = () => {
 							<div
 								style={{
 									display: "grid",
-									gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+									gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))",
 									gap: "0.65rem",
 								}}>
 								{mcqItems.map((item) => {
@@ -771,7 +774,7 @@ const ResultDetail = () => {
 							<div
 								style={{
 									display: "grid",
-									gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+									gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
 									gap: "0.75rem",
 								}}>
 								{tfItems.map((item) => {
@@ -909,7 +912,7 @@ const ResultDetail = () => {
 							<div
 								style={{
 									display: "grid",
-									gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+									gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
 									gap: "0.75rem",
 								}}>
 								{shortItems.map((item) => {
@@ -1152,6 +1155,7 @@ const ResultDetail = () => {
 						return (
 							<div
 								key={key}
+								className="tm-result-statement"
 								style={{
 									display: "flex",
 									justifyContent: "space-between",
@@ -1163,10 +1167,10 @@ const ResultDetail = () => {
 									border: "1px solid #e2e8f0",
 									fontSize: "0.9rem",
 								}}>
-								<span>
+								<span className="tm-math-scroll tm-result-statement__text">
 									<strong>Ý {key})</strong> <MathText>{stmt.text}</MathText>
 								</span>
-								<span style={{ whiteSpace: "nowrap" }}>
+								<span className="tm-result-statement__answer">
 									Chọn:{" "}
 									<strong>
 										{chosenVal === "true"
@@ -1285,6 +1289,7 @@ const ResultDetail = () => {
 						return (
 							<div
 								key={k}
+								className="tm-result-statement"
 								style={{
 									display: "flex",
 									justifyContent: "space-between",
@@ -1300,10 +1305,10 @@ const ResultDetail = () => {
 											: "#fee2e2",
 									fontSize: "0.9rem",
 								}}>
-								<span>
+								<span className="tm-math-scroll tm-result-statement__text">
 									<strong>{k}.</strong> <MathText>{left.text}</MathText>
 								</span>
-								<span>
+								<span className="tm-result-statement__answer">
 									Chọn: <strong>{chosen}</strong>
 									{!effectiveHideAnswers && expected && (
 										<>
@@ -1324,7 +1329,7 @@ const ResultDetail = () => {
 				{(item.options || []).map((opt) => (
 					<div key={opt.label} className={optionClass(item, opt.label)}>
 						<span className="tm-bubble">{opt.label}</span>
-						<span>
+						<span className="tm-math-scroll">
 							<MathText>{opt.text}</MathText>
 						</span>
 					</div>
@@ -1334,7 +1339,7 @@ const ResultDetail = () => {
 	};
 
 	return (
-		<div className="tm-page">
+		<div className="tm-page tm-result-detail">
 			{reportModal.open && (
 				<ReportIssueModal
 					examId={examId}
@@ -1375,16 +1380,10 @@ const ResultDetail = () => {
 			</section>
 
 			<details className="tm-sheet tm-stack tm-result-compare" open={!isLearner || undefined}>
-				<summary
-					style={{
-						display: "flex",
-						justifyContent: "space-between",
-						alignItems: "center",
-						borderBottom: "1px solid #e2e8f0",
-						paddingBottom: "0.6rem",
-					}}>
+				<summary className="tm-result-compare__summary">
 					<h2 className="tm-heading" style={{ margin: 0 }}>
-						Bảng đối chiếu đáp án từng câu
+						<span className="tm-result-compare__title">Bảng đối chiếu đáp án từng câu</span>
+						<span className="tm-result-compare__compact">Đối chiếu đáp án</span>
 					</h2>
 					<strong>
 						Đúng {correctCount}/{totalQuestions} câu
@@ -1394,7 +1393,7 @@ const ResultDetail = () => {
 				<div
 					style={{
 						display: "grid",
-						gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+						gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))",
 						gap: "0.65rem",
 					}}>
 					{bankReview.map((item, index) => {
@@ -1551,7 +1550,7 @@ const ResultDetail = () => {
 							id={`result-q-${questionNum}`}
 							className="tm-q">
 							<div className="tm-q__head">
-								<div className="tm-q__content">
+								<div className="tm-q__content tm-math-scroll">
 									<strong>Câu {questionNum}. </strong>
 									<MathText>{item.content}</MathText>
 									{questionImage && (
@@ -1573,6 +1572,7 @@ const ResultDetail = () => {
 									)}
 								</div>
 								<div
+									className="tm-result-question-actions"
 									style={{
 										display: "flex",
 										alignItems: "center",

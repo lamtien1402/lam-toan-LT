@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import Icon from "./Icon";
 import Logo from "./Logo";
-import { ROLE_LABELS, STUDENT_ROLES, TEACHER_ROLES } from "../constants";
+import { ROLE_LABELS, EXAM_HISTORY_ROLES, TEACHER_ROLES } from "../constants";
 
 // Tên tiếng Việt: lấy chữ cái đầu của tên riêng (từ cuối cùng)
 const getInitial = (name) =>
@@ -10,173 +10,94 @@ const getInitial = (name) =>
 
 const Navbar = ({ user, onLogout }) => {
 	const [open, setOpen] = useState(false);
-	const menuButtonRef = useRef(null);
-	const closeButtonRef = useRef(null);
-
+	const accountRef = useRef(null);
+	const accountButtonRef = useRef(null);
 	const close = () => setOpen(false);
+	const canTeach = TEACHER_ROLES.includes(user?.role);
+	const isAdmin = user?.role === "admin";
 
-	// Menu trên điện thoại: khóa cuộn trang, nhấn Esc để đóng, trả focus khi đóng
 	useEffect(() => {
 		if (!open) return undefined;
-
-		const menuButton = menuButtonRef.current;
-		const handleKeyDown = (event) => {
-			if (event.key === "Escape") setOpen(false);
+		const dismiss = (event) => {
+			if (!accountRef.current?.contains(event.target)) setOpen(false);
 		};
-
-		document.body.classList.add("tm-lock");
-		document.addEventListener("keydown", handleKeyDown);
-		closeButtonRef.current?.focus();
-
-		return () => {
-			document.body.classList.remove("tm-lock");
-			document.removeEventListener("keydown", handleKeyDown);
-			menuButton?.focus();
-		};
+		document.addEventListener("pointerdown", dismiss);
+		return () => document.removeEventListener("pointerdown", dismiss);
 	}, [open]);
 
-	const renderLink = (to, icon, label, end = false) => (
-		<li>
-			<NavLink
-				to={to}
-				end={end}
-				onClick={close}
-				className={({ isActive }) =>
-					isActive ? "tm-link tm-link--active" : "tm-link"
-				}>
-				<Icon name={icon} />
-				<span className="tm-link__label">{label}</span>
-			</NavLink>
-		</li>
+	const mainLink = (to, label, variant) => (
+		<NavLink to={to} onClick={close}
+			className={`tm-topbar__link${variant ? ` tm-topbar__link--${variant}` : ""}`}>
+			{label}
+		</NavLink>
 	);
 
-	const canTeach = TEACHER_ROLES.includes(user?.role);
+	const accountLink = (to, icon, label) => (
+		<NavLink to={to} end onClick={close} className="tm-account__item">
+			<Icon name={icon} />
+			{label}
+		</NavLink>
+	);
 
 	return (
-		<>
-			{/* Thanh trên cùng, chỉ hiện trên điện thoại và máy tính bảng */}
-			<header className="tm-topbar">
-				<Logo />
-				<button
-					ref={menuButtonRef}
-					type="button"
-					className="tm-iconbtn"
-					aria-label="Mở menu"
-					aria-expanded={open}
-					aria-controls="tm-board"
-					onClick={() => setOpen(true)}>
-					<Icon name="menu" />
-				</button>
-			</header>
-
-			<div
-				className={open ? "tm-scrim tm-scrim--open" : "tm-scrim"}
-				onClick={close}
-				aria-hidden="true"
-			/>
-
-			<aside
-				id="tm-board"
-				className={open ? "tm-board tm-board--open" : "tm-board"}>
-				<div className="tm-board__head">
-					<Logo onClick={close} />
-					<button
-						ref={closeButtonRef}
-						type="button"
-						className="tm-iconbtn tm-board__close"
-						aria-label="Đóng menu"
-						onClick={close}>
-						<Icon name="close" />
-					</button>
-				</div>
-
-				<nav
-					className="tm-nav"
-					aria-label="Điều hướng chính">
-					<ul className="tm-nav__list">
-						{renderLink("/", "home", "Trang chủ", true)}
-						{renderLink("/materials", "materials", "Tài liệu", true)}
-						{user?.role === "admin" && renderLink("/towers", "tower", "Tháp lộ trình", true)}
-						{renderLink("/vsat", "exams", "Thi thử VSAT", true)}
-						{renderLink("/exams", "exams", "Thi thử", true)}
-						{renderLink("/leaderboard", "leaderboard", "Xếp hạng", true)}
-						{renderLink("/chemistry", "chemistry", "Hóa", true)}
-						{renderLink("/physics", "physics", "Lý", true)}
-						{STUDENT_ROLES.includes(user?.role) &&
-							renderLink("/my-results", "results", "Lịch sử điểm")}
-						{renderLink("/profile", "profile", "Hồ sơ cá nhân")}
-					</ul>
-
-					{canTeach && (
-						<>
-							<p className="tm-nav__group">Giảng dạy</p>
-							<ul className="tm-nav__list">
-								{renderLink("/questions", "questions", "Ngân hàng câu hỏi")}
-								{renderLink("/exams/create", "create", "Tạo đề thi")}
-							</ul>
-						</>
-					)}
-					{user?.role === "admin" && (
-						<>
-							<p className="tm-nav__group">Quản trị</p>
-							<ul className="tm-nav__list">
-								{renderLink("/admin/users", "profile", "Quản lý tài khoản")}
-								{renderLink("/admin/towers", "tower", "Quản lý tháp")}
-								{renderLink("/admin/vsat", "exams", "Quản lý đề VSAT")}
-							</ul>
-						</>
-					)}
+		<header className="tm-topbar">
+			<div className="tm-topbar__inner">
+				<Logo onClick={close} />
+				<nav className="tm-topbar__nav" aria-label="Điều hướng chính">
+					{mainLink("/materials", "Tài liệu")}
+					{mainLink("/exams", "PHÒNG THI THỬ", "featured")}
+					<div className="tm-topbar__nav-end">
+						{mainLink("/vsat", "Phòng Thi Thử VSAT", "vsat")}
+						{mainLink("/leaderboard", "Xếp hạng")}
+					</div>
 				</nav>
 
-				{/* Hình vẽ phấn trang trí trên bảng */}
-				<svg
-					className="tm-chalk"
-					viewBox="0 0 200 128"
-					fill="none"
-					aria-hidden="true">
-					<path
-						d="M42 16.5C41.4 42 42.6 67 41.5 96.5 76 95.4 118 97 165 95.8 123 71 83 43 42 16.5Z"
-						stroke="currentColor"
-						strokeWidth="1.8"
-						strokeLinejoin="round"
-					/>
-					<path
-						d="M42 83.5H54.5V96"
-						stroke="currentColor"
-						strokeWidth="1.4"
-					/>
-					<text x="25" y="62">a</text>
-					<text x="99" y="116">b</text>
-					<text x="108" y="48">c</text>
-				</svg>
-
-				<div className="tm-user">
-					<span
-						className="tm-user__avatar"
-						aria-hidden="true">
-						{getInitial(user?.name)}
-					</span>
-					<span className="tm-user__info">
-						<span
-							className="tm-user__name"
-							title={user?.name}>
-							{user?.name}
-						</span>
-						<span className="tm-user__role">
-							{ROLE_LABELS[user?.role] ?? "Thành viên"}
-						</span>
-					</span>
-					<button
-						type="button"
-						onClick={onLogout}
-						className="tm-iconbtn tm-user__logout"
-						aria-label="Đăng xuất"
-						title="Đăng xuất">
-						<Icon name="logout" />
+				<div ref={accountRef} className="tm-account"
+					onBlur={(event) => {
+						if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
+					}}
+					onKeyDown={(event) => {
+						if (event.key !== "Escape" || !open) return;
+						event.stopPropagation();
+						close();
+						accountButtonRef.current?.focus();
+					}}>
+					<button ref={accountButtonRef} type="button" className="tm-account__toggle"
+						aria-label={user?.name ? `Tài khoản của ${user.name}` : "Tài khoản"}
+						aria-expanded={open} aria-controls="tm-account-panel" onClick={() => setOpen(!open)}>
+						<span className="tm-account__avatar" aria-hidden="true">{getInitial(user?.name)}</span>
+						<span className="tm-account__name" title={user?.name}>{user?.name}</span>
+						<span className="tm-account__caret" aria-hidden="true" />
 					</button>
+
+					<div className="tm-account__panel" id="tm-account-panel" hidden={!open}>
+						<p className="tm-account__role">{ROLE_LABELS[user?.role] ?? "Thành viên"}</p>
+						{accountLink("/profile", "profile", "Hồ sơ cá nhân")}
+						{EXAM_HISTORY_ROLES.includes(user?.role) && accountLink("/my-results", "results", "Lịch sử điểm")}
+						{canTeach && (
+							<>
+								<p className="tm-account__group">Giảng dạy</p>
+								{accountLink("/questions", "questions", "Ngân hàng câu hỏi")}
+								{accountLink("/exams/create", "create", "Tạo đề thi")}
+							</>
+						)}
+						{isAdmin && (
+							<>
+								<p className="tm-account__group">Quản trị</p>
+								{accountLink("/admin/users", "profile", "Quản lý tài khoản")}
+								{accountLink("/admin/vsat", "exams", "Quản lý đề VSAT")}
+								{accountLink("/towers", "tower", "Tháp lộ trình")}
+								{accountLink("/admin/towers", "tower", "Quản lý tháp")}
+							</>
+						)}
+						<button type="button" className="tm-account__item tm-account__logout" onClick={onLogout}>
+							<Icon name="logout" />
+							Đăng xuất
+						</button>
+					</div>
 				</div>
-			</aside>
-		</>
+			</div>
+		</header>
 	);
 };
 

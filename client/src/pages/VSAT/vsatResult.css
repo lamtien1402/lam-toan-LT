@@ -10,8 +10,9 @@
 .vsat-review-grid a { display: flex; align-items: center; gap: .45rem; padding: .75rem; border-radius: .6rem; border: 1px solid #d7e3dc; }
 .vsat-review-grid a:hover { border-color: #297761; background: #f3fbf6; }
 .vsat-review-grid small { margin-left: auto; font-size: .82rem; }
-.vsat-review-item { scroll-margin-top: 5rem; }
-.vsat-review-item .vsat-live-question__title .tm-verdict { margin-left: auto; }
+.vsat-review-item { scroll-margin-top: calc(var(--tm-header-height) + 1rem); }
+.vsat-review-question-actions { display: flex; align-items: center; gap: .4rem; margin-left: auto; white-space: nowrap; }
+.vsat-review-grid a > *, .vsat-compare .tm-verdict { white-space: nowrap; }
 .vsat-review .vsat-mcq-options label, .vsat-review .vsat-truefalse-row label { cursor: default; }
 .vsat-review-item .vsat-truefalse-row > label.is-selected:not([data-check]) { color: #3c3379; background: #f0edff; border-color: #7665ba; }
 .vsat-review-item .vsat-mcq-options label.is-selected:not([data-check]) b { background: #594aa3; }
@@ -39,8 +40,8 @@
 .vsat-review .vsat-truefalse-row label[data-check] { display: flex; justify-content: center; align-items: center; gap: .3rem; }
 .vsat-review .vsat-truefalse-row label[data-check=right]::before { content: "✓"; }
 .vsat-review .vsat-truefalse-row label[data-check=wrong]::before { content: "✗"; }
-.vsat-review .vsat-live-question__title > .tm-verdict--wrong { color: #aa2d20; background: #fbe9e7; }
-.vsat-review .vsat-live-question__title > .tm-verdict--blank { color: #505e6e; background: #edf1f4; }
+.vsat-review-question-actions > .tm-verdict--wrong { color: #aa2d20; background: #fbe9e7; }
+.vsat-review-question-actions > .tm-verdict--blank { color: #505e6e; background: #edf1f4; }
 .vsat-compare { margin-top: 1rem; border: 1px solid #dce6e0; border-radius: .65rem; overflow: hidden; }
 .vsat-compare > div { display: grid; grid-template-columns: 1.5rem minmax(0,1fr) minmax(0,1fr) 6rem; gap: .6rem; padding: .65rem; align-items: center; overflow-wrap: anywhere; }
 .vsat-compare > div:first-child { color: #4b655a; font-size: .86rem; font-weight: 600; background: #f4f8f6; }
@@ -55,6 +56,8 @@
 	.vsat-review .tm-tile__label, .vsat-score-parts span { font-size: .76rem; }
 	.vsat-review-actions .tm-btn { font-size: .78rem; padding: .5rem .55rem; }
 	.vsat-review .tm-sheet { padding: .8rem; }
+	.vsat-review .vsat-live-question__title { flex-wrap: wrap; }
+	.vsat-review-question-actions { font-size: .82rem; }
 	.vsat-compare > div { grid-template-columns: 1rem minmax(0,1fr) minmax(0,1fr) 4.4rem; gap: .3rem; padding: .5rem .3rem; font-size: .84rem; }
 	.vsat-compare > div:first-child, .vsat-compare .tm-verdict { font-size: .74rem; }
 	.vsat-compare .tm-verdict { padding-inline: .3rem; }

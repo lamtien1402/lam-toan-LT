@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -173,6 +173,8 @@ const overwriteClipboardWithExamWarning = () => {
 
 const draftPrefix = (examId) => `exam-draft-${examId}-`;
 const flagPrefix = (examId) => `exam-flags-${examId}-`;
+const attemptPath = (exam) =>
+	`/exams/${exam._id}/attempt${exam.attemptId ? `?attemptId=${encodeURIComponent(exam.attemptId)}` : ""}`;
 
 const loadDraft = (exam) => {
 	const key = `${draftPrefix(exam._id)}${exam.startedAt}`;
@@ -601,16 +603,16 @@ const ExamTake = () => {
 		setExamRetryKey((key) => key + 1);
 	};
 
-	const clearDraft = () => {
+	const clearDraft = useCallback(() => {
 		if (draftKeyRef.current) localStorage.removeItem(draftKeyRef.current);
 		if (flagKeyRef.current) localStorage.removeItem(flagKeyRef.current);
-	};
+	}, []);
 
 	const handleWaitExit = async () => {
 		clearDraft();
 		await exitExamFullscreen();
 		try {
-			await axiosClient.delete(`/exams/${id}/attempt`);
+			await axiosClient.delete(attemptPath(exam));
 		} catch {
 			// Bỏ qua nếu phiên tạm đã được xóa
 		}
@@ -620,8 +622,8 @@ const ExamTake = () => {
 		navigate("/exams");
 	};
 
-	const submit = async (violationReason = null) => {
-		if (submittingRef.current || !exam) return;
+	const submit = async () => {
+		if (submittingRef.current || kickedRef.current || !exam) return;
 		if (autoAdvanceTimerRef.current) {
 			clearTimeout(autoAdvanceTimerRef.current);
 			autoAdvanceTimerRef.current = null;
@@ -634,7 +636,6 @@ const ExamTake = () => {
 			const { data } = await axiosClient.post("/exams/submit", {
 				examId: exam._id,
 				answers: answersRef.current,
-				violationReason,
 			});
 			clearDraft();
 			await exitExamFullscreen();
@@ -649,30 +650,13 @@ const ExamTake = () => {
 				);
 			}
 
-			if (violationReason) {
-				toast.error(
-					`Bạn đã rời khỏi màn hình làm bài (${violationReason}). Hệ thống đã tự động chốt bài!`,
-				);
-				navigate("/exams", { replace: true });
-			} else {
-				const eloMessage = data.eloAward
-					? ` Elo được điều chỉnh ${data.eloAward > 0 ? "+" : ""}${data.eloAward}.`
-					: "";
-				toast.success(
-					`Nộp bài thành công! Bạn được ${data.score} điểm.${eloMessage}`,
-				);
-				navigate(`/results/${data.resultId}`, { replace: true });
-			}
+			const eloMessage = data.eloAward
+				? ` Elo được điều chỉnh ${data.eloAward > 0 ? "+" : ""}${data.eloAward}.`
+				: "";
+			toast.success(`Nộp bài thành công! Bạn được ${data.score} điểm.${eloMessage}`);
+			navigate(`/results/${data.resultId}`, { replace: true });
 		} catch (error) {
 			await exitExamFullscreen();
-			if (violationReason) {
-				clearDraft();
-				toast.error(
-					"Bạn đã thoát khỏi màn hình làm bài nên bị hủy phiên thi!",
-				);
-				navigate("/exams", { replace: true });
-				return;
-			}
 			toast.error(getErrorMessage(error, "Lỗi khi nộp bài"));
 			if (error.response?.status === 409) {
 				clearDraft();
@@ -691,10 +675,30 @@ const ExamTake = () => {
 	useEffect(() => {
 		if (!isExamRequestLoaded || !isExamActive || !exam) return undefined;
 
-		const triggerKick = (reason) => {
+		const discardOnExit = () => {
+			const base = axiosClient.defaults.baseURL || "/api";
+			const token = localStorage.getItem("token");
+			return fetch(`${base.replace(/\/$/, "")}${attemptPath(exam)}`, {
+				method: "DELETE",
+				headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+				keepalive: true,
+			}).catch(() => {});
+		};
+
+		const triggerKick = async (reason) => {
 			if (kickedRef.current || submittingRef.current) return;
 			kickedRef.current = true;
-			submitRef.current?.(reason);
+			clearTimeout(autoAdvanceTimerRef.current);
+			autoAdvanceTimerRef.current = null;
+			setIsExamActive(false);
+			setSubmitting(true);
+			clearDraft();
+			await Promise.all([
+				exitExamFullscreen(),
+				discardOnExit(),
+			]);
+			toast.info(`Đã hủy lượt thi do ${reason.toLowerCase()}. Em có thể vào làm lại.`);
+			navigate("/exams", { replace: true });
 		};
 
 		const handleFullscreenChange = () => {
@@ -778,23 +782,10 @@ const ExamTake = () => {
 		};
 
 		const handlePageHide = () => {
-			if (!submittingRef.current && !kickedRef.current && exam?._id) {
+			if (!submittingRef.current && !kickedRef.current) {
 				kickedRef.current = true;
-				const base = axiosClient.defaults.baseURL || "/api";
-				const token = localStorage.getItem("token");
-				fetch(`${base}/exams/submit`, {
-					method: "POST",
-					headers: {
-						"Content-Type": "application/json",
-						...(token ? { Authorization: `Bearer ${token}` } : {}),
-					},
-					body: JSON.stringify({
-						examId: exam._id,
-						answers: answersRef.current,
-						violationReason: "Đóng tab hoặc thoát trình duyệt",
-					}),
-					keepalive: true,
-				}).catch(() => {});
+				clearDraft();
+				discardOnExit();
 			}
 		};
 
@@ -817,7 +808,7 @@ const ExamTake = () => {
 			window.removeEventListener("beforeprint", handleBeforePrint);
 			window.removeEventListener("pagehide", handlePageHide);
 		};
-	}, [isExamRequestLoaded, isExamActive, exam]);
+	}, [isExamRequestLoaded, isExamActive, exam, navigate, clearDraft]);
 
 	useEffect(() => {
 		if (!isExamRequestLoaded || !exam) return undefined;
@@ -1727,6 +1718,7 @@ const ExamTake = () => {
 				</div>
 
 				<div
+					className="tm-math-scroll"
 					style={{
 						fontSize: mobileSingle ? "1.08rem" : "1.18rem",
 						lineHeight: 1.68,
@@ -1777,11 +1769,11 @@ const ExamTake = () => {
 										border: "1px solid #cbd5e1",
 										background: "#f8fafc",
 									}}>
-									<div style={{ flex: 1, minWidth: "180px" }}>
+									<div className={`tm-math-scroll tm-bank-tf-text${mobileSingle ? " tm-bank-tf-text--mobile" : ""}`}>
 										<strong>{stmt.key})</strong>{" "}
 										<MathText>{stmt.text}</MathText>
 									</div>
-									<div style={{ display: "flex", gap: "0.4rem" }}>
+									<div className="tm-bank-tf-actions">
 										{[
 											{ label: "Đúng", value: "true" },
 											{ label: "Sai", value: "false" },
@@ -1890,7 +1882,7 @@ const ExamTake = () => {
 									Cột 1 (Số)
 								</div>
 								{matchingLeft.map((item) => (
-									<div key={item.key} style={{ padding: "0.2rem 0" }}>
+									<div key={item.key} className="tm-math-scroll" style={{ padding: "0.2rem 0" }}>
 										<strong>{item.key}.</strong> <MathText>{item.text}</MathText>
 									</div>
 								))}
@@ -1906,7 +1898,7 @@ const ExamTake = () => {
 									Cột 2 (Chữ)
 								</div>
 								{matchingRight.map((item) => (
-									<div key={item.key} style={{ padding: "0.2rem 0" }}>
+									<div key={item.key} className="tm-math-scroll" style={{ padding: "0.2rem 0" }}>
 										<strong>{item.key}.</strong> <MathText>{item.text}</MathText>
 									</div>
 								))}
@@ -2018,6 +2010,7 @@ const ExamTake = () => {
 										{opt.label}
 									</span>
 									<span
+										className="tm-math-scroll"
 										style={{
 											flex: 1,
 											minWidth: 0,
@@ -2090,7 +2083,8 @@ const ExamTake = () => {
 							fontWeight: 700,
 							color: "#0f172a",
 							margin: 0,
-							whiteSpace: "nowrap",
+							whiteSpace: isMobile ? "normal" : "nowrap",
+							overflowWrap: "anywhere",
 							overflow: "hidden",
 							textOverflow: "ellipsis",
 						}}>
@@ -2214,7 +2208,6 @@ const ExamTake = () => {
 							overflowY: "auto",
 							overflowX: "hidden",
 							WebkitOverflowScrolling: "touch",
-							touchAction: "pan-y",
 							padding: "0.65rem",
 							display: "flex",
 							flexDirection: "column",

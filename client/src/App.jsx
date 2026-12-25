@@ -5,7 +5,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import {
 	ADMIN_ROLES,
 	LEARNER_ROLES,
-	STUDENT_ROLES,
+	EXAM_HISTORY_ROLES,
 	TEACHER_ROLES,
 	VSAT_ROLES,
 } from "./constants";
@@ -42,8 +42,8 @@ const SubjectComingSoon = lazy(() => import("./pages/SubjectComingSoon"));
 const teacherOnly = (element) => (
 	<ProtectedRoute allowedRoles={TEACHER_ROLES}>{element}</ProtectedRoute>
 );
-const studentOnly = (element) => (
-	<ProtectedRoute allowedRoles={STUDENT_ROLES}>{element}</ProtectedRoute>
+const examHistoryOnly = (element) => (
+	<ProtectedRoute allowedRoles={EXAM_HISTORY_ROLES}>{element}</ProtectedRoute>
 );
 const adminOnly = (element) => (
 	<ProtectedRoute allowedRoles={ADMIN_ROLES}>{element}</ProtectedRoute>
@@ -223,7 +223,7 @@ function App() {
 					{/* Kết quả */}
 					<Route
 						path="my-results"
-						element={studentOnly(<MyResults />)}
+						element={examHistoryOnly(<MyResults />)}
 					/>
 					<Route
 						path="results/:id"

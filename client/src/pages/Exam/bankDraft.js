@@ -99,7 +99,7 @@ export function bankPayload(rows) {
 		const q = row.question;
 		const questionId = needsCopy(row) ? `manual-${index + 1}` : row.sourceId;
 		if (questionId !== row.sourceId) {
-			manualQuestions.push({ id: questionId, saveToBank: row.saveToBank, question: questionPayload(row) });
+			manualQuestions.push({ id: questionId, sourceQuestionId: row.sourceId, saveToBank: row.saveToBank, question: questionPayload(row) });
 		}
 		questions.push(questionId);
 		questionConfigs.push({ questionId, points: q.points });

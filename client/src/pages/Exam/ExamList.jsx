@@ -6,14 +6,13 @@ import { useAuth } from "../../context/AuthContext";
 import useDebounced from "../../hooks/useDebounced";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
-import { canManage, STUDENT_ROLES } from "../../constants";
+import { canManage, EXAM_HISTORY_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 import ExamFolderBrowser from "./ExamFolderBrowser";
 import { MoveExamDialog } from "./ExamFolderFields";
 import useExamFolders, { emptyFolder, folderLabel } from "./useExamFolders";
 
 const GRADE_BUTTONS = [6, 7, 8, 9, 10, 11, 12];
-const HIGHLIGHT_GRADES = new Set([9, 12]);
 
 const CATEGORY_BUTTONS = [
 	{ value: "", label: "Tất cả", isAll: true },
@@ -23,8 +22,15 @@ const CATEGORY_BUTTONS = [
 	{ value: "ck2", label: "CK2" },
 	{ value: "chapter", label: "Đề theo chương" },
 	{ value: "topic", label: "Đề theo chuyên đề" },
-	{ value: "vsat", label: "Đề VSAT", highlight: true },
+	{ value: "vsat", label: "Đề VSAT" },
 ];
+
+const ExamFilterButton = ({ label, count, active, onClick }) => (
+	<button type="button" className="tm-exam-filter" aria-pressed={active} onClick={onClick}>
+		<span>{label}</span>
+		<small>{count} đề</small>
+	</button>
+);
 
 const normalizeText = (str = "") =>
 	str
@@ -126,12 +132,12 @@ const ExamList = () => {
 	const [movingExam, setMovingExam] = useState(null);
 	const { user } = useAuth();
 	const navigate = useNavigate();
-	const isStudent = STUDENT_ROLES.includes(user?.role);
+	const isStudent = EXAM_HISTORY_ROLES.includes(user?.role);
+	const isTester = user?.role === "test";
 	const isGuest = user?.role === "guest";
 	const isLearner = isStudent || isGuest;
 	const isAdmin = user?.role === "admin";
 	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
-	const visibleGradeButtons = GRADE_BUTTONS;
 
 	const [filters, setFilters] = useState({
 		search: "",
@@ -173,9 +179,7 @@ const ExamList = () => {
 				if (value && key !== "category") params.append(key, value);
 			});
 			const query = params.toString();
-			const { data } = await axiosClient.get(
-				query ? `/exams?${query}` : "/exams",
-			);
+			const { data } = await axiosClient.get(query ? `/exams?${query}` : "/exams");
 			const list = Array.isArray(data) ? data : data.exams || [];
 			setExams(list);
 
@@ -315,9 +319,9 @@ const ExamList = () => {
 		loadFixedCounts();
 	};
 
-	const renderStudentAction = (exam) => {
+	const renderStudentAction = (exam, isPerfect) => {
 		const wrongGrade =
-			studentGrade == null || Number(studentGrade) !== Number(exam.grade);
+			!isTester && (studentGrade == null || Number(studentGrade) !== Number(exam.grade));
 		if (wrongGrade)
 			return (
 				<button
@@ -340,14 +344,17 @@ const ExamList = () => {
 				</button>
 			);
 		const exhausted =
-			exam.maxAttempts > 0 && exam.attemptCount >= exam.maxAttempts;
+			!isTester && exam.maxAttempts > 0 && exam.attemptCount >= exam.maxAttempts;
 		if (exhausted) return <span className="tm-status">Đã hết lượt làm</span>;
+		const hasAttempt = exam.attemptCount > 0;
+		const text = isPerfect ? "Thi lại" : hasAttempt ? "Làm bài thi lại" : "Vào Thi Ngay";
+		const style = isPerfect ? "perfect-retry" : hasAttempt ? "retry" : "start";
 		return (
-			<button
-				onClick={() => navigate(`/exams/${exam._id}/take`)}
-				className="tm-btn tm-btn--primary">
-				{exam.attemptCount > 0 ? "Làm lại" : "Vào thi"}
-			</button>
+			<Link to={`/exams/${exam._id}/take`}
+				aria-label={`${text} — ${exam.title}`}
+				className={`tm-btn tm-exam-card__${style}`}>
+				{text}
+			</Link>
 		);
 	};
 
@@ -426,10 +433,6 @@ const ExamList = () => {
 		);
 	};
 
-	const isAllGradesActive =
-		String(filters.grade) === "" && filters.category !== "vsat";
-	const isVsatActive = filters.category === "vsat";
-
 	return (
 		<div className="tm-page">
 			<header className="tm-pagehead">
@@ -443,162 +446,14 @@ const ExamList = () => {
 				)}
 			</header>
 
-			<div
-				role="group"
-				aria-label="Chọn đề theo lớp và VSAT"
-				style={{
-					display: "flex",
-					flexWrap: "wrap",
-					alignItems: "stretch",
-					gap: "0.55rem",
-					padding: "0.75rem 0.95rem",
-					marginBottom: "0.65rem",
-					borderRadius: "14px",
-					background: "#ecfdf5",
-					border: "1.5px solid #6ee7b7",
-				}}>
-				<button
-					type="button"
-					onClick={handleSelectAll}
-					style={{
-						display: "flex",
-						flexDirection: "column",
-						alignItems: "center",
-						justifyContent: "center",
-						minWidth: "82px",
-						padding: "0.48rem 0.85rem",
-						borderRadius: "12px",
-						border: isAllGradesActive
-							? "2px solid #064e3b"
-							: "1px solid #a7f3d0",
-						background: isAllGradesActive ? "#065f46" : "#ffffff",
-						color: isAllGradesActive ? "#ffffff" : "#064e3b",
-						cursor: "pointer",
-						boxShadow: isAllGradesActive
-							? "0 3px 10px rgba(6, 95, 70, 0.28)"
-							: "0 1px 2px rgba(0, 0, 0, 0.04)",
-						transition: "all 0.15s ease",
-					}}>
-					<span style={{ fontWeight: 700, fontSize: "0.9rem", lineHeight: 1.2 }}>
-						Tất cả
-					</span>
-					<span
-						style={{
-							fontSize: "0.75rem",
-							fontWeight: 600,
-							marginTop: "0.18rem",
-							opacity: isAllGradesActive ? 0.92 : 0.78,
-						}}>
-						{displayCounts.total} đề
-					</span>
-				</button>
-
-				{visibleGradeButtons.map((g) => {
-					const active = String(filters.grade) === String(g);
-					const isFeatured = HIGHLIGHT_GRADES.has(g);
-
-					return (
-						<button
-							key={g}
-							type="button"
-							onClick={() => handleSelectGrade(g)}
-							style={{
-								display: "flex",
-								flexDirection: "column",
-								alignItems: "center",
-								justifyContent: "center",
-								minWidth: isFeatured ? "96px" : "80px",
-								padding: isFeatured ? "0.62rem 1.05rem" : "0.46rem 0.8rem",
-								borderRadius: "12px",
-								border: active
-									? isFeatured
-										? "2.5px solid #022c22"
-										: "2px solid #064e3b"
-									: isFeatured
-										? "2px solid #047857"
-										: "1px solid #cbd5e1",
-								background: active
-									? isFeatured
-										? "#022c22"
-										: "#065f46"
-									: isFeatured
-										? "#d1fae5"
-										: "#ffffff",
-								color: active
-									? "#ffffff"
-									: isFeatured
-										? "#022c22"
-										: "#1e293b",
-								cursor: "pointer",
-								boxShadow: active
-									? "0 4px 12px rgba(2, 44, 34, 0.34)"
-									: isFeatured
-										? "0 2px 8px rgba(4, 120, 87, 0.22)"
-										: "none",
-								transition: "all 0.15s ease",
-							}}>
-							<span
-								style={{
-									fontWeight: isFeatured ? 800 : 700,
-									fontSize: isFeatured ? "1.02rem" : "0.88rem",
-									lineHeight: 1.2,
-								}}>
-								Lớp {g}
-							</span>
-							<span
-								style={{
-									fontSize: isFeatured ? "0.78rem" : "0.74rem",
-									fontWeight: isFeatured ? 700 : 600,
-									marginTop: "0.2rem",
-									opacity: active ? 0.95 : 0.82,
-								}}>
-								{displayCounts.byGrade[g] ?? 0} đề
-							</span>
-						</button>
-					);
-				})}
-
-				<button
-					type="button"
-					onClick={handleSelectVsat}
-					style={{
-						display: "flex",
-						flexDirection: "column",
-						alignItems: "center",
-						justifyContent: "center",
-						minWidth: "102px",
-						padding: "0.62rem 1.1rem",
-						borderRadius: "12px",
-						border: isVsatActive
-							? "2.5px solid #450a0a"
-							: "2px solid #b91c1c",
-						background: isVsatActive ? "#991b1b" : "#fee2e2",
-						color: isVsatActive ? "#ffffff" : "#7f1d1d",
-						cursor: "pointer",
-						boxShadow: isVsatActive
-							? "0 4px 12px rgba(153, 27, 27, 0.35)"
-							: "0 2px 8px rgba(185, 28, 28, 0.22)",
-						transition: "all 0.15s ease",
-					}}>
-					<span
-						style={{
-							fontWeight: 800,
-							fontSize: "1.02rem",
-							lineHeight: 1.2,
-							letterSpacing: "0.02em",
-						}}>
-						VSAT
-					</span>
-					<span
-						style={{
-							fontSize: "0.78rem",
-							fontWeight: 700,
-							marginTop: "0.2rem",
-							opacity: isVsatActive ? 0.95 : 0.85,
-						}}>
-						{vsatCount ?? "—"} đề
-					</span>
-				</button>
+			<div className="tm-exam-filters tm-exam-filters--grades" role="group" aria-label="Chọn đề theo lớp và VSAT">
+				<ExamFilterButton label="Tất cả" count={displayCounts.total}
+					active={filters.grade === ""} onClick={handleSelectAll} />
+				{GRADE_BUTTONS.map((grade) => (
+					<ExamFilterButton key={grade} label={`Lớp ${grade}`} count={displayCounts.byGrade[grade] ?? 0}
+						active={filters.grade === String(grade)} onClick={() => handleSelectGrade(grade)} />
+				))}
+				<ExamFilterButton label="VSAT" count={vsatCount ?? "—"} onClick={handleSelectVsat} />
 			</div>
 
 			{filters.grade ? <ExamFolderBrowser key={filters.grade} grade={filters.grade} folders={folders}
@@ -608,79 +463,13 @@ const ExamList = () => {
 			<details className={`exam-folder-filters${folder.chapterId ? " is-in-folder" : ""}`}
 				open={!folder.chapterId || Boolean(filters.search || filters.category || filters.mine)}>
 			<summary>Bộ lọc đề trong thư mục</summary>
-			<div
-				role="group"
-				aria-label="Chọn đề theo thể loại"
-				style={{
-					display: "flex",
-					flexWrap: "wrap",
-					alignItems: "stretch",
-					gap: "0.5rem",
-					padding: "0.65rem 0.9rem",
-					marginBottom: "0.9rem",
-					borderRadius: "14px",
-					background: "#f8fafc",
-					border: "1px solid #cbd5e1",
-				}}>
-				{CATEGORY_BUTTONS.map((cat) => {
-					const active = filters.category === cat.value;
-					const countValue = cat.value === "vsat" ? (vsatCount ?? "—") : cat.isAll
-						? displayCounts.total
-						: (displayCounts.byCategory[cat.value] ?? 0);
-
-					return (
-						<button
-							key={cat.value || "all-categories"}
-							type="button"
-							onClick={() => cat.value === "vsat" ? handleSelectVsat() : handleSelectCategory(cat.value)}
-							style={{
-								display: "flex",
-								flexDirection: "column",
-								alignItems: "center",
-								justifyContent: "center",
-								minWidth: "88px",
-								padding: "0.42rem 0.8rem",
-								borderRadius: "11px",
-								border: active
-									? "2px solid #064e3b"
-									: cat.highlight
-										? "1.5px solid #dc2626"
-										: "1px solid #cbd5e1",
-								background: active
-									? "#065f46"
-									: cat.highlight
-										? "#fef2f2"
-										: "#ffffff",
-								color: active
-									? "#ffffff"
-									: cat.highlight
-										? "#991b1b"
-										: "#1e293b",
-								cursor: "pointer",
-								boxShadow: active
-									? "0 2px 8px rgba(6, 95, 70, 0.24)"
-									: "none",
-								transition: "all 0.15s ease",
-							}}>
-							<span
-								style={{
-									fontWeight: 700,
-									fontSize: "0.86rem",
-									lineHeight: 1.2,
-								}}>
-								{cat.label}
-							</span>
-							<span
-								style={{
-									fontSize: "0.73rem",
-									fontWeight: 600,
-									marginTop: "0.16rem",
-									opacity: active ? 0.92 : 0.78,
-								}}>
-								{countValue} đề
-							</span>
-						</button>
-					);
+			<div className="tm-exam-filters tm-exam-filters--categories" role="group" aria-label="Chọn đề theo thể loại">
+				{CATEGORY_BUTTONS.map(({ value, label, isAll }) => {
+					const count = isAll ? displayCounts.total : (displayCounts.byCategory[value] ?? 0);
+					return value === "vsat"
+						? <ExamFilterButton key={value} label={label} count={vsatCount ?? "—"} onClick={handleSelectVsat} />
+						: <ExamFilterButton key={value} label={label} count={count}
+							active={filters.category === value} onClick={() => handleSelectCategory(value)} />;
 				})}
 			</div>
 
@@ -737,76 +526,51 @@ const ExamList = () => {
 					Chưa có đề thi nào trong danh mục này.
 				</p>
 			) : (
-				<ul className="tm-rows">
+				<ul className="tm-exam-grid">
 					{visibleExams.map((exam) => {
 						const structureText = getExamStructureText(exam);
 						const location = folderLabel(folders.chapters, exam);
+						const hasAttempt = isStudent && exam.attemptCount > 0;
+						const isPerfect = hasAttempt && Number(exam.bestScore) === 10;
 						return (
-							<li
-								key={exam._id}
-								className="tm-row">
-								<div className="tm-row__main">
-									<h2 className="tm-row__title">
-										{isLearner ? (
-											exam.title
-										) : (
-											<Link
-												to={`/exams/${exam._id}`}
-												className="tm-row__link">
-												{exam.title}
-											</Link>
-										)}
-									</h2>
-									{exam.description && (
-										<p className="tm-row__description">{exam.description}</p>
+							<li key={exam._id} className="tm-exam-card"
+								data-exam-status={isAdmin || isStudent ? (exam.isActive ? "open" : "closed") : undefined}>
+								<h2 className="tm-exam-card__title">
+									{isStudent && <span className="tm-exam-card__clover" aria-hidden="true">🍀</span>}
+									{isLearner ? <span>{exam.title}</span> : (
+										<Link to={`/exams/${exam._id}`} className="tm-row__link">{exam.title}</Link>
 									)}
-									{structureText && (
-										<p
-											className="tm-meta"
-											style={{
-												margin: "0.25rem 0 0",
-												fontSize: "0.85rem",
-												color: "#334155",
-											}}>
-											{structureText}
-										</p>
-									)}
-									<div className="tm-meta">
+								</h2>
+								<div className="tm-exam-card__info">
+									<div className="tm-meta tm-exam-card__meta">
 										<span className="tm-tag">Lớp {exam.grade}</span>
-										{location && <span className="tm-tag">{location}</span>}
 										<span>{exam.duration} phút</span>
 										<span>{exam.questionCount} câu</span>
-										{exam.maxAttempts > 0 && (
-											<span>Tối đa {exam.maxAttempts} lượt</span>
-										)}
-										{isStudent && exam.attemptCount > 0 && (
-											<span>
-												Đã làm {exam.attemptCount} lần, cao nhất{" "}
-												<strong>{exam.bestScore}</strong> điểm
-											</span>
-										)}
-										{!isLearner && exam.createdBy?.name && (
-											<span>{exam.createdBy.name}</span>
-										)}
-										<span
-											className={
-												exam.isActive
-													? "tm-badge tm-badge--open"
-													: "tm-badge"
-											}>
-											{exam.isActive
-												? "Đang mở"
-												: isLearner
-													? "Chưa mở"
-													: "Đã đóng"}
+										<span className={isAdmin || isStudent ? "tm-exam-card__status" : exam.isActive ? "tm-badge tm-badge--open" : "tm-badge"}>
+											{exam.isActive ? "Đang mở" : isLearner ? "Chưa mở" : "Đã đóng"}
 										</span>
 									</div>
+									{(location || (!isTester && exam.maxAttempts > 0) || (!isLearner && exam.createdBy?.name)) && (
+										<div className="tm-meta tm-exam-card__meta">
+											{location && <span className="tm-tag">{location}</span>}
+											{!isTester && exam.maxAttempts > 0 && <span>Tối đa {exam.maxAttempts} lượt</span>}
+											{!isLearner && exam.createdBy?.name && <span>{exam.createdBy.name}</span>}
+										</div>
+									)}
+									{exam.description && <p className="tm-exam-card__description">{exam.description}</p>}
+									{structureText && <p className="tm-exam-card__structure">{structureText}</p>}
+									{hasAttempt && (
+										<p className="tm-exam-card__history">Đã làm {exam.attemptCount} lần, cao nhất <strong>{exam.bestScore}</strong> điểm</p>
+									)}
 								</div>
-								{isGuest
-									? renderGuestAction(exam)
-									: isStudent
-										? renderStudentAction(exam)
-										: renderTeacherActions(exam)}
+								<div className="tm-exam-card__actions">
+									{isPerfect && <span className="tm-exam-card__perfect">Bạn đạt điểm tuyệt đối đề này</span>}
+									{isGuest
+										? renderGuestAction(exam)
+										: isStudent
+											? renderStudentAction(exam, isPerfect)
+											: renderTeacherActions(exam)}
+								</div>
 							</li>
 						);
 					})}

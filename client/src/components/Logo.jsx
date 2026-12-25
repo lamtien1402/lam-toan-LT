@@ -5,6 +5,7 @@ const Logo = ({ onClick }) => (
 	<Link
 		to="/"
 		className="tm-logo"
+		aria-label="Toán LT – Trang chủ"
 		onClick={onClick}>
 		<svg
 			className="tm-logo__radical"

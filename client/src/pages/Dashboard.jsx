@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../services/apiError";
 import Icon from "../components/Icon";
 import LoadingState from "../components/LoadingState";
-import { ADMIN_ROLES, STUDENT_ROLES, TEACHER_ROLES } from "../constants";
+import { ADMIN_ROLES, EXAM_HISTORY_ROLES, STUDENT_ROLES, TEACHER_ROLES } from "../constants";
 
 const toArray = (payload, key) => {
 	if (Array.isArray(payload)) return payload;
@@ -62,33 +62,26 @@ const Dashboard = () => {
 		const fetchDashboardData = async () => {
 			setLoading(true);
 			try {
-				if (role === "guest") {
+				if (role === "guest" || role === "test") {
 					const examsRes = await axiosClient.get("/exams");
 					if (cancelled) return;
 					const exams = toArray(examsRes.data, "exams");
 					setStats({ availableExams: exams.length });
 				} else if (STUDENT_ROLES.includes(role)) {
-					const [examsRes, resultsRes] = await Promise.all([
-						axiosClient.get("/exams"),
-						axiosClient.get("/results/my-results"),
-					]);
+					const examsRes = await axiosClient.get("/exams");
 					if (cancelled) return;
 
 					const exams = toArray(examsRes.data, "exams");
-					const results = toArray(resultsRes.data, "results");
-					const avgScore =
-						results.length > 0
-							? (
-									results.reduce(
-										(sum, r) => sum + (Number(r?.score) || 0),
-										0,
-									) / results.length
-								).toFixed(2)
-							: 0;
+					const bestScores = exams
+						.filter(({ attemptCount, bestScore }) => attemptCount > 0 && Number.isFinite(bestScore))
+						.map(({ bestScore }) => bestScore);
+					const avgScore = bestScores.length
+						? (bestScores.reduce((sum, score) => sum + score, 0) / bestScores.length).toFixed(2)
+						: 0;
 
 					setStats({
 						availableExams: exams.length,
-						examsTaken: results.length,
+						examsTaken: bestScores.length,
 						averageScore: avgScore,
 					});
 				} else {
@@ -216,12 +209,17 @@ const Dashboard = () => {
 				<p className="tm-hero__text">
 					{role === "guest"
 						? "Tài khoản khách được thi thử một lần trong mỗi 7 ngày và có thể xem danh sách tài liệu."
+						: role === "test" ? "Tài khoản Test có thể thi thử đề đang mở ở mọi khối lớp."
 						: STUDENT_ROLES.includes(role)
 							? "Cùng tiếp tục rèn luyện và chinh phục các bài toán khó hôm nay nhé."
 							: "Chúc thầy/cô một ngày giảng dạy và làm việc hiệu quả."}
 				</p>
 
-				{role === "guest" ? (
+				{role === "test" ? (
+					<dl className="tm-hero__stats">
+						<StatCard title="Đề thi đang mở" value={stats?.availableExams} />
+					</dl>
+				) : role === "guest" ? (
 					<dl className="tm-hero__stats">
 						<StatCard title="Đề thi đang mở" value={stats?.availableExams} />
 						<StatCard title="Lượt thi thử" value="1 lần / 7 ngày" />
@@ -336,7 +334,7 @@ const Dashboard = () => {
 					<QuickLink to="/exams" icon="exams" label="Danh sách đề thi" />
 					<QuickLink to="/vsat" icon="exams" label="Luyện thi V-SAT" />
 					<QuickLink to="/materials" icon="materials" label="Tài liệu môn Toán" />
-					{STUDENT_ROLES.includes(role) && (
+					{EXAM_HISTORY_ROLES.includes(role) && (
 						<QuickLink to="/my-results" icon="results" label="Bảng điểm cá nhân" />
 					)}
 					<QuickLink to="/leaderboard" icon="leaderboard" label="Bảng xếp hạng Elo" />

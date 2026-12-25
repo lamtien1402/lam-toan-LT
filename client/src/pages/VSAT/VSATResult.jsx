@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { formatDuration } from "../../constants";
+import { formatDuration, VSAT_ROLES } from "../../constants";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
 import LoadingState from "../../components/LoadingState";
@@ -69,7 +69,7 @@ function Review({ result, management, historyPath }) {
 				<div className="vsat-review-actions">
 					{management ? <Link className="tm-btn tm-btn--ghost" to={historyPath}>Về lịch sử thi</Link>
 						: <Link className="tm-btn tm-btn--ghost" to="/vsat">Danh sách đề</Link>}
-					{user.role === "vsat" && <Link className="tm-btn tm-btn--ghost" to="/my-results">Lịch sử điểm</Link>}
+					{VSAT_ROLES.includes(user.role) && <Link className="tm-btn tm-btn--ghost" to="/my-results">Lịch sử điểm</Link>}
 					{exam && !management && <Link className="tm-btn tm-btn--primary" to={`/vsat/${exam._id}/take`}>Làm lại đề</Link>}
 				</div>
 			</header>
@@ -117,10 +117,10 @@ function Review({ result, management, historyPath }) {
 				</details>
 				{visible.map((row) => (
 					<section className="tm-sheet vsat-review-item" id={`vsat-review-${row.number}`} key={row.number}>
-						<VSATQuestion row={row} value={row.value} review={showKey} actions={<>
+						<VSATQuestion row={row} value={row.value} review={showKey} actions={<div className="vsat-review-question-actions">
 							<Verdict status={row.status} />
 							<strong>{formatScore(row.item.score)}/{formatScore(row.item.maxScore)} điểm</strong>
-						</>} />
+						</div>} />
 						{(!management || showKey) && (row.question.explanation || row.question.explanationImageUrl) && (
 							<details className="tm-solution-disclosure tm-result-solution">
 								<summary>Hiện lời giải chi tiết</summary>

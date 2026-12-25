@@ -77,8 +77,8 @@
 .vsat-group-input > * + * { margin-top: .6rem; }
 .vsat-preview-panel {
 	position: sticky;
-	top: 1rem;
-	max-height: calc(100vh - 8rem);
+	top: calc(var(--tm-header-height) + 1rem);
+	max-height: calc(100vh - var(--tm-header-height) - 3.75rem);
 	overflow: auto;
 	background: white;
 	border-radius: 1rem;
@@ -94,7 +94,7 @@
 .vsat-admin-submit .vsat-publish-toggle { margin-right: auto; }
 @media (max-width: 1100px) {
 	.vsat-preview-jump { display: inline-block; color: #51438a; font-size: .8rem; font-weight: 600; }
-	.vsat-preview-panel, .vsat-compose .vsat-admin-question, .vsat-picker { scroll-margin-top: 5rem; }
+	.vsat-preview-panel, .vsat-compose .vsat-admin-question, .vsat-picker { scroll-margin-top: calc(var(--tm-header-height) + 1rem); }
 	.vsat-compose { grid-template-columns: minmax(0, 1fr); }
 	.vsat-preview-panel { position: static; max-height: none; }
 	.vsat-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }

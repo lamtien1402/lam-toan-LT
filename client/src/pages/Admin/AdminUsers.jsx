@@ -9,11 +9,19 @@ import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
 import AdminPasswordReset from "../../components/AdminPasswordReset";
 import StudentExamProgress from "../../components/StudentExamProgress";
+import AdminTestAccount from "../../components/AdminTestAccount";
 import {
 	DEFAULT_PAGE_SIZE,
 	GRADES,
 	ROLE_OPTIONS,
+	STUDENT_ROLES,
 } from "../../constants";
+
+const formatLastLogin = (value) => {
+	if (!value) return "Chưa ghi nhận";
+	const days = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000));
+	return days === 0 ? "Trong 24 giờ qua" : `${days} ngày trước`;
+};
 
 const AdminUsers = () => {
 	const { user: currentUser } = useAuth();
@@ -30,8 +38,13 @@ const AdminUsers = () => {
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState("");
 	const [savingId, setSavingId] = useState(null);
+	const [selectedIds, setSelectedIds] = useState([]);
+	const [deleting, setDeleting] = useState(false);
 	const [progressStudentId, setProgressStudentId] = useState(null);
 	const appliedFilters = useDebounced(filters);
+	const deletableUsers = users.filter((item) => STUDENT_ROLES.includes(item.role) && item._id !== currentUser?._id);
+	const selectedUsers = deletableUsers.filter((item) => selectedIds.includes(item._id));
+	const allSelected = deletableUsers.length > 0 && selectedUsers.length === deletableUsers.length;
 
 	const fetchUsers = useCallback(async () => {
 		setLoading(true);
@@ -65,6 +78,7 @@ const AdminUsers = () => {
 	}, [fetchUsers]);
 
 	const changeFilter = (key, value) => {
+		setSelectedIds([]);
 		setFilters((previous) => {
 			const next = { ...previous, [key]: value };
 			if (key === "grade" && value === "unassigned") next.role = "student";
@@ -73,6 +87,30 @@ const AdminUsers = () => {
 			return next;
 		});
 		setPage(1);
+	};
+
+	const deleteUsers = async (targets) => {
+		if (!targets.length || deleting || savingId) return;
+		const label = targets.length === 1 ? targets[0].email : `${targets.length} tài khoản học sinh`;
+		if (!(await confirmDialog({
+			title: `Xóa ${label}?`,
+			text: "Các tài khoản đã chọn sẽ mất quyền đăng nhập. Lịch sử bài thi đã nộp được lưu để đối chiếu.",
+			confirmText: "Xóa tài khoản",
+			danger: true,
+		}))) return;
+
+		setDeleting(true);
+		try {
+			const { data } = await axiosClient.post("/admin/users/bulk-delete", { userIds: targets.map((item) => item._id) });
+			setSelectedIds([]);
+			await fetchUsers();
+			toast.success(`Đã xóa ${data.deletedCount} tài khoản`);
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Không thể xóa tài khoản"));
+			await fetchUsers();
+		} finally {
+			setDeleting(false);
+		}
 	};
 
 	const updateUser = async (target, field, value) => {
@@ -128,6 +166,7 @@ const AdminUsers = () => {
 			</header>
 
 			<AdminPasswordReset />
+			<AdminTestAccount onCreated={fetchUsers} />
 
 			<section className="tm-filters tm-filters--four" aria-label="Lọc tài khoản">
 				<label className="tm-field">
@@ -171,6 +210,16 @@ const AdminUsers = () => {
 				</label>
 			</section>
 
+			{selectedUsers.length > 0 && !loading && !loadError && (
+				<div className="tm-actions">
+					<span>Đã chọn {selectedUsers.length} tài khoản</span>
+					<button type="button" className="tm-danger" disabled={deleting || Boolean(savingId)}
+						onClick={() => deleteUsers(selectedUsers)}>
+						{deleting ? "Đang xóa…" : "Xóa các tài khoản đã chọn"}
+					</button>
+				</div>
+			)}
+
 			{loadError ? (
 				<div className="tm-state" role="alert">
 					<p>{loadError}</p>
@@ -181,30 +230,52 @@ const AdminUsers = () => {
 			) : users.length === 0 ? (
 				<div className="tm-state">Không tìm thấy tài khoản phù hợp.</div>
 			) : (
-				<div className="tm-tablewrap" tabIndex="0" aria-label="Danh sách tài khoản">
-					<table className="tm-table">
-						<thead>
-							<tr><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Khối lớp</th><th>Số đề đã thi</th><th>Trạng thái</th><th>Ngày tạo</th><th>Thao tác</th></tr>
+				<div className="tm-tablewrap tm-admin-users-tablewrap" tabIndex="0" aria-label="Danh sách tài khoản">
+					<table className="tm-table tm-admin-users-table" role="table">
+						<thead role="rowgroup">
+							<tr role="row">
+								<th scope="col" className="tm-admin-users-select"><label className="tm-admin-select-page"><input type="checkbox" className="tm-admin-user-check" aria-label="Chọn tất cả học sinh trên trang này"
+									checked={allSelected} disabled={deleting || !deletableUsers.length}
+									ref={(input) => { if (input) input.indeterminate = selectedUsers.length > 0 && !allSelected; }}
+									onChange={(event) => setSelectedIds(event.target.checked ? deletableUsers.map((item) => item._id) : [])} />
+									<span>Chọn học sinh trên trang này</span></label></th>
+								<th scope="col">Tài khoản</th>
+								<th scope="col" className="tm-admin-users-role">Vai trò</th>
+								<th scope="col" className="tm-admin-users-grade">Khối lớp</th>
+								<th scope="col" className="tm-admin-users-exams">Số đề đã thi</th>
+								<th scope="col" className="tm-admin-users-status">Trạng thái</th>
+								<th scope="col" className="tm-admin-user-login">Đăng nhập gần nhất</th>
+								<th scope="col" className="tm-admin-users-actions">Thao tác</th>
+							</tr>
 						</thead>
-						<tbody>
+						<tbody role="rowgroup">
 							{users.map((item) => {
 								const isSelf = item._id === currentUser?._id;
-								const busy = savingId === item._id;
+								const busy = deleting || savingId === item._id;
+								const canDelete = !isSelf && STUDENT_ROLES.includes(item.role);
 								return (
-									<tr key={item._id}>
-										<td className="tm-table__name">{item.name}{isSelf && <span className="tm-meta"> (bạn)</span>}</td>
-										<td>{item.email}</td>
-										<td>
+									<tr key={item._id} role="row">
+										<td role="cell" className="tm-admin-users-select">{canDelete && <input type="checkbox" className="tm-admin-user-check"
+											aria-label={`Chọn tài khoản ${item.email}`} checked={selectedIds.includes(item._id)} disabled={busy}
+											onChange={(event) => {
+												const checked = event.target.checked;
+												setSelectedIds((ids) => checked ? [...ids, item._id] : ids.filter((id) => id !== item._id));
+											}} />}</td>
+										<td role="cell" className="tm-admin-users-identity">
+											<strong>{item.name}{isSelf && " (bạn)"}</strong>
+											<span className="tm-table__sub">{item.email}</span>
+										</td>
+										<td role="cell" className="tm-admin-users-role" data-label="Vai trò">
 											<select className="tm-input" aria-label={`Vai trò của ${item.email}`}
 												value={item.role} disabled={busy || isSelf}
 												onChange={(event) => updateUser(item, "role", event.target.value)}>
 												{ROLE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
 												</select>
 										</td>
-										<td>
-							{item.role === "vsat" ? (
-								<span className="tm-meta">Lớp 12 · VSAT</span>
-							) : item.role === "student" ? (
+										<td role="cell" className="tm-admin-users-grade" data-label="Khối lớp">
+											{item.role === "vsat" ? (
+												<span>Lớp 12</span>
+											) : item.role === "student" ? (
 												<select
 													className="tm-input"
 													aria-label={`Khối lớp của ${item.email}`}
@@ -226,21 +297,28 @@ const AdminUsers = () => {
 												<span className="tm-meta">—</span>
 											)}
 										</td>
-										<td>
+										<td role="cell" className="tm-admin-users-exams" data-label="Số đề đã thi">
 											{["student", "vsat"].includes(item.role) ? <>
 												<strong>{(item.examCount ?? 0) + (item.vsatExamCount ?? 0)} đề</strong>{" "}
 												<button type="button" className="tm-textlink" aria-label={`Chi tiết đề đã thi của ${item.name}`}
 													onClick={() => setProgressStudentId(item._id)}>Chi tiết</button>
 											</> : "—"}
 										</td>
-										<td><span className={`tm-badge${item.isActive ? " tm-badge--open" : ""}`}>{item.isActive ? "Hoạt động" : "Đã khóa"}</span></td>
-										<td>{item.createdAt ? new Date(item.createdAt).toLocaleDateString("vi-VN") : "—"}</td>
-										<td>
+										<td role="cell" className="tm-admin-users-status" data-label="Trạng thái"><span className={`tm-badge${item.isActive ? " tm-badge--open" : ""}`}>{item.isActive ? "Hoạt động" : "Đã khóa"}</span></td>
+										<td role="cell" className="tm-admin-user-login" data-label="Đăng nhập gần nhất">
+											{item.lastLoginAt ? <time dateTime={item.lastLoginAt} title={new Date(item.lastLoginAt).toLocaleString("vi-VN")}>
+												{formatLastLogin(item.lastLoginAt)}
+											</time> : "Chưa ghi nhận"}
+											{item.createdAt && <span className="tm-table__sub">Ngày tạo {new Date(item.createdAt).toLocaleDateString("vi-VN")}</span>}
+										</td>
+										<td role="cell" className="tm-admin-users-actions">
 											<button type="button" className="tm-btn tm-btn--ghost" disabled={busy || isSelf}
 												title={isSelf ? "Không thể khóa chính mình" : undefined}
 												onClick={() => updateUser(item, "isActive", !item.isActive)}>
 												{busy ? "Đang lưu..." : item.isActive ? "Khóa" : "Mở khóa"}
 												</button>
+											{canDelete && <button type="button" className="tm-danger" disabled={deleting || Boolean(savingId)}
+												aria-label={`Xóa tài khoản ${item.email}`} onClick={() => deleteUsers([item])}>Xóa</button>}
 										</td>
 									</tr>
 								);
@@ -250,7 +328,10 @@ const AdminUsers = () => {
 				</div>
 			)}
 
-			<Pager page={page} totalPages={totalPages} onChange={setPage} label="Phân trang tài khoản" />
+			<Pager page={page} totalPages={totalPages} onChange={(nextPage) => {
+				setSelectedIds([]);
+				setPage(nextPage);
+			}} label="Phân trang tài khoản" />
 			{progressStudentId && <StudentExamProgress studentId={progressStudentId} key={progressStudentId}
 				onClose={() => setProgressStudentId(null)} />}
 		</div>
