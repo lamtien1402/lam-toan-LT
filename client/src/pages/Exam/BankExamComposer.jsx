@@ -9,7 +9,9 @@ import BankBrowser from "./BankBrowser";
 import { bankError, bankTotal, fromBank, needsCopy, newBankRow } from "./bankDraft";
 import "./bankComposer.css";
 
-const order = questionTypes.map((item) => item.type);
+// Thứ tự mặc định riêng cho đề thủ công. Thứ tự các phần trong VSAT
+// vẫn dùng cấu hình gốc ở vsatSections.js.
+const manualOrder = ["mcq", "trueFalse", "matching", "shortAnswer"];
 const unit = { mcq: "câu", trueFalse: "ý", matching: "cặp", shortAnswer: "câu" };
 
 function MatchingSize({ question, patch }) {
@@ -61,7 +63,7 @@ export default function BankExamComposer({
 			return;
 		}
 		// Không thay thứ tự câu của đề đã lưu khi chỉnh sửa.
-		if (!isEdit) next.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+		if (!isEdit) next.sort((a, b) => manualOrder.indexOf(a.type) - manualOrder.indexOf(b.type));
 		setRows(next);
 		select(next.indexOf(added.find(bankError) || added[0]) + 1);
 	}
