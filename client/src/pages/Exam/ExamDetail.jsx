@@ -138,22 +138,51 @@ const ExamDetail = () => {
 							<strong>Câu {index + 1}. </strong>
 							<MathText>{q.content}</MathText>
 						</div>
-						<div className="tm-answers">
-							{q.options.map((opt) => (
-								<div
-									key={opt.label}
-									className={
-										showAnswers && q.correctAnswer === opt.label
-											? "tm-answer tm-answer--correct"
-											: "tm-answer"
-									}>
-									<span className="tm-bubble">{opt.label}</span>
-									<span>
-										<MathText>{opt.text}</MathText>
-									</span>
-								</div>
-							))}
-						</div>
+						{q.type === "tf" ? (
+							<div className="tm-stack">
+								{(q.statements || []).map((statement) => (
+									<div key={statement.key} className={showAnswers ? "tm-answer tm-answer--correct" : "tm-answer"}>
+										<strong>{statement.key}) </strong>
+										<MathText>{statement.text}</MathText>
+										{showAnswers && <strong> · {statement.answer === "true" ? "Đúng" : "Sai"}</strong>}
+									</div>
+								))}
+							</div>
+						) : q.type === "short" ? (
+							showAnswers && (
+								<p className="tm-answer tm-answer--correct">
+									<strong>Đáp án: </strong><MathText>{q.shortAnswer || ""}</MathText>
+								</p>
+							)
+						) : q.type === "matching" ? (
+							<div className="tm-stack">
+								{(q.matching?.leftItems || []).map((item) => {
+									const pairMap = q.matching?.pairs instanceof Map
+										? Object.fromEntries(q.matching.pairs)
+										: q.matching?.pairs || {};
+									const answerKey = pairMap[item.key];
+									const answerText = q.matching?.rightItems?.find((option) => option.key === answerKey)?.text;
+									return (
+										<div key={item.key} className={showAnswers ? "tm-answer tm-answer--correct" : "tm-answer"}>
+											<strong>{item.key}. </strong><MathText>{item.text}</MathText>
+											{showAnswers && <span> → {answerKey}{answerText ? ". " : ""}<MathText>{answerText || ""}</MathText></span>}
+										</div>
+									);
+								})}
+								{(q.matching?.rightItems || []).map((option) => (
+									<div key={option.key} className="tm-answer"><strong>{option.key}. </strong><MathText>{option.text}</MathText></div>
+								))}
+							</div>
+						) : (
+							<div className="tm-answers">
+								{(q.options || []).map((opt) => (
+									<div key={opt.label} className={showAnswers && q.correctAnswer === opt.label ? "tm-answer tm-answer--correct" : "tm-answer"}>
+										<span className="tm-bubble">{opt.label}</span>
+										<span><MathText>{opt.text}</MathText></span>
+									</div>
+								))}
+							</div>
+						)}
 						{showAnswers && q.explanation && (
 							<p className="tm-explain">
 								<strong>Lời giải: </strong>
