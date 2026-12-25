@@ -108,13 +108,15 @@ test("không để sót câu mới khi một đáp án sai định dạng", asyn
 
 test("đề PDF vẫn lưu bảng đáp án riêng, không thêm câu vào ngân hàng", async () => {
 	const count = await Question.countDocuments();
-	const key = [{ number: 1, type: "mcq", correctAnswer: "B", points: 1 }];
+	const explanation = "\na) Ta có $1+1=2$.\n\nb) Chọn B.\n";
+	const key = [{ number: 1, type: "mcq", correctAnswer: "B", points: 1, showExplanation: true, explanation }];
 	const { body: exam } = await teacher.post("/api/exams")
 		.field("title", "Đề PDF").field("grade", "10").field("duration", "45")
 		.field("examType", "pdf").field("answerKey", JSON.stringify(key))
 		.attach("file", Buffer.from("%PDF-1.4 test"), "exam.pdf").expect(201);
 	assert.equal(exam.examType, "pdf");
 	assert.equal(exam.answerKey[0].correctAnswer, "B");
+	assert.equal(exam.answerKey[0].explanation, explanation);
 	assert.equal(await Question.countDocuments(), count);
 });
 
@@ -175,7 +177,8 @@ test("thư mục theo lớp có chương, bài và xếp đề mà không thay b
 
 test("mở lời giải câu đúng hoặc sai giữ quyền riêng tư và chốt Elo theo lượt đã nộp", async () => {
 	const item = rows[2];
-	const question = { ...item.question, points: 3, explanation: "Hai", showExplanation: true };
+	const explanation = "\na) Ta có $1+1=2$.\n\nb) So sánh.\nc) Kiểm tra.\nd) Chọn B.\n";
+	const question = { ...item.question, points: 3, explanation, showExplanation: true };
 	const exam = (await teacher.post("/api/exams").send({
 		...info, ...draft.bankPayload([
 			{ ...item, question, saveToBank: false },
@@ -200,7 +203,7 @@ test("mở lời giải câu đúng hoặc sai giữ quyền riêng tư và ch�
 	await User.findByIdAndUpdate(other._id, { role: "student", grade: 10 });
 	await other.post(result + "/solutions/1").send({}).expect(403);
 	const opened = (await student.post(result + "/solutions/1").send({}).expect(200)).body;
-	assert.equal(opened.explanation, "Hai");
+	assert.equal(opened.explanation, explanation);
 	assert.equal(opened.newlyLocked, true);
 	assert.equal(opened.lockedResultId, first.resultId);
 	await student.post(result + "/reveal-answers").send({}).expect(200);
@@ -215,9 +218,9 @@ test("mở lời giải câu đúng hoặc sai giữ quyền riêng tư và ch�
 	assert.equal(correct.showExplanation, true);
 	assert.equal(correct.explanation, "");
 	const reopened = (await student.post(secondPath + "/solutions/1").send({}).expect(200)).body;
-	assert.equal(reopened.explanation, "Hai");
+	assert.equal(reopened.explanation, explanation);
 	assert.equal(reopened.lockedResultId, first.resultId);
 	assert.equal(reopened.eloAdjustment, 0);
 	const lowSolution = (await student.post("/api/results/" + low.resultId + "/solutions/1").send({}).expect(200)).body;
-	assert.equal(lowSolution.explanation, "Hai");
+	assert.equal(lowSolution.explanation, explanation);
 });

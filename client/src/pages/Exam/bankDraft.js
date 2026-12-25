@@ -18,7 +18,7 @@ export function fromBank(source, points, solution) {
 		prompt: source.content, imageUrl: source.image || "", points: points ?? defaults(type),
 		explanation: solution?.explanation ?? source.explanation ?? "",
 		explanationImageUrl: solution?.explanationImageUrl || "",
-		showExplanation: solution?.showExplanation ?? Boolean(solution ? solution.explanation || solution.explanationImageUrl : source.explanation),
+		showExplanation: solution?.showExplanation ?? Boolean(solution ? solution.explanation?.trim() || solution.explanationImageUrl : source.explanation?.trim()),
 	};
 	if (type === "trueFalse") {
 		question.statements = source.statements.map(({ text, answer }) => ({
@@ -105,7 +105,7 @@ export function bankPayload(rows) {
 		questionConfigs.push({ questionId, points: q.points });
 		questionSolutions.push({
 			questionId, showExplanation: Boolean(q.showExplanation),
-			explanation: q.explanation?.trim() || "", explanationImageUrl: q.explanationImageUrl || "",
+			explanation: q.explanation || "", explanationImageUrl: q.explanationImageUrl || "",
 		});
 	});
 	return { questions, manualQuestions, questionConfigs, questionSolutions };

@@ -37,6 +37,28 @@ test("số câu lặp được báo riêng, không tự gán lời giải cho nh
 	assert.match(warnings.join(" "), /Chưa ghép được lời giải câu 1/);
 });
 
+test("lời giải nhập hàng loạt giữ các dòng a–d, dòng trống và LaTeX", () => {
+	const detail = [
+		"a) Ta có $x=2$.",
+		"  Giải thích thêm trên một dòng riêng.",
+		"",
+		"**b)** Tính theo công thức",
+		"$$",
+		"\\frac{1}{2}+\\frac{1}{2}=1",
+		"$$",
+		"c) Suy ra $y=1$.",
+		"d) Kết luận.",
+	].join("\n");
+	const first = "Câu 1. [TLN] Tính $x$.\nĐáp án: 2";
+	const second = "Câu 2. [TLN] Tính $y$.\nĐáp án: 1";
+	const input = `${first}\nLời giải:\n${detail}\n${second}\nLời giải chi tiết\nCâu 2.\n${detail}`;
+	const { rows, errors } = parseVSAT(input.replaceAll("\n", "\r\n"));
+	assert.deepEqual(errors, []);
+	assert.equal(rows.length, 2);
+	assert.deepEqual(rows.map((row) => row.question.explanation), [detail, detail]);
+	assert.doesNotThrow(() => katex.renderToString("\\frac{1}{2}+\\frac{1}{2}=1", { throwOnError: true }));
+});
+
 const sample = String.raw`**Câu 1.** Xét tính đơn điệu của các dãy số sau với \\(n\\) nguyên dương.
 
 a) Dãy \\(u_n=\dfrac{n+3}{n+1}\\) giảm.

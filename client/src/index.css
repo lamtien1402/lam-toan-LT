@@ -7084,6 +7084,18 @@ textarea.tm-input {
 	color: #25372f;
 }
 
+.tm-solution-text {
+	display: block;
+	min-width: 0;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+.tm-solution-text .katex-display {
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
 .tm-solution-disclosure__body img,
 .vsat-solution-review__body img {
 	display: block;

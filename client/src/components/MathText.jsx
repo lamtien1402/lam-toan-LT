@@ -22,7 +22,7 @@ const renderMath = (tex, displayMode) =>
 	});
 
 // Hiển thị văn bản có công thức LaTeX ($...$, $$...$$, \(...\), \[...\])
-const MathText = ({ children }) => {
+const MathText = ({ children, className }) => {
 	const text = String(children ?? "");
 	const nodes = [];
 	let last = 0;
@@ -42,7 +42,7 @@ const MathText = ({ children }) => {
 	}
 	if (last < text.length) nodes.push(...renderText(text.slice(last), `t${last}`));
 
-	return <span>{nodes}</span>;
+	return <span className={className}>{nodes}</span>;
 };
 
 export default MathText;

@@ -125,7 +125,7 @@ function Review({ result, management, historyPath }) {
 							<details className="tm-solution-disclosure tm-result-solution">
 								<summary>Hiện lời giải chi tiết</summary>
 								<div className="tm-solution-disclosure__body">
-									<MathText>{row.question.explanation}</MathText>
+									<MathText className="tm-solution-text">{row.question.explanation}</MathText>
 									<ExamImage src={row.question.explanationImageUrl} alt={`Lời giải câu ${row.number}`} />
 								</div>
 							</details>

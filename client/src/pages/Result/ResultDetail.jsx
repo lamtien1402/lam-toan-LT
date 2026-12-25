@@ -71,7 +71,7 @@ const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled }
 				<span className="tm-solution-disclosure__open">Thu lời giải</span>
 			</summary>
 			<div className="tm-solution-disclosure__body">
-				{content.explanation && <MathText>{content.explanation}</MathText>}
+				{content.explanation && <MathText className="tm-solution-text">{content.explanation}</MathText>}
 				{content.explanationImageUrl && (
 					<img
 						src={content.explanationImageUrl}

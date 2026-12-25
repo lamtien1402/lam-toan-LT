@@ -15,7 +15,8 @@ before(async () => {
 after(disconnect);
 
 const options = (letters) => [...letters].map((label) => ({ label, text: label }));
-const mcq = { prompt: "Chọn B", correctAnswer: "B", options: options("ABCD"), explanation: "Lời giải" };
+const mcq = { prompt: "Chọn B", correctAnswer: "B", options: options("ABCD"),
+	explanation: "\na) Đọc đề.\n\nb) Tính $1+1=2$.\nc) So sánh.\nd) Chọn B.\n" };
 const sections = {
 	trueFalse: [{ prompt: "Đúng sai", statements: [true, false, true, false].map((correct, i) => ({ content: String(i), correct })) }],
 	matching: [{
@@ -52,7 +53,7 @@ for (const key of [...Object.keys(sections), "all"]) {
 		const result = await learner.post(path + "/submit").send({}).expect(200);
 		assert.equal(result.body.rawScore, 6 * count);
 		assert.equal(result.body.maxScore, 6 * count);
-		if (key === "mcqGroups") assert.equal(result.body.exam.sections.mcqGroups[0].questions[0].explanation, "Lời giải");
+		if (key === "mcqGroups") assert.equal(result.body.exam.sections.mcqGroups[0].questions[0].explanation, mcq.explanation);
 	});
 }
 

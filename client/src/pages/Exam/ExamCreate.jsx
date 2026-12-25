@@ -130,6 +130,7 @@ const QuestionSolutionEditor = ({
 					<MathEditor
 						id={`${idPrefix}-explanation`}
 						label={`Lời giải câu ${questionNumber}`}
+						previewTextClassName="tm-solution-text"
 						value={value.explanation || ""}
 						onChange={(explanation) => onChange({ explanation })}
 						required={false}
@@ -496,7 +497,7 @@ const ExamCreate = () => {
 						: String(item.correctAnswer).trim(),
 				points: Math.max(0, Number(item.points) || 0),
 				showExplanation: Boolean(item.showExplanation),
-				explanation: String(item.explanation || "").trim(),
+				explanation: item.explanation || "",
 				explanationImageUrl: item.explanationImageUrl || "",
 			}));
 

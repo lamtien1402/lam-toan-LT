@@ -157,7 +157,7 @@ const ExamDetail = () => {
 						{showAnswers && q.explanation && (
 							<p className="tm-explain">
 								<strong>Lời giải: </strong>
-								<MathText>{q.explanation}</MathText>
+								<MathText className="tm-solution-text">{q.explanation}</MathText>
 							</p>
 						)}
 						<div className="tm-meta tm-no-print">

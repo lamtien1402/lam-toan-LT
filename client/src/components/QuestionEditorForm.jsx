@@ -104,7 +104,7 @@ const buildQuestionPayload = (formData) => {
 		type: formData.type,
 		content: (formData.content || "").trim(),
 		image: (formData.image || "").trim(),
-		explanation: (formData.explanation || "").trim(),
+		explanation: formData.explanation || "",
 		chapter: (formData.chapter || "").trim(),
 		grade: Number(formData.grade),
 		difficulty: formData.difficulty,

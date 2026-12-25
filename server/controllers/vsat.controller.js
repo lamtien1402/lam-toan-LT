@@ -40,14 +40,15 @@ const checkImageUrl = (value) => {
 };
 
 const normalizeSolution = (question, label) => {
-	const explanation = text(question?.explanation);
+	const explanation = typeof question?.explanation === "string" ? question.explanation : "";
+	const hasExplanation = Boolean(explanation.trim());
 	if (explanation.length > 20_000)
 		throw new HttpError(400, `Lời giải ${label} không được dài quá 20.000 ký tự`);
 	const explanationImageUrl = checkImageUrl(question?.explanationImageUrl);
 	const showExplanation = typeof question?.showExplanation === "boolean"
 		? question.showExplanation
-		: Boolean(explanation || explanationImageUrl);
-	if (showExplanation && !explanation && !explanationImageUrl)
+		: Boolean(hasExplanation || explanationImageUrl);
+	if (showExplanation && !hasExplanation && !explanationImageUrl)
 		throw new HttpError(400, `Vui lòng nhập nội dung hoặc thêm ảnh cho lời giải ${label}`);
 	return { showExplanation, explanation, explanationImageUrl };
 };
@@ -57,7 +58,7 @@ const publishedSolution = (question, includeExplanations) => {
 		(text(question.explanation) || text(question.explanationImageUrl));
 	if (!includeExplanations || (!question.showExplanation && !isLegacySolution)) return {};
 	return {
-		explanation: text(question.explanation),
+		explanation: question.explanation || "",
 		explanationImageUrl: text(question.explanationImageUrl),
 	};
 };

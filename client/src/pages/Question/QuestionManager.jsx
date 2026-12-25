@@ -449,7 +449,7 @@ const QuestionManager = () => {
 			type: formData.type,
 			content: (formData.content || "").trim(),
 			image: (formData.image || "").trim(),
-			explanation: (formData.explanation || "").trim(),
+			explanation: formData.explanation || "",
 			chapter: (formData.chapter || "").trim(),
 			grade: Number(formData.grade),
 			difficulty: formData.difficulty,
@@ -1115,7 +1115,7 @@ const QuestionManager = () => {
 						{formData.explanation && (
 							<div className="tm-preview tm-preview--editor">
 								<span className="tm-preview__label">Xem trước lời giải</span>
-								<MathText>{formData.explanation}</MathText>
+								<MathText className="tm-solution-text">{formData.explanation}</MathText>
 							</div>
 						)}
 					</div>

@@ -59,7 +59,8 @@ function splitSolutionSection(source, mode) {
 				number = Number(marker[1]);
 				if (entries.has(number)) duplicates.add(number);
 				else entries.set(number, []);
-				entries.get(number).push(cleanLine(line).slice(marker[0].length).replace(solution, ""));
+				const firstLine = cleanLine(line).slice(marker[0].length).replace(solution, "");
+				if (firstLine) entries.get(number).push(firstLine);
 			} else if (number !== undefined) entries.get(number).push(line);
 		}
 		// Một dòng “Lời giải:” trống giữa hai câu vẫn thuộc phần câu hỏi.
@@ -117,7 +118,7 @@ function splitQuestions(source, mode) {
 				block = { number: (previousNumber || 0) + 1, lines: [], hint };
 				blocks.push(block);
 			}
-			block.lines.push(line);
+			block.lines.push(raw);
 		}
 	}
 	for (let i = 0; i < lines.length; i++) {
@@ -142,24 +143,28 @@ function splitQuestions(source, mode) {
 
 // Tách các lựa chọn nằm chung dòng, chỉ nhận ký hiệu ngoài công thức.
 function expandInlineChoices(lines) {
-	const maskedLines = maskMath(lines.join("\n")).split("\n");
+	const rawMasks = maskMath(lines.join("\n")).split("\n");
+	const cleanedLines = lines.map((raw, i) => rawMasks[i].trim().startsWith("\uE000") ? raw : cleanLine(raw));
+	const maskedLines = maskMath(cleanedLines.join("\n")).split("\n");
 	let inDetails = false;
 	return lines.flatMap((raw, i) => {
+		const line = cleanedLines[i];
 		const masked = maskedLines[i];
-		if (!masked.trim().startsWith("\uE000") && (solution.test(cleanLine(raw)) || answerKey.test(cleanLine(raw)))) inDetails = true;
+		const canReadMarker = !masked.trim().startsWith("\uE000");
+		if (canReadMarker && (solution.test(line) || answerKey.test(line))) inDetails = true;
 		if (inDetails) return [raw];
 		const pattern = /(?:^|\s)(?<label>\*{0,2}(?:[a-fA-F](?:\*\*)?\s*[).:：．]|\([a-fA-F]\))(?:\*\*)?)/g;
 		const matches = [...masked.matchAll(pattern)].map((match) => ({
 			start: match.index + match[0].length - match.groups.label.length,
 			label: match.groups.label.match(/[a-fA-F]/)[0],
 		}));
-		if (!matches.length) return [raw];
+		if (!matches.length) return [line];
 		const atStart = !masked.slice(0, matches[0].start).trim();
 		const sequence = [matches[0]];
 		for (const match of matches.slice(1)) {
 			if (match.label.toUpperCase().charCodeAt(0) === sequence.at(-1).label.toUpperCase().charCodeAt(0) + 1) sequence.push(match);
 		}
-		if (!atStart && sequence.length < 2) return [raw];
+		if (!atStart && sequence.length < 2) return [line];
 		const details = [];
 		if (/[df]/i.test(sequence.at(-1).label)) {
 			const detailPattern = /\s(?<label>\*{0,2}(?:đáp án đúng|đáp án|đáp số|lời giải|hướng dẫn giải|giải thích)(?:\*\*)?\s*[:：](?:\*\*)?)/gi;
@@ -169,14 +174,14 @@ function expandInlineChoices(lines) {
 			}
 		}
 		const pieces = [];
-		if (!atStart) pieces.push(raw.slice(0, sequence[0].start).trim());
+		if (!atStart) pieces.push(line.slice(0, sequence[0].start).trim());
 		for (let j = 0; j < sequence.length; j++) {
 			const start = sequence[j].start;
-			const end = sequence[j + 1]?.start ?? details[0] ?? raw.length;
-			pieces.push(cleanLine(raw.slice(start, end)));
+			const end = sequence[j + 1]?.start ?? details[0] ?? line.length;
+			pieces.push(cleanLine(line.slice(start, end)));
 		}
 		for (let j = 0; j < details.length; j++) {
-			pieces.push(cleanLine(raw.slice(details[j], details[j + 1] ?? raw.length)));
+			pieces.push(cleanLine(line.slice(details[j], details[j + 1] ?? line.length)));
 		}
 		if (details.length) inDetails = true;
 		return pieces;
@@ -229,15 +234,16 @@ function parseBlock({ number, lines, hint, numbered }, mode) {
 	const expanded = expandInlineChoices(lines);
 	const maskedLines = maskMath(expanded.join("\n")).split("\n");
 	for (let i = 0; i < expanded.length; i++) {
-		const line = expanded[i];
-		const structural = !maskedLines[i].trim().startsWith("\uE000");
 		if (inSolution) {
-			explanation.push(line);
+			explanation.push(expanded[i]);
 			continue;
 		}
+		const structural = !maskedLines[i].trim().startsWith("\uE000");
+		const line = structural ? cleanLine(expanded[i]) : expanded[i];
 		if (structural && solution.test(line)) {
 			inSolution = true;
-			explanation.push(line.replace(solution, ""));
+			const firstLine = line.replace(solution, "");
+			if (firstLine) explanation.push(firstLine);
 			continue;
 		}
 		if (structural && answerKey.test(line)) {
@@ -297,8 +303,8 @@ function parseBlock({ number, lines, hint, numbered }, mode) {
 	} else {
 		question.acceptedAnswersText = answers.join("; ");
 	}
-	const detail = explanation.join("\n").trim();
-	if (detail) {
+	const detail = explanation.join("\n");
+	if (detail.trim()) {
 		question.showExplanation = true;
 		question.explanation = detail;
 	}
@@ -326,7 +332,8 @@ export function parseVSAT(source, mode = "") {
 			unresolvedSolutions.add(number);
 			return "";
 		}
-		return lines.join("\n").trim();
+		const detail = lines.join("\n");
+		return detail.trim() ? detail : "";
 	};
 	for (let i = 0; i < blocks.length; i++) {
 		const block = blocks[i];
@@ -351,8 +358,8 @@ export function parseVSAT(source, mode = "") {
 			errors.push(`Câu ${block.number}: ${error.message}`);
 			const section = questionTypes.find((item) => item.type === block.hint);
 			const detail = solutionFor(block.number);
-			const original = block.lines.join("\n").trim();
-			const suffix = detail && !block.lines.some((line) => solution.test(line)) ? `\nLời giải:\n${detail}` : "";
+			const original = block.lines.join("\n");
+			const suffix = detail && !block.lines.some((line) => solution.test(cleanLine(line))) ? `\nLời giải:\n${detail}` : "";
 			rejected.push(`${section ? `Phần I. ${section.label}\n` : ""}Câu ${block.number}. ${original}${suffix}`);
 		}
 	}

@@ -20,7 +20,8 @@ export const SolutionFields = ({ id, question, onChange, uploadUrl, showImageFie
 				<span><strong>Thêm lời giải chi tiết</strong><small>Chỉ hiện cho học sinh sau khi nộp bài.</small></span>
 			</label>
 			{enabled && <div className="vsat-solution-editor__fields">
-				<MathEditor id={`${id}-text`} label="Lời giải" value={question.explanation || ""} onChange={(explanation) => onChange({ explanation })} required={false} maxLength={20000} rows={2} />
+				<MathEditor id={`${id}-text`} label="Lời giải" value={question.explanation || ""} onChange={(explanation) => onChange({ explanation })}
+					previewTextClassName="tm-solution-text" required={false} maxLength={20000} rows={2} />
 				{showImageField && <VSATImageField uploadUrl={uploadUrl} label="Ảnh lời giải (không bắt buộc)" value={question.explanationImageUrl || ""} onChange={(explanationImageUrl) => onChange({ explanationImageUrl })} />}
 			</div>}
 		</div>

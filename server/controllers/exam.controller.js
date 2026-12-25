@@ -52,7 +52,8 @@ const sameQuestions = (exam, ids) =>
 	exam.questions.every((id, index) => String(id) === String(ids[index]));
 
 const normalizeSolutionFields = (source = {}, label = "câu hỏi") => {
-	const explanation = String(source.explanation || "").trim();
+	const explanation = String(source.explanation || "");
+	const hasExplanation = Boolean(explanation.trim());
 	if (explanation.length > 20_000)
 		throw new HttpError(400, `Lời giải ${label} không được dài quá 20.000 ký tự`);
 	const explanationImageUrl = String(source.explanationImageUrl || "").trim();
@@ -60,8 +61,8 @@ const normalizeSolutionFields = (source = {}, label = "câu hỏi") => {
 		throw new HttpError(400, `Ảnh lời giải ${label} cần được tải lên từ trình quản lý đề`);
 	const showExplanation = typeof source.showExplanation === "boolean"
 		? source.showExplanation
-		: Boolean(explanation || explanationImageUrl);
-	if (showExplanation && !explanation && !explanationImageUrl)
+		: Boolean(hasExplanation || explanationImageUrl);
+	if (showExplanation && !hasExplanation && !explanationImageUrl)
 		throw new HttpError(400, `Vui lòng nhập nội dung hoặc thêm ảnh cho lời giải ${label}`);
 	return { showExplanation, explanation, explanationImageUrl };
 };

@@ -27,7 +27,7 @@ const round = (value) => Math.round(value * 100) / 100;
 const solutionFields = (source = {}) => {
 	const hasLegacySolution =
 		source.showExplanation == null &&
-		(Boolean(source.explanation) || Boolean(source.explanationImageUrl));
+		Boolean(source.explanation?.trim() || source.explanationImageUrl);
 	if (!source.showExplanation && !hasLegacySolution)
 		return { showExplanation: false, explanation: "", explanationImageUrl: "" };
 	return {
