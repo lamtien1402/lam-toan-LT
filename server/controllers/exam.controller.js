@@ -678,6 +678,8 @@ exports.getExamForStudent = async (req, res) => {
 	});
 	if (!exam)
 		return res.status(404).json({ message: "Không tìm thấy đề thi" });
+	if (req.user.role === "guest" && exam.isPublic !== true)
+		throw new HttpError(403, "Đề thi này chỉ dành cho học sinh được cấp quyền");
 	assertGradeAccess(req.user, exam.grade, {
 		resourceName: "Đề thi này",
 		action: "làm bài thi",
@@ -786,9 +788,11 @@ exports.getExamPdfForStudent = async (req, res) => {
 	if (!LEARNER_ROLES.includes(req.user.role))
 		throw new HttpError(403, "Bạn không có quyền xem đề thi này");
 
-	const exam = await Exam.findById(req.params.id).select("examType pdfUrl grade");
+	const exam = await Exam.findById(req.params.id).select("examType pdfUrl grade isPublic");
 	if (!exam || exam.examType !== "pdf" || !exam.pdfUrl)
 		throw new HttpError(404, "Không tìm thấy file đề thi");
+	if (req.user.role === "guest" && exam.isPublic !== true)
+		throw new HttpError(403, "Đề thi này chỉ dành cho học sinh được cấp quyền");
 	assertGradeAccess(req.user, exam.grade, {
 		resourceName: "Đề thi này",
 		action: "làm bài thi",
@@ -907,6 +911,8 @@ exports.submitExam = async (req, res) => {
 	}
 	const exam = await Exam.findById(examId).populate("questions");
 	if (!exam) return res.status(404).json({ message: "Bài thi không tồn tại" });
+	if (req.user.role === "guest" && exam.isPublic !== true)
+		throw new HttpError(403, "Đề thi này chỉ dành cho học sinh được cấp quyền");
 	assertGradeAccess(req.user, exam.grade, {
 		resourceName: "Đề thi này",
 		action: "nộp bài thi",
@@ -1194,6 +1200,17 @@ exports.toggleExamStatus = async (req, res) => {
 	res.json({
 		message: `Đề thi đã được ${exam.isActive ? "Mở" : "Đóng"}`,
 		isActive: exam.isActive,
+	});
+};
+
+exports.toggleExamPublicAccess = async (req, res) => {
+	const exam = await Exam.findById(req.params.id);
+	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
+	exam.isPublic = exam.isPublic !== true;
+	await exam.save();
+	res.json({
+		message: exam.isPublic ? "Đã cho phép khách thi đề này" : "Đã giới hạn đề này cho học sinh được cấp quyền",
+		isPublic: exam.isPublic,
 	});
 };
 

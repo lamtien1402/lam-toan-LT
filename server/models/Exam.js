@@ -67,6 +67,7 @@ const examSchema = new mongoose.Schema(
 		questionOverrides: { type: [questionOverrideSchema], default: [] },
 		createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 		isActive: { type: Boolean, default: true },
+		isPublic: { type: Boolean, default: false },
 		maxAttempts: { type: Number, default: 0, min: 0 },
 	},
 	{ timestamps: true },

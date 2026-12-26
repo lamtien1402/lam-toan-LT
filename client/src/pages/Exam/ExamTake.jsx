@@ -14,6 +14,11 @@ import { MCQ_OPTIONS, TF_OPTIONS, TF_SUB_LABELS } from "../../constants";
 const ExamPdfViewer = lazy(() => import("../../components/ExamPdfViewer"));
 
 const TF_KEYS = ["a", "b", "c", "d"];
+const isAppleTouchDevice = () => {
+	if (typeof navigator === "undefined") return false;
+	return /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+		(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+};
 const QUESTION_CARD_ACCENTS = {
 	mcq: { border: "#2563eb", background: "#f5f9ff", text: "#1e40af", shadow: "rgba(37, 99, 235, 0.12)" },
 	tf: { border: "#7c3aed", background: "#faf7ff", text: "#5b21b6", shadow: "rgba(124, 58, 237, 0.12)" },
@@ -521,6 +526,7 @@ const ExamTake = () => {
 	const submitRef = useRef(null);
 	const answersRef = useRef(answers);
 	const shortInputRefs = useRef({});
+	const shortInputPointerAtRef = useRef(0);
 	const bankMainRef = useRef(null);
 	const mobileNavRefs = useRef({});
 	const autoAdvanceTimerRef = useRef(null);
@@ -717,6 +723,15 @@ const ExamTake = () => {
 
 		const handleFullscreenChange = () => {
 			if (!document.fullscreenElement) {
+				const focusedShortAnswer = document.activeElement?.matches?.(
+					"[data-exam-short-answer='true']",
+				);
+				const justTappedShortAnswer = Date.now() - shortInputPointerAtRef.current < 1500;
+				if (isAppleTouchDevice() && (focusedShortAnswer || justTappedShortAnswer)) {
+					// Safari trên iPad có thể thoát Fullscreen API khi bàn phím nhập liệu bật.
+					// Tab/background vẫn bị bắt bởi visibilitychange và pagehide bên dưới.
+					return;
+				}
 				triggerKick("Thoát chế độ toàn màn hình");
 			}
 		};
@@ -1515,6 +1530,10 @@ const ExamTake = () => {
 														{chars.map((ch, idx) => (
 															<input
 																key={idx}
+																data-exam-short-answer="true"
+																onPointerDown={() => {
+																	shortInputPointerAtRef.current = Date.now();
+																}}
 																className="tm-exam-pdf__short-input"
 																ref={(el) => {
 																	shortInputRefs.current[
@@ -1867,6 +1886,10 @@ const ExamTake = () => {
 							{parseShortChars(chosen).map((ch, boxIdx) => (
 								<input
 									key={boxIdx}
+									data-exam-short-answer="true"
+									onPointerDown={() => {
+										shortInputPointerAtRef.current = Date.now();
+									}}
 									ref={(el) => {
 										shortInputRefs.current[`bank-${qId}-${boxIdx}`] = el;
 									}}

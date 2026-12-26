@@ -232,6 +232,16 @@ const ExamList = () => {
 		}
 	};
 
+	const togglePublicAccess = async (exam) => {
+		try {
+			const { data } = await axiosClient.put(`/exams/${exam._id}/toggle-public`);
+			toast.success(data.message);
+			await fetchExams();
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Không thể đổi quyền thi công khai"));
+		}
+	};
+
 	const handleResetExam = async (exam) => {
 		if (resettingId) return;
 
@@ -360,6 +370,12 @@ const ExamList = () => {
 	};
 
 	const renderGuestAction = (exam) => {
+		if (!exam.isPublic)
+			return (
+				<button type="button" disabled className="tm-btn tm-btn--ghost">
+					Chỉ học sinh được cấp quyền
+				</button>
+			);
 		if (!exam.isActive)
 			return (
 				<button type="button" disabled className="tm-btn tm-btn--ghost">
@@ -413,6 +429,11 @@ const ExamList = () => {
 				{isAdmin && exam.examType !== "pdf" && (
 					<button type="button" className="tm-action" onClick={() => setExportingExam(exam)}>
 						Xuất PDF
+					</button>
+				)}
+				{isAdmin && (
+					<button type="button" className="tm-action" onClick={() => togglePublicAccess(exam)}>
+						{exam.isPublic ? "Ẩn khỏi khách" : "Công khai cho khách"}
 					</button>
 				)}
 				{isAdmin && <button type="button" className="tm-action" onClick={() => setMovingExam(exam)}>Xếp thư mục</button>}
@@ -555,6 +576,11 @@ const ExamList = () => {
 										<span className={isAdmin || isStudent ? "tm-exam-card__status" : exam.isActive ? "tm-badge tm-badge--open" : "tm-badge"}>
 											{exam.isActive ? "Đang mở" : isLearner ? "Chưa mở" : "Đã đóng"}
 										</span>
+										{(isAdmin || isGuest) && (
+											<span className={exam.isPublic ? "tm-badge tm-badge--open" : "tm-badge"}>
+												{exam.isPublic ? "Công khai" : "Chỉ học sinh"}
+											</span>
+										)}
 									</div>
 									{(location || (!isTester && exam.maxAttempts > 0) || (!isLearner && exam.createdBy?.name)) && (
 										<div className="tm-meta tm-exam-card__meta">

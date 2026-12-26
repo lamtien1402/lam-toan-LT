@@ -8,6 +8,7 @@ const {
 	getExams,
 	getExamByIdForTeacher,
 	toggleExamStatus,
+	toggleExamPublicAccess,
 	resetExamResults,
 	deleteExam,
 	updateExam,
@@ -54,6 +55,7 @@ router.get("/:id/take", protect, authorize(...LEARNER_ROLES), idParam(), validat
 router.delete("/:id/attempt", protect, authorize(...LEARNER_ROLES), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);
 router.put("/:id/toggle-status", protect, teacher, idParam(), validate, toggleExamStatus);
+router.put("/:id/toggle-public", protect, admin, idParam(), validate, toggleExamPublicAccess);
 router.post("/:id/reset", protect, teacher, idParam(), validate, resetExamResults);
 router.put("/:id", protect, teacher, idParam(), examUpdateRules, validate, updateExam);
 router.delete("/:id", protect, teacher, idParam(), validate, deleteExam);
