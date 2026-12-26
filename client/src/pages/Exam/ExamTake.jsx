@@ -14,6 +14,19 @@ import { MCQ_OPTIONS, TF_OPTIONS, TF_SUB_LABELS } from "../../constants";
 const ExamPdfViewer = lazy(() => import("../../components/ExamPdfViewer"));
 
 const TF_KEYS = ["a", "b", "c", "d"];
+const QUESTION_CARD_ACCENTS = {
+	mcq: { border: "#2563eb", background: "#f5f9ff", text: "#1e40af", shadow: "rgba(37, 99, 235, 0.12)" },
+	tf: { border: "#7c3aed", background: "#faf7ff", text: "#5b21b6", shadow: "rgba(124, 58, 237, 0.12)" },
+	short: { border: "#0f766e", background: "#f2fbf9", text: "#115e59", shadow: "rgba(15, 118, 110, 0.12)" },
+	matching: { border: "#c26a1b", background: "#fff9f2", text: "#9a3412", shadow: "rgba(194, 106, 27, 0.12)" },
+};
+const BANK_TYPE_LABELS = {
+	mcq: "Trắc nghiệm (chọn 1 phương án đúng trong 4 phương án A, B, C, D)",
+	tf: "Đúng sai",
+	short: "Trả lời ngắn",
+	matching: "Nối cột",
+};
+const ROMAN_NUMERALS = ["I", "II", "III", "IV"];
 
 const parseShortChars = (str = "") => {
 	const cleaned = String(str ?? "")
@@ -1587,22 +1600,28 @@ const ExamTake = () => {
 		const isDone = isBankQuestionAnswered(q, chosen);
 		const badgeText = formatBankAnswerBadge(q, chosen);
 		const isFlagged = flaggedIds.includes(String(qId));
+		const accent = QUESTION_CARD_ACCENTS[q.type || "mcq"] || QUESTION_CARD_ACCENTS.mcq;
+		const presentTypes = [...new Set(bankQuestions.map((item) => item.type || "mcq"))];
+		const typePosition = presentTypes.indexOf(qType);
+		const sectionTitle = presentTypes.length === 1
+			? `Dạng I. ${BANK_TYPE_LABELS[qType] || "Câu hỏi"}`
+			: `Phần ${ROMAN_NUMERALS[typePosition] || typePosition + 1}. ${BANK_TYPE_LABELS[qType] || "Câu hỏi"}`;
 		const questionImage = q.image || q.imageUrl || q.img;
 		const optionLayout = getBankOptionLayout(q.options, mobileSingle);
 		const isStacked = optionLayout.mode === "stack";
 
 		const cardBackground =
-			isFlagged && !isDone ? "#fffbeb" : isDone ? "#f8fefb" : "#ffffff";
+			isFlagged && !isDone ? "#fffbeb" : isDone ? "#f8fefb" : accent.background;
 		const cardBorder = isFlagged
 			? "2px solid #d97706"
 			: isDone
 				? "2px solid #166534"
-				: "1.5px solid #cbd5e1";
+				: `2px solid ${accent.border}`;
 		const cardShadow = isFlagged
 			? "0 6px 18px rgba(217, 119, 6, 0.14)"
 			: isDone
 				? "0 6px 18px rgba(22, 101, 52, 0.08)"
-				: "0 2px 6px rgba(15, 23, 42, 0.03)";
+				: `inset 4px 0 ${accent.border}, 0 5px 16px ${accent.shadow}`;
 
 		const tfMap =
 			chosen && typeof chosen === "object" && !Array.isArray(chosen)
@@ -1634,6 +1653,20 @@ const ExamTake = () => {
 					flexDirection: "column",
 					flexShrink: 0,
 				}}>
+				<div style={{
+					marginBottom: "0.5rem",
+					padding: "0.28rem 0.5rem",
+					borderRadius: "6px",
+					borderLeft: `3px solid ${accent.border}`,
+					background: accent.background,
+					color: accent.text,
+					fontSize: "0.78rem",
+					fontWeight: 700,
+					lineHeight: 1.35,
+					width: "fit-content",
+					maxWidth: "100%",
+					boxSizing: "border-box",
+				}}>{sectionTitle}</div>
 				<div
 					style={{
 						display: "flex",
@@ -1645,7 +1678,9 @@ const ExamTake = () => {
 						flexWrap: "wrap",
 						borderBottom: isFlagged
 							? "1px solid #fde68a"
-							: "1px solid #e2e8f0",
+							: isDone
+								? "1px solid #bbf7d0"
+								: `1px solid ${accent.border}55`,
 					}}>
 					<div
 						style={{
@@ -2281,6 +2316,16 @@ const ExamTake = () => {
 								const badgeText = formatBankAnswerBadge(q, chosen);
 								const isFlagged = flaggedIds.includes(String(qId));
 								const isCurrent = index === safeIndex;
+								const accent = QUESTION_CARD_ACCENTS[q.type || "mcq"] || QUESTION_CARD_ACCENTS.mcq;
+								const navBorder = isCurrent
+									? "2px solid #0f172a"
+									: isFlagged
+										? "1.5px solid #d97706"
+										: isDone
+											? "1.5px solid #14532d"
+											: `1.5px solid ${accent.border}`;
+								const navBackground = isDone ? "#166534" : isFlagged ? "#fef3c7" : accent.background;
+								const navColor = isDone ? "#ffffff" : isFlagged ? "#92400e" : accent.text;
 
 								return (
 									<button
@@ -2294,23 +2339,9 @@ const ExamTake = () => {
 											minWidth: "46px",
 											height: "36px",
 											borderRadius: "10px",
-											border: isCurrent
-												? "2px solid #0f172a"
-												: isFlagged
-													? "1.5px solid #d97706"
-													: isDone
-														? "1.5px solid #14532d"
-														: "1px solid #cbd5e1",
-											background: isDone
-												? "#166534"
-												: isFlagged
-													? "#fef3c7"
-													: "#f8fafc",
-											color: isDone
-												? "#ffffff"
-												: isFlagged
-													? "#92400e"
-													: "#334155",
+											border: navBorder,
+											background: navBackground,
+											color: navColor,
 											fontWeight: 800,
 											fontSize: "0.82rem",
 											display: "inline-flex",
