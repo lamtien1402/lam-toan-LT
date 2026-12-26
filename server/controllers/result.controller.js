@@ -2,7 +2,7 @@ const Result = require("../models/Result");
 const Exam = require("../models/Exam");
 const User = require("../models/User");
 const Question = require("../models/Question");
-const { HttpError, assertOwner } = require("../utils/http");
+const { HttpError, assertOwner, parsePagination } = require("../utils/http");
 const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
 const { applyQuestionOverrides, sortBankExamQuestions } = require("../utils/examQuestions");
@@ -369,6 +369,32 @@ exports.getMyResults = async (req, res) => {
 		.populate("exam", "title grade duration examType")
 		.sort({ createdAt: -1 });
 	res.json(results);
+};
+
+exports.getAdminRecentResults = async (req, res) => {
+	const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+	const filter = { isTrial: { $ne: true } };
+	const [results, total] = await Promise.all([
+		Result.find(filter)
+			.select("student exam createdAt")
+			.populate("student", "name")
+			.populate("exam", "title grade")
+			.sort({ createdAt: -1, _id: -1 })
+			.skip(skip)
+			.limit(limit)
+			.lean(),
+		Result.countDocuments(filter),
+	]);
+	res.json({
+		page,
+		totalPages: Math.ceil(total / limit),
+		results: results.map((result) => ({
+			_id: result._id,
+			studentName: result.student?.name || "Tài khoản đã xóa",
+			examTitle: result.exam?.title || "Đề thi đã xóa",
+			createdAt: result.createdAt,
+		})),
+	});
 };
 
 exports.getLeaderboard = async (req, res) => {

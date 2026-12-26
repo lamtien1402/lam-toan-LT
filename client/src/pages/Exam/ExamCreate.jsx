@@ -19,6 +19,7 @@ import BankExamComposer from "./BankExamComposer";
 import { bankError, bankPayload, bankTotal, loadBankRows } from "./bankDraft";
 import useExamFolders, { emptyFolder } from "./useExamFolders";
 import { ExamFolderFields } from "./ExamFolderFields";
+import "./examCreate.css";
 
 const EXAM_CATEGORY_OPTIONS = [
 	{ value: "", label: "-- Chọn thể loại đề --" },
@@ -170,7 +171,7 @@ const ExamCreate = () => {
 	}));
 	const [duration, setDuration] = useState(90);
 	const [maxAttempts, setMaxAttempts] = useState(0);
-	const [examType, setExamType] = useState("pdf");
+	const [examType, setExamType] = useState("bank");
 	const [scoringMode, setScoringMode] = useState("auto10");
 
 	// Dành cho đề PDF
@@ -577,7 +578,7 @@ const ExamCreate = () => {
 	const shortRows = answerKey.filter((q) => q.type === "short");
 
 	return (
-		<div className="tm-page">
+		<div className={`tm-page exam-create-page${user?.role === "admin" ? " exam-create-page--admin" : ""}`}>
 			<header className="tm-pagehead">
 				<div>
 					<h1 className="tm-title">
@@ -677,7 +678,7 @@ const ExamCreate = () => {
 							/>
 						</label>
 						{!isEdit && (
-							<label className="tm-field" style={{ gridColumn: "span 2" }}>
+							<label className="tm-field exam-create-format-field" style={{ gridColumn: "span 2" }}>
 								<span className="tm-label">Hình thức đề</span>
 								<select
 									className="tm-input"

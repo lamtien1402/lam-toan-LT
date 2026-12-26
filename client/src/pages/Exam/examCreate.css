@@ -1,0 +1,38 @@
+.exam-create-page--admin > form > .tm-sheet:first-child {
+	background: linear-gradient(135deg, #f3fbf7 0%, #ffffff 72%);
+	border-color: #a9d6c4;
+	box-shadow: inset 4px 0 #258264, 0 3px 12px rgba(28, 104, 78, 0.06);
+}
+
+.exam-create-page--admin > form > .tm-sheet:first-child > .tm-heading {
+	color: #145b46;
+}
+
+.exam-create-page--admin > form > .tm-sheet:not(:first-child) {
+	border-color: #c6d8eb;
+	box-shadow: inset 4px 0 #4f78ae, 0 3px 12px rgba(42, 81, 133, 0.06);
+}
+
+.exam-create-page--admin .bank-composer {
+	border: 1px solid #c6d8eb;
+	border-radius: 0.75rem;
+	background: #f7faff;
+	box-shadow: inset 4px 0 #4f78ae;
+}
+
+.exam-create-page--admin .exam-create-format-field {
+	padding: 0.7rem 0.8rem;
+	border: 1px solid #b8d7ca;
+	border-radius: 0.75rem;
+	background: #f1faf5;
+}
+
+.exam-create-page--admin .exam-create-format-field .tm-label {
+	color: #145b46;
+}
+
+@media (max-width: 640px) {
+	.exam-create-page--admin .bank-composer {
+		padding: 0.35rem;
+	}
+}

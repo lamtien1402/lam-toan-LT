@@ -4,9 +4,8 @@ import { toast } from "react-toastify";
 import axiosClient from "../services/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../services/apiError";
-import Icon from "../components/Icon";
 import LoadingState from "../components/LoadingState";
-import { ADMIN_ROLES, EXAM_HISTORY_ROLES, STUDENT_ROLES, TEACHER_ROLES } from "../constants";
+import { ADMIN_ROLES, STUDENT_ROLES } from "../constants";
 
 const toArray = (payload, key) => {
 	if (Array.isArray(payload)) return payload;
@@ -25,6 +24,7 @@ const Dashboard = () => {
 
 	const role = user?.role;
 	const isAdmin = ADMIN_ROLES.includes(role);
+	const isStudentHome = STUDENT_ROLES.includes(role) || role === "test" || role === "guest";
 
 	const loadAnnouncements = useCallback(async () => {
 		if (!role) return;
@@ -202,7 +202,8 @@ const Dashboard = () => {
 				</section>
 			)}
 
-			<section className="tm-hero">
+			<section className={`tm-hero${isStudentHome ? " tm-hero--student" : ""}`}>
+				{isStudentHome && <div className="tm-hero__clover" aria-hidden="true">🍀</div>}
 				<h1 className="tm-hero__title">
 					Chào mừng trở lại, {user.name || "bạn"}!
 				</h1>
@@ -214,6 +215,11 @@ const Dashboard = () => {
 							? "Cùng tiếp tục rèn luyện và chinh phục các bài toán khó hôm nay nhé."
 							: "Chúc thầy/cô một ngày giảng dạy và làm việc hiệu quả."}
 				</p>
+				{isStudentHome && (
+					<Link to="/exams" className="tm-dashboard-cta">
+						<span aria-hidden="true">✦</span> Vào Thi Thử <span aria-hidden="true">→</span>
+					</Link>
+				)}
 
 				{role === "test" ? (
 					<dl className="tm-hero__stats">
@@ -329,20 +335,6 @@ const Dashboard = () => {
 				</section>
 			)}
 
-			<section>
-				<div className="tm-quick">
-					<QuickLink to="/exams" icon="exams" label="Danh sách đề thi" />
-					<QuickLink to="/vsat" icon="exams" label="Luyện thi V-SAT" />
-					<QuickLink to="/materials" icon="materials" label="Tài liệu môn Toán" />
-					{EXAM_HISTORY_ROLES.includes(role) && (
-						<QuickLink to="/my-results" icon="results" label="Bảng điểm cá nhân" />
-					)}
-					<QuickLink to="/leaderboard" icon="leaderboard" label="Bảng xếp hạng Elo" />
-					{TEACHER_ROLES.includes(role) && (
-						<QuickLink to="/questions" icon="create" label="Soạn câu hỏi mới" />
-					)}
-				</div>
-			</section>
 		</div>
 	);
 };
@@ -356,12 +348,4 @@ const StatCard = ({ title, value, suffix = "" }) => (
 		</dd>
 	</div>
 );
-
-const QuickLink = ({ to, icon, label }) => (
-	<Link to={to} className="tm-quick__link">
-		<Icon name={icon} />
-		{label}
-	</Link>
-);
-
 export default Dashboard;

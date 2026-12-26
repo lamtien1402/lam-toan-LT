@@ -1,6 +1,7 @@
 const express = require("express");
 const {
 	getMyResults,
+	getAdminRecentResults,
 	getExamResults,
 	getResultDetail,
 	getLeaderboard,
@@ -14,10 +15,12 @@ const {
 	LEARNER_ROLES,
 	EXAM_HISTORY_ROLES,
 	TEACHER_ROLES,
+	ADMIN_ROLES,
 } = require("../constants");
 const router = express.Router();
 
 router.get("/my-results", protect, authorize(...EXAM_HISTORY_ROLES), getMyResults);
+router.get("/admin-history", protect, authorize(...ADMIN_ROLES), getAdminRecentResults);
 router.get("/leaderboard", protect, getLeaderboard);
 router.post("/:id/solutions/:number", protect, authorize(...LEARNER_ROLES), idParam(), validate, revealQuestionSolution);
 router.post(

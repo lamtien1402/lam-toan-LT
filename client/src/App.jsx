@@ -28,6 +28,7 @@ const MyResults = lazy(() => import("./pages/Result/MyResults"));
 const ResultDetail = lazy(() => import("./pages/Result/ResultDetail"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const AdminUsers = lazy(() => import("./pages/Admin/AdminUsers"));
+const AdminExamHistory = lazy(() => import("./pages/Admin/AdminExamHistory"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
 const TowerList = lazy(() => import("./pages/Tower/TowerList"));
 const TowerDetail = lazy(() => import("./pages/Tower/TowerDetail"));
@@ -153,6 +154,10 @@ function App() {
 					<Route
 						path="admin/users"
 						element={adminOnly(<AdminUsers />)}
+					/>
+					<Route
+						path="admin/exam-history"
+						element={adminOnly(<AdminExamHistory />)}
 					/>
 					<Route
 						path="admin/towers"

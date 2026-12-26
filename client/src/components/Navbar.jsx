@@ -85,6 +85,7 @@ const Navbar = ({ user, onLogout }) => {
 							<>
 								<p className="tm-account__group">Quản trị</p>
 								{accountLink("/admin/users", "profile", "Quản lý tài khoản")}
+								{accountLink("/admin/exam-history", "results", "Lịch sử làm bài gần đây")}
 								{accountLink("/admin/vsat", "exams", "Quản lý đề VSAT")}
 								{accountLink("/towers", "tower", "Tháp lộ trình")}
 								{accountLink("/admin/towers", "tower", "Quản lý tháp")}

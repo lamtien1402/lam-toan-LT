@@ -548,6 +548,7 @@ const ExamTake = () => {
 
 	useEffect(() => {
 		const blockShortcuts = (e) => {
+			if (user?.role === "test") return;
 			if (
 				(e.ctrlKey || e.metaKey) &&
 				["s", "S", "p", "P", "w", "W", "t", "T", "n", "N"].includes(e.key)
@@ -560,7 +561,7 @@ const ExamTake = () => {
 		};
 		window.addEventListener("keydown", blockShortcuts);
 		return () => window.removeEventListener("keydown", blockShortcuts);
-	}, []);
+	}, [user?.role]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -686,7 +687,7 @@ const ExamTake = () => {
 	});
 
 	useEffect(() => {
-		if (!isExamRequestLoaded || !isExamActive || !exam) return undefined;
+		if (!isExamRequestLoaded || !isExamActive || !exam || user?.role === "test") return undefined;
 
 		const discardOnExit = () => {
 			const base = axiosClient.defaults.baseURL || "/api";
@@ -821,7 +822,7 @@ const ExamTake = () => {
 			window.removeEventListener("beforeprint", handleBeforePrint);
 			window.removeEventListener("pagehide", handlePageHide);
 		};
-	}, [isExamRequestLoaded, isExamActive, exam, navigate, clearDraft]);
+	}, [isExamRequestLoaded, isExamActive, exam, navigate, clearDraft, user?.role]);
 
 	useEffect(() => {
 		if (!isExamRequestLoaded || !exam) return undefined;
