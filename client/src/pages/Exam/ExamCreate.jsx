@@ -98,6 +98,75 @@ const buildInitialRows = (mcqCount, tfCount, shortCount, existing = []) => {
 	return rows;
 };
 
+const parsePdfBulkAnswer = (row, rawAnswer) => {
+	const answer = String(rawAnswer || "").trim();
+	if (row.type === "mcq") {
+		const label = answer.toUpperCase();
+		return /^[ABCD]$/.test(label) ? label : null;
+	}
+	if (row.type === "tf") {
+		const normalized = answer.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+		const compact = normalized.replace(/[\s,;|=-]+/g, "");
+		const tokens = /^[dstf]{4}$/.test(compact)
+			? compact.split("")
+			: normalized.split(/[\s,;|=-]+/).filter(Boolean);
+		if (tokens.length !== 4) return null;
+		const answers = tokens.map((token) => {
+			if (["d", "dung", "true", "t"].includes(token)) return TF_OPTIONS[0];
+			if (["s", "sai", "false", "f"].includes(token)) return TF_OPTIONS[1];
+			return null;
+		});
+		return answers.some((value) => value === null) ? null : answers.join(",");
+	}
+	return answer && answer.length <= 4 ? answer : null;
+};
+
+const parsePdfBulkAnswerLines = (text, answerRows) => {
+	const rows = [...answerRows].sort((a, b) => Number(a.number) - Number(b.number));
+	const seenNumbers = new Set();
+	const duplicateNumbers = new Set();
+	for (const row of rows) {
+		const questionNumber = Number(row.number);
+		if (seenNumbers.has(questionNumber)) duplicateNumbers.add(questionNumber);
+		seenNumbers.add(questionNumber);
+	}
+	if (duplicateNumbers.size) {
+		return {
+			updates: new Map(),
+			errors: [`Số câu ${[...duplicateNumbers].join(", ")} đang bị trùng; hãy đánh số liên tục trước khi dán đáp án.`],
+		};
+	}
+	const byNumber = new Map(rows.map((row) => [Number(row.number), row]));
+	const updates = new Map();
+	const errors = [];
+	let nextIndex = 0;
+	for (const line of String(text || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean)) {
+		const numbered = line.match(/^(?:câu\s*)?(\d+)\s*[:=)]\s*(.+)$/i) ||
+			line.match(/^(?:câu\s*)?(\d+)[.-]\s+(.+)$/i) ||
+			line.match(/^câu\s*(\d+)\s+(.+)$/i);
+		const questionNumber = numbered ? Number(numbered[1]) : Number(rows[nextIndex]?.number);
+		const answer = numbered ? numbered[2].trim() : line;
+		const row = byNumber.get(questionNumber);
+		if (!row) {
+			errors.push(`Câu ${questionNumber || nextIndex + 1} không có trong đề.`);
+			continue;
+		}
+		if (updates.has(questionNumber)) {
+			errors.push(`Câu ${questionNumber} bị nhập đáp án hai lần.`);
+			continue;
+		}
+		const correctAnswer = parsePdfBulkAnswer(row, answer);
+		if (!correctAnswer) {
+			errors.push(`Đáp án câu ${questionNumber} không đúng định dạng.`);
+			continue;
+		}
+		updates.set(questionNumber, correctAnswer);
+		if (numbered) nextIndex = Math.max(nextIndex, rows.findIndex((item) => Number(item.number) === questionNumber) + 1);
+		else nextIndex += 1;
+	}
+	return { updates, errors };
+};
+
 const QuestionSolutionEditor = ({
 	questionNumber,
 	questionPreview = "",
@@ -173,6 +242,7 @@ const ExamCreate = () => {
 	const [maxAttempts, setMaxAttempts] = useState(0);
 	const [examType, setExamType] = useState("bank");
 	const [scoringMode, setScoringMode] = useState("auto10");
+	const [preserveExistingResults, setPreserveExistingResults] = useState(true);
 
 	// Dành cho đề PDF
 	const [pdfFile, setPdfFile] = useState(null);
@@ -181,6 +251,7 @@ const ExamCreate = () => {
 	const [tfCount, setTfCount] = useState(4);
 	const [shortCount, setShortCount] = useState(6);
 	const [answerKey, setAnswerKey] = useState(() => buildInitialRows(12, 4, 6));
+	const [bulkPdfAnswerText, setBulkPdfAnswerText] = useState("");
 	const [editingRowId, setEditingRowId] = useState(null);
 	const shortInputRefs = useRef({});
 
@@ -206,6 +277,7 @@ const ExamCreate = () => {
 				setMaxAttempts(data.maxAttempts ?? 0);
 				setExamType(data.examType || "bank");
 				setScoringMode(data.scoringMode === "manual" ? "manual" : "auto10");
+				setPreserveExistingResults(true);
 
 				if (data.examType === "pdf") {
 					setExistingPdfUrl(data.pdfUrl || "");
@@ -323,6 +395,23 @@ const ExamCreate = () => {
 		setAnswerKey((prev) =>
 			prev.map((row) => (row.type === type ? { ...row, points: pts } : row)),
 		);
+	};
+
+	const applyBulkPdfAnswers = () => {
+		const { updates, errors } = parsePdfBulkAnswerLines(bulkPdfAnswerText, answerKey);
+		if (errors.length) {
+			toast.error(errors.slice(0, 3).join(" "));
+			return;
+		}
+		if (!updates.size) {
+			toast.error("Chưa có đáp án hợp lệ để áp dụng.");
+			return;
+		}
+		setAnswerKey((previous) => previous.map((row) => updates.has(Number(row.number))
+			? { ...row, correctAnswer: updates.get(Number(row.number)) }
+			: row));
+		setBulkPdfAnswerText("");
+		toast.success(`Đã áp dụng ${updates.size} đáp án. Hãy lưu đề để cập nhật.`);
 	};
 
 	const updatePdfSolution = (rowId, patch) => updateRow(rowId, patch);
@@ -511,14 +600,21 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
+					preserveExistingResults,
 				};
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
 				} else {
 					Object.assign(payload, { scoringMode, ...bankPayload(bankRows) });
 				}
-				await axiosClient.put(`/exams/${id}`, payload);
-				toast.success("Cập nhật đề thi và bảng điểm thành công!");
+				const { data } = await axiosClient.put(`/exams/${id}`, payload);
+				if (preserveExistingResults) {
+					toast.success("Đã lưu đề. Kết quả và Elo các lượt đã nộp được giữ nguyên; đáp án mới áp dụng cho lượt thi sau.");
+				} else if (data.regradedCount > 0) {
+					toast.success(`Đã lưu đề và chấm lại ${data.regradedCount} bài đã nộp.`);
+				} else {
+					toast.success("Cập nhật đề thi thành công!");
+				}
 				navigate(`/exams/${id}`);
 				return;
 			}
@@ -742,6 +838,21 @@ const ExamCreate = () => {
 									File đề hiện tại: <strong>{existingPdfUrl}</strong>
 								</p>
 							)
+						)}
+
+						{isEdit && (
+							<details className="tm-sheet bank-bulk-answer">
+								<summary>Dán đáp án hàng loạt</summary>
+								<p className="tm-meta">Mỗi dòng một đáp án theo số câu hoặc thứ tự. Ví dụ: <strong>Câu 1: A</strong>, <strong>Câu 2: Đ-S-Đ-S</strong>, <strong>Câu 3: 0,5</strong>.</p>
+								<textarea className="tm-input" aria-label="Bảng đáp án PDF hàng loạt" rows={6} value={bulkPdfAnswerText}
+									placeholder={"Câu 1: A\nCâu 2: Đ-S-Đ-S\nCâu 3: 0,5"}
+									onChange={(event) => setBulkPdfAnswerText(event.target.value)} />
+								<div className="tm-actions" style={{ justifyContent: "flex-end", marginTop: "0.65rem" }}>
+									<button type="button" className="tm-btn tm-btn--primary" onClick={applyBulkPdfAnswers}>
+										Áp dụng đáp án
+									</button>
+								</div>
+							</details>
 						)}
 
 						<div className="tm-filters tm-filters--four">
@@ -1253,6 +1364,23 @@ const ExamCreate = () => {
 					<BankExamComposer grade={grade} rows={bankRows} setRows={setBankRows}
 						selected={selected} select={select} scoringMode={scoringMode} setScoringMode={setScoringMode}
 						saving={submitting} isEdit={isEdit} />
+				)}
+
+				{isEdit && (
+					<section className="tm-sheet" style={{ borderColor: preserveExistingResults ? "#86b8a0" : undefined }}>
+						<label style={{ display: "flex", alignItems: "flex-start", gap: "0.65rem", cursor: "pointer" }}>
+							<input type="checkbox" checked={preserveExistingResults}
+								onChange={(event) => setPreserveExistingResults(event.target.checked)} />
+							<span>
+								<strong>Giữ nguyên điểm, Elo và kết quả các lượt đã nộp</strong>
+								<small style={{ display: "block", marginTop: "0.2rem", color: "var(--tm-muted)" }}>
+									{preserveExistingResults
+										? "Đáp án mới sẽ dùng cho các bài nộp sau khi lưu."
+										: "Nếu đáp án hoặc cách tính điểm thay đổi, các bài đã nộp sẽ được chấm lại và Elo có thể thay đổi."}
+								</small>
+							</span>
+						</label>
+					</section>
 				)}
 
 				<div className="tm-actions" style={{ justifyContent: "flex-end" }}>

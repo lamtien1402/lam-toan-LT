@@ -117,6 +117,35 @@ const gradeBankQuestionReview = (question, selectedOption) => {
 	return { isCorrect, earnedRatio: isCorrect ? 1 : 0 };
 };
 
+const applySavedQuestionKey = (question, snapshot) => {
+	const saved = snapshot?.examType === "bank"
+		? snapshot.questions?.[String(question?._id)]
+		: null;
+	if (!saved) return question;
+	const raw = typeof question?.toObject === "function" ? question.toObject() : question;
+	const savedStatements = new Map((saved.statements || []).map((item) => [item.key, item.answer]));
+	return {
+		...raw,
+		correctAnswer: saved.correctAnswer,
+		shortAnswer: saved.shortAnswer,
+		statements: Array.isArray(raw.statements)
+			? raw.statements.map((statement) => ({
+				...statement,
+				...(savedStatements.has(statement.key) ? { answer: savedStatements.get(statement.key) } : {}),
+			}))
+			: raw.statements,
+		matching: raw.matching
+			? { ...raw.matching, pairs: saved.matchingPairs ?? raw.matching.pairs }
+			: raw.matching,
+	};
+};
+
+const questionsInReviewOrder = (questions, snapshot) => {
+	if (snapshot?.examType !== "bank" || !Array.isArray(snapshot.questionIds)) return questions;
+	const byId = new Map(questions.map((question) => [String(question._id), question]));
+	return snapshot.questionIds.map((id) => byId.get(id)).filter(Boolean);
+};
+
 const isPdfAnswerWrong = (answerItem, keyItem) => {
 	const chosen = answerItem?.selectedOption;
 	if (!chosen || !String(chosen).trim()) return true;
@@ -145,7 +174,10 @@ const getWrongQuestionsForResult = (exam, result) => {
 	const answers = Array.isArray(result?.answers) ? result.answers : [];
 
 	if (exam.examType === "pdf") {
-		const keyItems = Array.isArray(exam.answerKey) ? exam.answerKey : [];
+		const keyItems = result?.answerReviewSnapshot?.examType === "pdf" &&
+			Array.isArray(result.answerReviewSnapshot.answerKey)
+			? result.answerReviewSnapshot.answerKey
+			: Array.isArray(exam.answerKey) ? exam.answerKey : [];
 		const ansByNum = new Map(
 			answers.map((a) => [Number(a.questionNumber), a]),
 		);
@@ -183,10 +215,11 @@ const getWrongQuestionsForResult = (exam, result) => {
 	);
 
 	const wrongNums = [];
-	questions.forEach((question, idx) => {
+	questionsInReviewOrder(questions, result?.answerReviewSnapshot).forEach((question, idx) => {
 		const matched = ansByQId.get(String(question._id));
+		const reviewQuestion = applySavedQuestionKey(question, result?.answerReviewSnapshot);
 		const { isCorrect } = gradeBankQuestionReview(
-			question,
+			reviewQuestion,
 			matched?.selectedOption,
 		);
 		if (!isCorrect) wrongNums.push(idx + 1);
@@ -382,7 +415,7 @@ exports.getAdminRecentResults = async (req, res) => {
 	}
 	const [results, total] = await Promise.all([
 		Result.find(filter)
-			.select("student exam createdAt")
+			.select("student exam score createdAt")
 			.populate("student", "name")
 			.populate("exam", "title grade")
 			.sort({ createdAt: -1, _id: -1 })
@@ -398,6 +431,7 @@ exports.getAdminRecentResults = async (req, res) => {
 			_id: result._id,
 			studentName: result.student?.name || "Tài khoản đã xóa",
 			examTitle: result.exam?.title || "Đề thi đã xóa",
+			score: result.score,
 			createdAt: result.createdAt,
 		})),
 	});
@@ -499,7 +533,10 @@ const buildQuestionStats = (questions, results) => {
 			const stat = statsMap.get(qId);
 			const question = questionById.get(qId);
 			if (!stat || !question) continue;
-			const graded = gradeBankQuestionReview(question, answer.selectedOption);
+			const graded = gradeBankQuestionReview(
+				applySavedQuestionKey(question, result.answerReviewSnapshot),
+				answer.selectedOption,
+			);
 			stat.earnedUnits += graded.earnedRatio;
 			if (graded.isCorrect) stat.correct += 1;
 		}
@@ -523,6 +560,7 @@ exports.getExamResults = async (req, res) => {
 	sortBankExamQuestions(exam);
 
 	const results = await Result.find({ exam: exam._id, isTrial: { $ne: true } })
+		.select("+answerReviewSnapshot")
 		.populate("student", "name email")
 		.sort({ score: -1, timeTaken: 1 })
 		.lean();
@@ -571,15 +609,16 @@ exports.getExamResults = async (req, res) => {
 			exam.examType === "pdf"
 				? []
 				: buildQuestionStats(exam.questions, results),
-		results: results.map(({ answers, ...result }) => ({
+		results: results.map(({ answers, answerReviewSnapshot, ...result }) => ({
 			...result,
-			wrongQuestions: getWrongQuestionsForResult(exam, { answers }),
+			wrongQuestions: getWrongQuestionsForResult(exam, { answers, answerReviewSnapshot }),
 		})),
 	});
 };
 
 exports.getResultDetail = async (req, res) => {
 	const result = await Result.findById(req.params.id)
+		.select("+answerReviewSnapshot")
 		.populate("student", "name email")
 		.populate({
 			path: "exam",
@@ -611,6 +650,11 @@ exports.getResultDetail = async (req, res) => {
 	sortBankExamQuestions(result.exam);
 
 	if (isPdf) {
+		const currentAnswerKey = result.exam.answerKey || [];
+		const savedAnswerKey = result.answerReviewSnapshot?.examType === "pdf"
+			? result.answerReviewSnapshot.answerKey
+			: null;
+		const reviewAnswerKey = Array.isArray(savedAnswerKey) ? savedAnswerKey : currentAnswerKey;
 		const selectedByNum = new Map(
 			result.answers.map((a) => [Number(a.questionNumber), a.selectedOption]),
 		);
@@ -628,7 +672,7 @@ exports.getResultDetail = async (req, res) => {
 			short: { correct: 0, total: 0, earnedPoints: 0, maxPoints: 0 },
 		};
 
-		const review = (result.exam.answerKey || []).map((item) => {
+		const review = reviewAnswerKey.map((item) => {
 			const chosen = selectedByNum.get(item.number) ?? null;
 			const unitPoints =
 				item.points !== undefined && item.points !== null
@@ -726,12 +770,9 @@ exports.getResultDetail = async (req, res) => {
 				isCorrect: isRight,
 			};
 		});
-		const answerByQuestion = new Map(
-			(result.exam.answerKey || []).map((item) => [
-				`${item.type}-${item.number}`,
-				item,
-			]),
-		);
+		const answerByQuestion = new Map(currentAnswerKey.map((item) => [
+			`${item.type}-${item.number}`, item,
+		]));
 		const reviewWithSolutions = review.map((item) => ({
 			...item,
 			...solutionFields(answerByQuestion.get(`${item.type}-${item.number}`)),
@@ -775,6 +816,9 @@ exports.getResultDetail = async (req, res) => {
 			Number(cfg.points),
 		]),
 	);
+	const savedPointsByQuestion = result.answerReviewSnapshot?.examType === "bank"
+		? result.answerReviewSnapshot.questionConfigs
+		: null;
 
 	res.json({
 		_id: result._id,
@@ -793,31 +837,34 @@ exports.getResultDetail = async (req, res) => {
 			duration: result.exam.duration,
 			examType: "bank",
 		},
-		review: result.exam.questions.map((question, index) => {
+		review: questionsInReviewOrder(result.exam.questions, result.answerReviewSnapshot).map((question, index) => {
 			const qId = String(question._id);
+			const reviewQuestion = applySavedQuestionKey(question, result.answerReviewSnapshot);
 			const solution = solutionsByQuestion.get(qId);
 			const effectiveSolution = solution
 				? solutionFields(solution)
 				: solutionFields(question);
 			const chosen = selected.get(qId) ?? null;
-			const graded = gradeBankQuestionReview(question, chosen);
-			const configuredPoints = pointsByQuestion.get(qId);
+			const graded = gradeBankQuestionReview(reviewQuestion, chosen);
+			const configuredPoints = savedPointsByQuestion
+				? savedPointsByQuestion[qId]
+				: pointsByQuestion.get(qId);
 			const maxPoints =
 				Number.isFinite(configuredPoints) && configuredPoints > 0
 					? round(configuredPoints)
 					: 1;
 			const earnedPoints = round(maxPoints * graded.earnedRatio);
-			const rawQuestion = question.toObject();
-			const normalizedMatching = question.matching
+			const rawQuestion = reviewQuestion.toObject?.() || reviewQuestion;
+			const normalizedMatching = reviewQuestion.matching
 				? {
 						...rawQuestion.matching,
-						pairs: normalizeMatchingPairs(question.matching.pairs),
+						pairs: normalizeMatchingPairs(reviewQuestion.matching.pairs),
 					}
 				: rawQuestion.matching;
 
 			return {
 				...rawQuestion,
-				...(question.matching ? { matching: normalizedMatching } : {}),
+				...(reviewQuestion.matching ? { matching: normalizedMatching } : {}),
 				...(LEARNER_ROLES.includes(req.user.role) ? {
 					showExplanation: effectiveSolution.showExplanation,
 					explanation: "",

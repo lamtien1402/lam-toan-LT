@@ -480,6 +480,7 @@ const regradeAllResultsForExam = async (examId) => {
 
 	if (results.length === 0) return { regradedCount: 0, eloUpdatedStudents: 0 };
 
+	const answerReviewSnapshot = createAnswerReviewSnapshot(exam);
 	const rescoredList = results.map((res) => {
 		const updated = recalculateResultForExam(exam, res);
 		return {
@@ -521,6 +522,7 @@ const regradeAllResultsForExam = async (examId) => {
 			filter: { _id: item._id },
 			update: {
 				$set: {
+					answerReviewSnapshot,
 					score: item.score,
 					correctCount: item.correctCount,
 					totalQuestions: item.totalQuestions,
@@ -1036,6 +1038,7 @@ exports.submitExam = async (req, res) => {
 			student: req.user._id,
 			exam: examId,
 			answers,
+			answerReviewSnapshot: createAnswerReviewSnapshot(exam),
 			score,
 			correctCount,
 			totalQuestions,
@@ -1214,8 +1217,48 @@ exports.toggleExamPublicAccess = async (req, res) => {
 	});
 };
 
+function createAnswerReviewSnapshot(exam) {
+	if (exam.examType === "pdf") {
+		return {
+			version: 1,
+			examType: "pdf",
+			answerKey: (exam.answerKey || []).map(({ number, type, correctAnswer, points }) => ({
+				number,
+				type,
+				correctAnswer,
+				points,
+			})),
+		};
+	}
+
+	const { questions } = sortBankExamQuestions({ questions: [...exam.questions] });
+	const questionKeys = {};
+	for (const question of questions) {
+		const questionId = String(question._id);
+		const pairs = question.matching?.pairs || {};
+		questionKeys[questionId] = {
+			correctAnswer: question.correctAnswer ?? null,
+			shortAnswer: question.shortAnswer ?? null,
+			statements: (question.statements || []).map(({ key, answer }) => ({ key, answer })),
+			matchingPairs: pairs instanceof Map ? Object.fromEntries(pairs) : pairs,
+		};
+	}
+
+	return {
+		version: 1,
+		examType: "bank",
+		questions: questionKeys,
+		questionIds: questions.map(({ _id }) => String(_id)),
+		questionConfigs: Object.fromEntries(
+			(exam.questionConfigs || []).map(({ questionId, points }) => [String(questionId), Number(points)]),
+		),
+	};
+}
+
 exports.updateExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
+	const preserveExistingResults = req.body.preserveExistingResults === true;
+	const previousExamForReview = preserveExistingResults ? exam.toObject() : null;
 	const {
 		title,
 		description,
@@ -1259,6 +1302,7 @@ exports.updateExam = async (req, res) => {
 	if (prepared) {
 		const { ids } = prepared;
 		if (!sameQuestions(exam, ids)) {
+			shouldRegrade = true;
 			exam.questions = ids;
 			const retained = new Set(ids);
 			exam.questionOverrides = exam.questionOverrides.filter(({ questionId }) => retained.has(String(questionId)));
@@ -1326,14 +1370,30 @@ exports.updateExam = async (req, res) => {
 			scoringMode: nextScoringMode,
 		}),
 	);
+	let regradeSummary = { regradedCount: 0, eloUpdatedStudents: 0 };
+	if (shouldRegrade && preserveExistingResults) {
+		const withoutSnapshot = { exam: exam._id, answerReviewSnapshot: null };
+		if (await Result.exists(withoutSnapshot)) {
+			await exam.validate();
+			const previousExam = Exam.hydrate(previousExamForReview);
+			if (previousExam.examType !== "pdf") {
+				await previousExam.populate("questions", "type correctAnswer shortAnswer statements matching");
+				applyQuestionOverrides(previousExam);
+			}
+			await Result.updateMany(
+				withoutSnapshot,
+				{ $set: { answerReviewSnapshot: createAnswerReviewSnapshot(previousExam) } },
+				{ timestamps: false },
+			);
+		}
+	}
 	await saveWithQuestions(exam, prepared?.pending);
 	if (prepared) {
 		const removed = previousIds.filter((id) => !prepared.ids.includes(id));
 		if (removed.length) await Question.deleteMany({ examOnlyFor: exam._id, _id: { $in: removed } });
 	}
 
-	let regradeSummary = { regradedCount: 0, eloUpdatedStudents: 0 };
-	if (shouldRegrade) {
+	if (shouldRegrade && !preserveExistingResults) {
 		regradeSummary = await regradeAllResultsForExam(exam._id);
 	}
 

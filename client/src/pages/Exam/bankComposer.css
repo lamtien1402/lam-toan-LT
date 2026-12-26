@@ -13,6 +13,8 @@
 .bank-results small { display: block; color: #63796c; margin-bottom: .25rem; }
 .bank-scoring select { width: min(100%, 18rem); }
 .bank-scoring summary { cursor: pointer; color: #465b50; }
+.bank-bulk-answer > summary { cursor: pointer; font-weight: 700; color: #17483b; }
+.bank-bulk-answer > textarea { width: 100%; resize: vertical; }
 .bank-scoring .tm-filters { margin-top: .7rem; }
 .bank-metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 .bank-size { display: flex; align-items: center; gap: .5rem; }

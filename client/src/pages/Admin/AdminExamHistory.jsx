@@ -60,11 +60,12 @@ export default function AdminExamHistory() {
 						{result.results.length ? (
 							<div className="tm-tablewrap" tabIndex={0} role="region" aria-label="Lịch sử làm đề gần đây">
 								<table className="tm-table">
-									<thead><tr><th>Học sinh</th><th>Đề thi</th><th>Thời gian nộp</th><th>Chi tiết</th></tr></thead>
+									<thead><tr><th>Học sinh</th><th>Đề thi</th><th>Điểm</th><th>Thời gian nộp</th><th>Chi tiết</th></tr></thead>
 									<tbody>{result.results.map((item) => (
 										<tr key={item._id}>
 											<td><strong>{item.studentName}</strong></td>
 											<td>{item.examTitle}</td>
+											<td><span className="tm-score">{Number.isFinite(item.score) ? item.score.toLocaleString("vi-VN") : "—"}</span></td>
 											<td>{formatDateTime(item.createdAt)}</td>
 											<td><Link className="tm-textlink" to={`/results/${item._id}`}>Xem bài làm</Link></td>
 										</tr>

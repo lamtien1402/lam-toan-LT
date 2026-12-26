@@ -11,6 +11,75 @@ import "./bankComposer.css";
 
 const unit = { mcq: "câu", trueFalse: "ý", matching: "cặp", shortAnswer: "câu" };
 
+function parseBulkAnswer(row, rawAnswer) {
+	const answer = String(rawAnswer || "").trim();
+	if (row.type === "mcq") {
+		const label = answer.toUpperCase();
+		return row.question.options?.some((option) => option.label === label)
+			? { correctAnswer: label }
+			: null;
+	}
+	if (row.type === "trueFalse") {
+		const normalized = answer.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+		const compact = normalized.replace(/[\s,;|=-]+/g, "");
+		const tokens = /^[dstf]+$/.test(compact)
+			? compact.split("")
+			: normalized.split(/[\s,;|=-]+/).filter(Boolean);
+		if (tokens.length !== row.question.statements.length) return null;
+		const answers = tokens.map((token) => {
+			if (["d", "dung", "true", "t"].includes(token)) return true;
+			if (["s", "sai", "false", "f"].includes(token)) return false;
+			return null;
+		});
+		if (answers.some((value) => value === null)) return null;
+		return {
+			statements: row.question.statements.map((statement, index) => ({ ...statement, correct: answers[index] })),
+		};
+	}
+	if (row.type === "matching") {
+		const labels = answer.toUpperCase().split(/[\s,;|=-]+/).filter(Boolean);
+		const validLabels = new Set(row.question.rightOptions.map((option) => option.label));
+		if (labels.length !== row.question.leftItems.length || labels.some((label) => !validLabels.has(label))) return null;
+		return {
+			leftItems: row.question.leftItems.map((item, index) => ({ ...item, correctOption: labels[index] })),
+		};
+	}
+	const shortAnswer = answer.replace(/\s+/g, "").toUpperCase();
+	return shortAnswer && shortAnswer.length <= 4 && !shortAnswer.includes(";")
+		? { acceptedAnswersText: shortAnswer }
+		: null;
+}
+
+function parseBulkAnswerLines(text, rows) {
+	const updates = new Map();
+	const errors = [];
+	let nextSequentialIndex = 0;
+	const lines = String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+	for (const line of lines) {
+		const numbered = line.match(/^(?:câu\s*)?(\d+)\s*[:=)]\s*(.+)$/i) ||
+			line.match(/^(?:câu\s*)?(\d+)[.-]\s+(.+)$/i) ||
+			line.match(/^câu\s*(\d+)\s+(.+)$/i);
+		const rowIndex = numbered ? Number(numbered[1]) - 1 : nextSequentialIndex++;
+		const answer = numbered ? numbered[2].trim() : line;
+		if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= rows.length) {
+			errors.push(`Câu ${rowIndex + 1} không tồn tại trong đề.`);
+			continue;
+		}
+		if (updates.has(rowIndex)) {
+			errors.push(`Câu ${rowIndex + 1} bị nhập đáp án hai lần.`);
+			continue;
+		}
+		const update = parseBulkAnswer(rows[rowIndex], answer);
+		if (!update) {
+			errors.push(`Đáp án câu ${rowIndex + 1} không đúng định dạng của dạng câu này.`);
+			continue;
+		}
+		updates.set(rowIndex, update);
+		if (numbered) nextSequentialIndex = Math.max(nextSequentialIndex, rowIndex + 1);
+	}
+	return { updates, errors };
+}
+
 function MatchingSize({ question, patch }) {
 	const { leftItems, rightOptions } = question;
 	function resize(left, delta) {
@@ -40,10 +109,11 @@ function MatchingSize({ question, patch }) {
 }
 
 export default function BankExamComposer({
-	grade, rows, setRows, selected, select, scoringMode, setScoringMode, saving,
+	grade, rows, setRows, selected, select, scoringMode, setScoringMode, saving, isEdit,
 }) {
 	const [browse, setBrowse] = useState(false);
 	const [saveNew, setSaveNew] = useState(true);
+	const [bulkAnswerText, setBulkAnswerText] = useState("");
 	const numbered = rows.map((row, i) => ({ ...row, number: i + 1, label: questionTypes.find((info) => info.type === row.type).label }));
 	const parts = manualOrder
 		.map((type) => questionTypes.find((info) => info.type === type))
@@ -80,9 +150,39 @@ export default function BankExamComposer({
 			: item));
 	}
 	const patch = (updates) => change({}, updates);
+	function applyBulkAnswers() {
+		const { updates, errors } = parseBulkAnswerLines(bulkAnswerText, rows);
+		if (errors.length) {
+			toast.error(errors.slice(0, 3).join(" "));
+			return;
+		}
+		if (!updates.size) {
+			toast.error("Chưa có đáp án hợp lệ để áp dụng.");
+			return;
+		}
+		setRows((previous) => previous.map((row, index) => updates.has(index)
+			? { ...row, question: { ...row.question, ...updates.get(index) } }
+			: row));
+		toast.success(`Đã áp dụng ${updates.size} đáp án. Hãy lưu đề để cập nhật.`);
+		setBulkAnswerText("");
+	}
 
 	return (
 		<div className="vsat-admin-page vsat-admin-form bank-composer">
+			{isEdit && (
+				<details className="tm-sheet bank-bulk-answer">
+					<summary>Dán đáp án hàng loạt</summary>
+					<p className="tm-meta">Mỗi dòng một đáp án theo thứ tự câu trong đề, hoặc ghi số câu. Ví dụ: <strong>Câu 1: A</strong>, <strong>Câu 2: Đ-S-Đ-S</strong>, <strong>Câu 3: B-A-D-C</strong>, <strong>Câu 4: 0,5</strong>. Đúng/Sai nhập đủ các ý; Nối cột nhập chữ ghép theo thứ tự cột 1.</p>
+					<textarea className="tm-input" aria-label="Bảng đáp án hàng loạt" rows={6} value={bulkAnswerText}
+						placeholder={"Câu 1: A\nCâu 2: Đ-S-Đ-S\nCâu 3: B-A-D-C\nCâu 4: 0,5"}
+						onChange={(event) => setBulkAnswerText(event.target.value)} />
+					<div className="tm-actions" style={{ justifyContent: "flex-end", marginTop: "0.65rem" }}>
+						<button type="button" className="tm-btn tm-btn--primary" onClick={applyBulkAnswers}>
+							Áp dụng đáp án
+						</button>
+					</div>
+				</details>
+			)}
 			<QuestionPicker bankMode rows={numbered} parts={parts} selected={selected} select={select} total={total}
 				count={count} add={(type) => importQuestions([{ type }])} importQuestions={importQuestions}
 				saving={saving} validate={bankError}>
