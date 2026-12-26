@@ -4,7 +4,9 @@ const User = require("../models/User");
 const Question = require("../models/Question");
 const { HttpError, assertOwner, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
-const { getEloAward } = require("../utils/elo");
+const { getAutomaticScore, getResultEloAward } = require("../utils/elo");
+const { essayMax, roundPoints } = require("../utils/essayQuestions");
+const { computeBankExamScore } = require("./exam.controller");
 const assertGradeAccess = require("../utils/gradeAccess");
 const { applyQuestionOverrides, sortBankExamQuestions } = require("../utils/examQuestions");
 const { countVSATExams } = require("../utils/studentExamProgress");
@@ -229,13 +231,13 @@ const getWrongQuestionsForResult = (exam, result) => {
 
 exports.lockEloByRevealingAnswers = async (req, res) => {
 	const result = await Result.findById(req.params.id).select(
-		"student exam score isTrial attemptNumber eloAward eloLocked createdAt",
+		"student exam score essayScore isTrial attemptNumber eloAward eloLocked createdAt",
 	);
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
 	if (String(result.student) !== String(req.user._id)) {
 		throw new HttpError(403, "Bạn không có quyền xem bài làm này");
 	}
-	if (result.score < MIN_SCORE_FOR_ANSWERS) {
+	if (getAutomaticScore(result) < MIN_SCORE_FOR_ANSWERS) {
 		throw new HttpError(
 			403,
 			`Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm mới được mở đáp án`,
@@ -254,7 +256,7 @@ async function lockEloForAttempt(result, user) {
 		exam: result.exam,
 		isTrial: { $ne: true },
 	})
-		.select("score eloAward eloLocked createdAt")
+		.select("score essayScore eloAward eloLocked createdAt")
 		.sort({ createdAt: 1, _id: 1 })
 		.lean();
 	const resultIndex = examResults.findIndex(
@@ -274,12 +276,12 @@ async function lockEloForAttempt(result, user) {
 				examResults.findIndex(
 					(item) => String(item._id) === String(existingLock._id),
 				) + 1,
-			eloAward: getEloAward(existingLock.score),
+			eloAward: getResultEloAward(existingLock),
 			eloAdjustment: 0,
 		};
 	}
 
-	const targetAward = getEloAward(result.score);
+	const targetAward = getResultEloAward(result);
 	const currentContribution = examResults.reduce(
 		(total, item) => total + (Number(item.eloAward) || 0),
 		0,
@@ -299,7 +301,7 @@ async function lockEloForAttempt(result, user) {
 			exam: result.exam,
 			isTrial: { $ne: true },
 			eloLocked: true,
-		}).select("score");
+		}).select("score essayScore");
 		const lockedAttemptNumber =
 			examResults.findIndex(
 				(item) => String(item._id) === String(concurrentLock?._id),
@@ -309,7 +311,7 @@ async function lockEloForAttempt(result, user) {
 			newlyLocked: false,
 			lockedResultId: concurrentLock ? String(concurrentLock._id) : null,
 			lockedAttemptNumber: lockedAttemptNumber || null,
-			eloAward: concurrentLock ? getEloAward(concurrentLock.score) : 0,
+			eloAward: concurrentLock ? getResultEloAward(concurrentLock) : 0,
 			eloAdjustment: 0,
 		};
 	}
@@ -319,7 +321,7 @@ async function lockEloForAttempt(result, user) {
 			exam: result.exam,
 			isTrial: { $ne: true },
 			eloLocked: true,
-		}).select("score eloLocked");
+		}).select("score essayScore eloLocked");
 		const lockedAttemptNumber =
 			examResults.findIndex(
 				(item) => String(item._id) === String(concurrentLock?._id),
@@ -329,7 +331,7 @@ async function lockEloForAttempt(result, user) {
 			newlyLocked: false,
 			lockedResultId: concurrentLock ? String(concurrentLock._id) : null,
 			lockedAttemptNumber: lockedAttemptNumber || null,
-			eloAward: concurrentLock ? getEloAward(concurrentLock.score) : 0,
+			eloAward: concurrentLock ? getResultEloAward(concurrentLock) : 0,
 			eloAdjustment: 0,
 		};
 	}
@@ -376,7 +378,7 @@ async function lockEloForAttempt(result, user) {
 exports.revealQuestionSolution = async (req, res) => {
 	const number = Number(req.params.number);
 	if (!Number.isSafeInteger(number) || number < 1) throw new HttpError(400, "Số câu không hợp lệ");
-	const result = await Result.findById(req.params.id).select("student exam score isTrial").lean();
+	const result = await Result.findById(req.params.id).select("student exam score essayScore isTrial").lean();
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
 	if (String(result.student) !== String(req.user._id)) throw new HttpError(403, "Bạn không có quyền xem bài làm này");
 	const exam = await Exam.findById(result.exam).select("examType grade questions questionSolutions").lean();
@@ -415,7 +417,7 @@ exports.getAdminRecentResults = async (req, res) => {
 	}
 	const [results, total] = await Promise.all([
 		Result.find(filter)
-			.select("student exam score createdAt")
+			.select("student exam score essayScore essayMaxScore createdAt")
 			.populate("student", "name")
 			.populate("exam", "title grade")
 			.sort({ createdAt: -1, _id: -1 })
@@ -432,6 +434,7 @@ exports.getAdminRecentResults = async (req, res) => {
 			studentName: result.student?.name || "Tài khoản đã xóa",
 			examTitle: result.exam?.title || "Đề thi đã xóa",
 			score: result.score,
+			...(result.essayMaxScore > 0 && { essayPending: result.essayScore == null, essayScore: result.essayScore }),
 			createdAt: result.createdAt,
 		})),
 	});
@@ -568,7 +571,7 @@ exports.getExamResults = async (req, res) => {
 	const questionCount =
 		exam.examType === "pdf"
 			? (exam.answerKey?.length ?? 0)
-			: exam.questions.length;
+			: exam.questions.length + (exam.essayQuestions?.length ?? 0);
 
 	const maxScore =
 		exam.examType === "pdf"
@@ -587,7 +590,9 @@ exports.getExamResults = async (req, res) => {
 						return sum + unit * mult;
 					}, 0),
 				)
-			: round(
+			: exam.essayQuestions?.length
+				? roundPoints(computeBankExamScore(exam, []).maxScore + essayMax(exam.essayQuestions))
+				: round(
 					(exam.questionConfigs || []).reduce(
 						(sum, cfg) => sum + (Number(cfg?.points) || 1),
 						0,
@@ -601,6 +606,7 @@ exports.getExamResults = async (req, res) => {
 			grade: exam.grade,
 			duration: exam.duration,
 			examType: exam.examType || "bank",
+			...(exam.essayQuestions?.length && { scoringMode: "manual" }),
 			questionCount,
 			maxScore,
 		},
@@ -616,9 +622,28 @@ exports.getExamResults = async (req, res) => {
 	});
 };
 
+exports.saveEssayScore = async (req, res) => {
+	const result = await Result.findOne({ _id: req.params.id, student: req.user._id })
+		.select("essayMaxScore essayScore").lean();
+	if (!result) throw new HttpError(404, "Không tìm thấy bài làm của bạn.");
+	if (!(result.essayMaxScore > 0)) throw new HttpError(400, "Bài này không có phần tự luận.");
+	const { essayScore } = req.body;
+	if (!Number.isFinite(essayScore) || essayScore < 0 || essayScore > result.essayMaxScore ||
+		Math.abs(essayScore - roundPoints(essayScore)) > 1e-8)
+		throw new HttpError(400, `Điểm tự chấm phải từ 0 đến ${result.essayMaxScore}, tối đa hai chữ số thập phân.`);
+
+	const updated = await Result.findOneAndUpdate(
+		{ _id: result._id, student: req.user._id, essayScore: null },
+		[{ $set: { essayScore, score: { $round: [{ $add: ["$score", essayScore] }, 2] } } }],
+		{ updatePipeline: true, returnDocument: "after" },
+	).select("score essayScore").lean();
+	if (!updated) throw new HttpError(409, "Điểm tự luận của lượt này đã được lưu. Hãy tải lại bài làm.");
+	res.json({ score: updated.score, essayScore: updated.essayScore, automaticScore: getAutomaticScore(updated) });
+};
+
 exports.getResultDetail = async (req, res) => {
 	const result = await Result.findById(req.params.id)
-		.select("+answerReviewSnapshot")
+		.select("+answerReviewSnapshot +essayQuestions")
 		.populate("student", "name email")
 		.populate({
 			path: "exam",
@@ -823,6 +848,14 @@ exports.getResultDetail = async (req, res) => {
 	res.json({
 		_id: result._id,
 		score: result.score,
+		...(result.essayQuestions?.length && {
+			essay: {
+				questions: result.essayQuestions,
+				maxScore: result.essayMaxScore,
+				score: result.essayScore ?? null,
+				automaticScore: getAutomaticScore(result),
+			},
+		}),
 		correctCount: result.correctCount,
 		totalQuestions: result.totalQuestions,
 		timeTaken: result.timeTaken,

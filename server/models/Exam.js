@@ -62,6 +62,15 @@ const examSchema = new mongoose.Schema(
 		pdfUrl: { type: String },
 		answerKey: [answerKeySchema],
 		questions: [{ type: mongoose.Schema.Types.ObjectId, ref: "Question" }],
+		essayQuestions: {
+			type: [{
+				_id: false,
+				content: String,
+				image: String,
+				steps: [{ _id: false, text: String, points: Number }],
+			}],
+			default: undefined,
+		},
 		questionConfigs: { type: [questionConfigSchema], default: [] },
 		questionSolutions: { type: [questionSolutionSchema], default: [] },
 		questionOverrides: { type: [questionOverrideSchema], default: [] },

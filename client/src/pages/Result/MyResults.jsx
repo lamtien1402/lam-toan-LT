@@ -86,6 +86,7 @@ const MyResults = () => {
 									<td className="tm-table__name">{r.vsat ? <><span className="tm-tag">V-SAT</span> {r.title}</> : r.exam?.title}</td>
 									<td>
 										<span className="tm-score">{r.score}</span>
+										{r.essayMaxScore > 0 && r.essayScore == null && <small className="tm-table__sub">Chờ tự chấm</small>}
 									</td>
 									<td>
 										{r.correctCount} / {r.totalQuestions}

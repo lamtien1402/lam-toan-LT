@@ -11,7 +11,7 @@ const PointSetting = ({ value, onChange, unit, max }) => (
 	</label>
 );
 
-export const SolutionFields = ({ id, question, onChange, uploadUrl, showImageField = true }) => {
+export const SolutionFields = ({ id, question, onChange, uploadUrl, showImageField = true, onUploadingChange }) => {
 	const enabled = Boolean(question.showExplanation ?? (question.explanation || question.explanationImageUrl));
 	return (
 		<div className="vsat-solution-editor">
@@ -22,7 +22,8 @@ export const SolutionFields = ({ id, question, onChange, uploadUrl, showImageFie
 			{enabled && <div className="vsat-solution-editor__fields">
 				<MathEditor id={`${id}-text`} label="Lời giải" value={question.explanation || ""} onChange={(explanation) => onChange({ explanation })}
 					previewTextClassName="tm-solution-text" required={false} maxLength={20000} rows={2} />
-				{showImageField && <VSATImageField uploadUrl={uploadUrl} label="Ảnh lời giải (không bắt buộc)" value={question.explanationImageUrl || ""} onChange={(explanationImageUrl) => onChange({ explanationImageUrl })} />}
+				{showImageField && <VSATImageField uploadUrl={uploadUrl} label="Ảnh lời giải (không bắt buộc)" value={question.explanationImageUrl || ""}
+					onUploadingChange={onUploadingChange} onChange={(explanationImageUrl) => onChange({ explanationImageUrl })} />}
 			</div>}
 		</div>
 	);
@@ -40,7 +41,8 @@ function Choice({ label, value, choices, onChange }) {
 	);
 }
 
-export default function VSATQuestionEditor({ row, patch, patchGroup, addToGroup, remove, canAdd, bankMode = false, children }) {
+export default function VSATQuestionEditor({ row, patch, patchGroup, addToGroup, remove, canAdd, bankMode = false,
+	inline = false, onUploadingChange, children }) {
 	const preview = useRef(null);
 	const editor = useRef(null);
 	const { question, group, number, label, type } = row;
@@ -60,8 +62,10 @@ export default function VSATQuestionEditor({ row, patch, patchGroup, addToGroup,
 				<div className="vsat-compose-bar">
 					<strong>Câu {number} · {label}</strong>
 					<button className="vsat-preview-jump" type="button" onClick={() => preview.current.scrollIntoView()}>Xem trước ↓</button>
-					<PointSetting unit={unit} max={bankMode ? 100 : 1000} value={question.points} onChange={(points) => patch({ points })} />
-					<button type="button" className="tower-remove" onClick={remove}>Xóa câu</button>
+					{!inline && <>
+						<PointSetting unit={unit} max={bankMode ? 100 : 1000} value={question.points} onChange={(points) => patch({ points })} />
+						<button type="button" className="tower-remove" onClick={remove}>Xóa câu</button>
+					</>}
 				</div>
 				{children}
 				{group && (
@@ -77,7 +81,8 @@ export default function VSATQuestionEditor({ row, patch, patchGroup, addToGroup,
 				<MathEditor id="vsat-prompt" label="Nội dung câu hỏi" showPreview={false}
 					placeholder="Dán nội dung, ví dụ: Tính $\int_0^1 x^2 dx$."
 					value={question.prompt} onChange={(prompt) => patch({ prompt })} />
-				<VSATImageField uploadUrl={uploadUrl} value={question.imageUrl} onChange={(imageUrl) => patch({ imageUrl })} />
+				<VSATImageField uploadUrl={uploadUrl} value={question.imageUrl} onUploadingChange={onUploadingChange}
+					onChange={(imageUrl) => patch({ imageUrl })} />
 				{items?.map((item, i) => {
 					const key = type === "trueFalse" ? "statements" : "leftItems";
 					return (
@@ -105,7 +110,7 @@ export default function VSATQuestionEditor({ row, patch, patchGroup, addToGroup,
 							onChange={(event) => patch({ acceptedAnswersText: event.target.value })} />
 					</label>
 				)}
-				<SolutionFields uploadUrl={uploadUrl} id="vsat-solution" question={question} onChange={patch} />
+				{!inline && <SolutionFields uploadUrl={uploadUrl} id="vsat-solution" question={question} onChange={patch} />}
 			</section>
 			<aside ref={preview} className="vsat-preview-panel">
 				<div className="vsat-compose-bar"><strong>Xem trước câu {number}</strong><small>Đặt đáp án ngay bên dưới</small>

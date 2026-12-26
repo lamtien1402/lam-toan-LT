@@ -14,6 +14,7 @@ import {
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
+import EssayReview from "./EssayReview";
 
 const parseShortChars = (str = "") => {
 	const cleaned = String(str ?? "").slice(0, 4).split("");
@@ -264,7 +265,8 @@ const ResultDetail = () => {
 	const isTester = user.role === "test";
 	const isLearner = LEARNER_ROLES.includes(user.role);
 	const score = Number(result.score ?? 0);
-	const canRevealAnswers = !isLearner || score >= MIN_SCORE_FOR_ANSWERS;
+	const automaticScore = result.essay?.automaticScore ?? score;
+	const canRevealAnswers = !isLearner || automaticScore >= MIN_SCORE_FOR_ANSWERS;
 	// effectiveHideAnswers === true nghĩa là đang ẩn đáp án và KHÔNG tô đỏ/xanh đúng sai
 	const effectiveHideAnswers = !canRevealAnswers ? true : hideAnswers;
 
@@ -309,7 +311,7 @@ const ResultDetail = () => {
 	const handleToggleAnswers = async () => {
 		if (!canRevealAnswers) {
 			toast.info(
-				`Em đạt ${score} điểm. Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm trở lên mới được mở xem đáp án nhé!`,
+				`Em đạt ${automaticScore} điểm. Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm trở lên mới được mở xem đáp án nhé!`,
 			);
 			return;
 		}
@@ -426,7 +428,7 @@ const ResultDetail = () => {
 						fontSize: "0.92rem",
 					}}>
 					🔒 <strong>Chưa đủ điều kiện mở đáp án:</strong> Điểm của em hiện tại là{" "}
-					<strong>{score}</strong> điểm. Cần đạt từ{" "}
+					<strong>{automaticScore}</strong> điểm. Cần đạt từ{" "}
 					<strong>{MIN_SCORE_FOR_ANSWERS} điểm</strong> trở lên mới được mở khóa
 					toàn bộ đáp án. Em vẫn có thể mở lời giải ở các câu có lời giải.
 				</div>
@@ -1361,12 +1363,12 @@ const ResultDetail = () => {
 				{renderToolbar()}
 			</header>
 
-			{renderAnswerNotice()}
+			{bankReview.length > 0 && renderAnswerNotice()}
 
 			<section className="tm-tiles">
-				{renderScoreBadgeTile("Tổng điểm")}
+				{renderScoreBadgeTile(result.essay && result.essay.score == null ? "Điểm tạm tính" : "Tổng điểm")}
 
-				<div className="tm-tile">
+				{bankReview.length > 0 && <div className="tm-tile">
 					<span className="tm-tile__label">Số câu đúng</span>
 					<span className="tm-tile__value">
 						{correctCount}/{totalQuestions} câu
@@ -1376,10 +1378,17 @@ const ResultDetail = () => {
 							? `Sai: ${wrongCount} • Bỏ trống: ${blankCount}`
 							: `Đã làm: ${totalQuestions - blankCount}/${totalQuestions} câu`}
 					</span>
-				</div>
+				</div>}
 			</section>
 
-			<details className="tm-sheet tm-stack tm-result-compare" open={!isLearner || undefined}>
+			{result.essay && (
+				<EssayReview key={result._id} resultId={result._id} essay={result.essay} canGrade={isLearner}
+					onSaved={({ score: finalScore, essayScore, automaticScore }) => setResult((current) => ({
+						...current, score: finalScore, essay: { ...current.essay, score: essayScore, automaticScore },
+					}))} />
+			)}
+
+			{bankReview.length > 0 && <details className="tm-sheet tm-stack tm-result-compare" open={!isLearner || undefined}>
 				<summary className="tm-result-compare__summary">
 					<h2 className="tm-heading" style={{ margin: 0 }}>
 						<span className="tm-result-compare__title">Bảng đối chiếu đáp án từng câu</span>
@@ -1536,7 +1545,7 @@ const ResultDetail = () => {
 						);
 					})}
 				</div>
-			</details>
+			</details>}
 
 			<section className="tm-stack">
 				{bankReview.map((item, index) => {

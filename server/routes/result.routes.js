@@ -7,6 +7,7 @@ const {
 	getLeaderboard,
 	lockEloByRevealingAnswers,
 	revealQuestionSolution,
+	saveEssayScore,
 } = require("../controllers/result.controller");
 const { protect, authorize } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validator.middleware");
@@ -22,6 +23,7 @@ const router = express.Router();
 router.get("/my-results", protect, authorize(...EXAM_HISTORY_ROLES), getMyResults);
 router.get("/admin-history", protect, authorize(...ADMIN_ROLES), getAdminRecentResults);
 router.get("/leaderboard", protect, getLeaderboard);
+router.post("/:id/essay-score", protect, authorize(...LEARNER_ROLES), idParam(), validate, saveEssayScore);
 router.post("/:id/solutions/:number", protect, authorize(...LEARNER_ROLES), idParam(), validate, revealQuestionSolution);
 router.post(
 	"/:id/reveal-answers",

@@ -7,4 +7,7 @@ const getEloAward = (score) => {
 	return 0;
 };
 
-module.exports = { getEloAward };
+const getAutomaticScore = (result) => Math.round((result.score - (result.essayScore ?? 0)) * 100) / 100;
+const getResultEloAward = (result) => getEloAward(getAutomaticScore(result));
+
+module.exports = { getEloAward, getAutomaticScore, getResultEloAward };

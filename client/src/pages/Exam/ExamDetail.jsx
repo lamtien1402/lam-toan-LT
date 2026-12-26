@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
@@ -8,6 +8,8 @@ import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
+
+const ExamInlineEditor = lazy(() => import("./ExamInlineEditor"));
 
 // Xem toàn bộ đề thi. Tắt đáp án để in đề phát cho học sinh
 const ExamDetail = () => {
@@ -20,6 +22,7 @@ const ExamDetail = () => {
 	const [exam, setExam] = useState(null);
 	const [showAnswers, setShowAnswers] = useState(includeAnswers);
 	const [resetting, setResetting] = useState(false);
+	const [editing, setEditing] = useState(null);
 
 	useEffect(() => setShowAnswers(includeAnswers), [includeAnswers]);
 
@@ -27,6 +30,7 @@ const ExamDetail = () => {
 		axiosClient
 			.get(`/exams/${id}/teacher`)
 			.then(({ data }) => {
+				setEditing(null);
 				const solutions = new Map((data.questionSolutions || []).map((solution) => [String(solution.questionId), solution]));
 				setExam({
 					...data,
@@ -92,6 +96,45 @@ const ExamDetail = () => {
 
 	const isOwner = canManage(user, exam.createdBy?._id);
 	const isAdmin = user?.role === "admin";
+	const canEditItem = isAdmin && exam.examType !== "pdf" && !shouldExportPdf;
+	const handleItemSaved = ({ questionId, question, essayIndex, essayQuestion, updatedAt }) => {
+		setExam((current) => ({
+			...current,
+			updatedAt,
+			...(questionId && {
+				questions: current.questions.map((item) => item._id === questionId ? { ...item, ...question } : item),
+			}),
+			...(essayIndex !== undefined && {
+				essayQuestions: current.essayQuestions.map((item, index) => index === essayIndex ? essayQuestion : item),
+			}),
+		}));
+		setEditing(null);
+	};
+	const renderItemEditor = (item, index, essay = false) => {
+		if (!canEditItem) return null;
+		const key = essay ? `essay-${index}` : item._id;
+		if (editing?.key === key) {
+			return (
+				<Suspense fallback={<LoadingState message="Đang mở khung chỉnh sửa..." />}>
+					<ExamInlineEditor key={`${key}-${editing.mode}`} examId={id} updatedAt={exam.updatedAt}
+						item={item} index={index} mode={editing.mode} essay={essay}
+						points={exam.questionConfigs?.find(({ questionId }) => questionId === key)?.points}
+						onSaved={handleItemSaved} onClose={() => setEditing(null)} />
+				</Suspense>
+			);
+		}
+		const label = essay ? `câu tự luận ${index + 1}` : `câu ${index + 1}`;
+		return (
+			<div className="tm-actions tm-no-print">
+				<button type="button" className="tm-btn tm-btn--ghost" disabled={Boolean(editing)}
+					aria-label={`Sửa ${label}`}
+					onClick={() => setEditing({ key, mode: "question" })}>Sửa câu</button>
+				<button type="button" className="tm-btn tm-btn--ghost" disabled={Boolean(editing)}
+					aria-label={`Sửa lời giải ${label}`}
+					onClick={() => setEditing({ key, mode: "solution" })}>Sửa lời giải</button>
+			</div>
+		);
+	};
 	const handleExportPdf = () => {
 		const originalTitle = document.title;
 		document.title = String(exam.title || "De-thi")
@@ -113,7 +156,7 @@ const ExamDetail = () => {
 					<p className="tm-meta">
 						<span className="tm-tag">Lớp {exam.grade}</span>
 						<span>{exam.duration} phút</span>
-						<span>{exam.questions.length} câu</span>
+						<span>{exam.questions.length + (exam.essayQuestions?.length ?? 0)} câu</span>
 						{exam.maxAttempts > 0 && (
 							<span className="tm-no-print">
 								Tối đa {exam.maxAttempts} lượt
@@ -264,6 +307,27 @@ const ExamDetail = () => {
 								{DIFFICULTY_LABELS[q.difficulty]}
 							</span>
 						</div>
+						{renderItemEditor(q, index)}
+					</article>
+				))}
+				{exam.essayQuestions?.map((question, index) => (
+					<article key={index} className="tm-q">
+						<div className="tm-q__content">
+							<strong>Câu tự luận {index + 1}. </strong>
+							<MathText className="tm-solution-text">{question.content}</MathText>
+						</div>
+						{question.image && <figure className="tm-exam-detail__question-image">
+							<img src={question.image} alt={`Hình câu tự luận ${index + 1}`} />
+						</figure>}
+						{showAnswers && <ol className="tm-stack">
+							{question.steps.map((step, stepIndex) => (
+								<li key={stepIndex}>
+									<strong>{step.points} điểm. </strong>
+									<MathText className="tm-solution-text">{step.text}</MathText>
+								</li>
+							))}
+						</ol>}
+						{renderItemEditor(question, index, true)}
 					</article>
 				))}
 			</section>

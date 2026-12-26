@@ -12,6 +12,7 @@ const {
 	resetExamResults,
 	deleteExam,
 	updateExam,
+	updateExamContent,
 	uploadQuestionSolutionImage,
 } = require("../controllers/exam.controller");
 const validate = require("../middlewares/validator.middleware");
@@ -58,6 +59,7 @@ router.put("/:id/toggle-status", protect, teacher, idParam(), validate, toggleEx
 router.put("/:id/toggle-public", protect, admin, idParam(), validate, toggleExamPublicAccess);
 router.post("/:id/reset", protect, teacher, idParam(), validate, resetExamResults);
 router.put("/:id", protect, teacher, idParam(), examUpdateRules, validate, updateExam);
+router.patch("/:id/content", protect, admin, idParam(), validate, updateExamContent);
 router.delete("/:id", protect, teacher, idParam(), validate, deleteExam);
 
 module.exports = router;

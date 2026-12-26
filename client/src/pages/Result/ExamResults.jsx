@@ -646,6 +646,7 @@ const ExamResults = () => {
 														? `${entry.bestScore} / ${scoringMeta.maxScore}`
 														: entry.bestScore}
 												</span>
+												{r.essayMaxScore > 0 && r.essayScore == null && <small className="tm-table__sub">Chờ tự chấm</small>}
 											</td>
 											<td>{entry.attemptCount} lần</td>
 											<td>

@@ -16,6 +16,7 @@ import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import BankExamComposer from "./BankExamComposer";
+import EssayEditor, { loadEssayQuestions } from "./EssayEditor";
 import { bankError, bankPayload, bankTotal, loadBankRows } from "./bankDraft";
 import useExamFolders, { emptyFolder } from "./useExamFolders";
 import { ExamFolderFields } from "./ExamFolderFields";
@@ -242,6 +243,7 @@ const ExamCreate = () => {
 	const [maxAttempts, setMaxAttempts] = useState(0);
 	const [examType, setExamType] = useState("bank");
 	const [scoringMode, setScoringMode] = useState("auto10");
+	const [essayQuestions, setEssayQuestions] = useState([]);
 	const [preserveExistingResults, setPreserveExistingResults] = useState(true);
 
 	// Dành cho đề PDF
@@ -277,6 +279,7 @@ const ExamCreate = () => {
 				setMaxAttempts(data.maxAttempts ?? 0);
 				setExamType(data.examType || "bank");
 				setScoringMode(data.scoringMode === "manual" ? "manual" : "auto10");
+				setEssayQuestions(loadEssayQuestions(data.essayQuestions));
 				setPreserveExistingResults(true);
 
 				if (data.examType === "pdf") {
@@ -554,7 +557,7 @@ const ExamCreate = () => {
 		}
 
 		if (examType === "bank") {
-			if (!bankRows.length) return toast.error("Hãy thêm ít nhất một câu hỏi.");
+			if (!bankRows.length && !essayQuestions.length) return toast.error("Hãy thêm ít nhất một câu hỏi.");
 			const index = bankRows.findIndex(bankError);
 			if (index >= 0) {
 				select(index + 1);
@@ -562,7 +565,9 @@ const ExamCreate = () => {
 				document.querySelector(".vsat-picker")?.scrollIntoView();
 				return;
 			}
-			if (bankTotal(bankRows) <= 0) return toast.error("Tổng điểm phải lớn hơn 0.");
+			if (!essayQuestions.length && bankTotal(bankRows) <= 0) return toast.error("Tổng điểm phải lớn hơn 0.");
+			const emptyEssay = essayQuestions.findIndex(({ content, image }) => !content.trim() && !image);
+			if (emptyEssay >= 0) return toast.error(`Hãy nhập đề hoặc tải ảnh cho câu tự luận ${emptyEssay + 1}.`);
 		}
 
 		const incompleteSolution = examType === "pdf" && answerKey.some((question) =>
@@ -576,6 +581,10 @@ const ExamCreate = () => {
 
 		setSubmitting(true);
 		try {
+			const essays = essayQuestions.map(({ content, image, steps }) => ({
+				content, image, steps: steps.map(({ text, points }) => ({ text, points: Number(points) })),
+			}));
+			const bankScoringMode = essays.length ? "manual" : scoringMode;
 			const normalizedKey = answerKey.map((item) => ({
 				number: Number(item.number),
 				type: item.type,
@@ -605,7 +614,7 @@ const ExamCreate = () => {
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
 				} else {
-					Object.assign(payload, { scoringMode, ...bankPayload(bankRows) });
+					Object.assign(payload, { scoringMode: bankScoringMode, essayQuestions: essays, ...bankPayload(bankRows) });
 				}
 				const { data } = await axiosClient.put(`/exams/${id}`, payload);
 				if (preserveExistingResults) {
@@ -652,7 +661,8 @@ const ExamCreate = () => {
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
 					examType: "bank",
-					scoringMode,
+					scoringMode: bankScoringMode,
+					essayQuestions: essays,
 					...bankPayload(bankRows),
 				});
 				toast.success("Tạo đề thi thành công!");
@@ -1361,9 +1371,12 @@ const ExamCreate = () => {
 						</div>
 					</section>
 				) : (
-					<BankExamComposer grade={grade} rows={bankRows} setRows={setBankRows}
-						selected={selected} select={select} scoringMode={scoringMode} setScoringMode={setScoringMode}
-						saving={submitting} isEdit={isEdit} />
+					<>
+						<BankExamComposer grade={grade} rows={bankRows} setRows={setBankRows}
+							selected={selected} select={select} scoringMode={essayQuestions.length ? "manual" : scoringMode}
+							setScoringMode={setScoringMode} hasEssay={essayQuestions.length > 0} saving={submitting} isEdit={isEdit} />
+						<EssayEditor questions={essayQuestions} onChange={setEssayQuestions} automaticMax={bankTotal(bankRows)} />
+					</>
 				)}
 
 				{isEdit && (

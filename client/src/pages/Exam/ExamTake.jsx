@@ -24,14 +24,16 @@ const QUESTION_CARD_ACCENTS = {
 	tf: { border: "#7c3aed", background: "#faf7ff", text: "#5b21b6", shadow: "rgba(124, 58, 237, 0.12)" },
 	short: { border: "#0f766e", background: "#f2fbf9", text: "#115e59", shadow: "rgba(15, 118, 110, 0.12)" },
 	matching: { border: "#c26a1b", background: "#fff9f2", text: "#9a3412", shadow: "rgba(194, 106, 27, 0.12)" },
+	essay: { border: "#a23e70", background: "#fff6fb", text: "#802052", shadow: "rgba(162, 62, 112, 0.12)" },
 };
 const BANK_TYPE_LABELS = {
 	mcq: "Trắc nghiệm (chọn 1 phương án đúng trong 4 phương án A, B, C, D)",
 	tf: "Đúng sai",
 	short: "Trả lời ngắn",
 	matching: "Nối cột",
+	essay: "Tự luận",
 };
-const ROMAN_NUMERALS = ["I", "II", "III", "IV"];
+const ROMAN_NUMERALS = ["I", "II", "III", "IV", "V"];
 
 const parseShortChars = (str = "") => {
 	const cleaned = String(str ?? "")
@@ -70,6 +72,7 @@ const isBankQuestionAnswered = (q, selectedOption) => {
 const formatBankAnswerBadge = (q, selectedOption) => {
 	const type = q?.type || "mcq";
 	if (!selectedOption) return "";
+	if (type === "essay") return "✓";
 	if (type === "tf" && typeof selectedOption === "object") {
 		const count = TF_KEYS.filter(
 			(k) => selectedOption[k] === "true" || selectedOption[k] === "false",
@@ -576,6 +579,11 @@ const ExamTake = () => {
 			try {
 				const { data } = await axiosClient.get(`/exams/${id}/take`);
 				if (cancelled) return;
+				if (data.essayQuestions?.length) {
+					data.questions = [...(data.questions || []), ...data.essayQuestions.map((question, index) => ({
+						...question, _id: `essay-${index + 1}`, type: "essay",
+					}))];
+				}
 				const draft = loadDraft(data);
 				const flagDraft = loadFlags(data);
 				draftKeyRef.current = draft.key;
@@ -673,7 +681,10 @@ const ExamTake = () => {
 			const eloMessage = data.eloAward
 				? ` Elo được điều chỉnh ${data.eloAward > 0 ? "+" : ""}${data.eloAward}.`
 				: "";
-			toast.success(`Nộp bài thành công! Bạn được ${data.score} điểm.${eloMessage}`);
+			const scoreMessage = exam.essayQuestions?.length
+				? `Điểm chấm tự động: ${data.score}. Hãy mở lời giải và nhập điểm tự luận.`
+				: `Bạn được ${data.score} điểm.`;
+			toast.success(`Nộp bài thành công! ${scoreMessage}${eloMessage}`);
 			navigate(`/results/${data.resultId}`, { replace: true });
 		} catch (error) {
 			await exitExamFullscreen();
@@ -1804,6 +1815,20 @@ const ExamTake = () => {
 						</div>
 					)}
 				</div>
+
+				{qType === "essay" && (
+					<div className="tm-stack">
+						<p className="tm-meta">
+							Tối đa {q.maxPoints} điểm. Làm trên giấy, rồi đối chiếu lời giải và tự chấm sau khi nộp bài.
+						</p>
+						<div className="tm-actions">
+							<button type="button" className="tm-btn tm-btn--ghost" aria-pressed={isDone}
+								onClick={() => handleSelect(qId, "done", index)}>
+								{isDone ? "Đã làm trên giấy ✓" : "Đánh dấu đã làm trên giấy"}
+							</button>
+						</div>
+					</div>
+				)}
 
 				{/* DẠNG 1: ĐÚNG / SAI 4 Ý */}
 				{qType === "tf" && (

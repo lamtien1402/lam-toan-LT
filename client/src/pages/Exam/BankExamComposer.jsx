@@ -109,7 +109,7 @@ function MatchingSize({ question, patch }) {
 }
 
 export default function BankExamComposer({
-	grade, rows, setRows, selected, select, scoringMode, setScoringMode, saving, isEdit,
+	grade, rows, setRows, selected, select, scoringMode, setScoringMode, saving, isEdit, hasEssay,
 }) {
 	const [browse, setBrowse] = useState(false);
 	const [saveNew, setSaveNew] = useState(true);
@@ -199,7 +199,7 @@ export default function BankExamComposer({
 			<section className="tm-sheet bank-scoring">
 				<div className="vsat-compose-bar">
 					<strong>Chấm điểm</strong>
-					<select className="tm-input" aria-label="Cách chấm điểm" value={scoringMode} onChange={(e) => setScoringMode(e.target.value)}>
+					<select className="tm-input" aria-label="Cách chấm điểm" value={scoringMode} disabled={hasEssay} onChange={(e) => setScoringMode(e.target.value)}>
 						<option value="auto10">Quy đổi về thang 10</option>
 						<option value="manual">Giữ điểm cấu hình · {total} điểm</option>
 					</select>

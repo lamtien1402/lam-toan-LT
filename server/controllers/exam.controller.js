@@ -8,7 +8,8 @@ const { resolveExamFolder } = require("../utils/examFolder");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
 const User = require("../models/User");
-const { getEloAward } = require("../utils/elo");
+const { getEloAward, getResultEloAward } = require("../utils/elo");
+const { normalizeEssayQuestions, essayMax, roundPoints } = require("../utils/essayQuestions");
 const assertGradeAccess = require("../utils/gradeAccess");
 const escapeRegex = require("../utils/escapeRegex");
 const { LEARNER_ROLES, STUDENT_ROLES, MCQ_OPTIONS, TF_OPTIONS } = require("../constants");
@@ -300,6 +301,7 @@ const computeBankExamScore = (exam, answersSource) => {
 		scoringMode,
 	};
 };
+exports.computeBankExamScore = computeBankExamScore;
 
 const normalizeAnswers = (questions, answers) => {
 	const questionMap = new Map(questions.map((q) => [String(q._id), q]));
@@ -434,9 +436,9 @@ const recalculateEloForStudentExam = (studentResults) => {
 	const lockedResult = firstThree.find((item) => item.eloLocked);
 
 	const targetAward = lockedResult
-		? getEloAward(lockedResult.score)
+		? getResultEloAward(lockedResult)
 		: firstThree.reduce(
-				(highest, item) => Math.max(highest, getEloAward(item.score)),
+				(highest, item) => Math.max(highest, getResultEloAward(item)),
 				0,
 			);
 
@@ -450,7 +452,7 @@ const recalculateEloForStudentExam = (studentResults) => {
 					nextAward = targetAward;
 					assignedAward = true;
 				}
-			} else if (getEloAward(item.score) === targetAward) {
+			} else if (getResultEloAward(item) === targetAward) {
 				nextAward = targetAward;
 				assignedAward = true;
 			}
@@ -474,7 +476,7 @@ const regradeAllResultsForExam = async (examId) => {
 
 	const results = await Result.find({ exam: exam._id })
 		.select(
-			"_id student answers score correctCount totalQuestions isTrial eloAward eloLocked createdAt",
+			"_id student answers score essayScore correctCount totalQuestions isTrial eloAward eloLocked createdAt",
 		)
 		.sort({ createdAt: 1, _id: 1 });
 
@@ -485,7 +487,8 @@ const regradeAllResultsForExam = async (examId) => {
 		const updated = recalculateResultForExam(exam, res);
 		return {
 			...res.toObject(),
-			score: updated.score,
+			score: roundPoints(updated.score + (res.essayScore ?? 0)),
+			automaticScore: updated.score,
 			correctCount: updated.correctCount,
 			totalQuestions: updated.totalQuestions,
 		};
@@ -520,15 +523,15 @@ const regradeAllResultsForExam = async (examId) => {
 	const resultOps = rescoredList.map((item) => ({
 		updateOne: {
 			filter: { _id: item._id },
-			update: {
+			update: [{
 				$set: {
-					answerReviewSnapshot,
-					score: item.score,
+					answerReviewSnapshot: { $literal: answerReviewSnapshot },
+					score: { $round: [{ $add: [item.automaticScore, { $ifNull: ["$essayScore", 0] }] }, 2] },
 					correctCount: item.correctCount,
 					totalQuestions: item.totalQuestions,
 					eloAward: nextAwardByResultId.get(String(item._id)) ?? 0,
 				},
-			},
+			}],
 		},
 	}));
 
@@ -649,10 +652,13 @@ exports.createExam = async (req, res) => {
 	}
 
 	const exam = new Exam();
+	const essayQuestions = normalizeEssayQuestions(req.body.essayQuestions);
 	const prepared = await prepareQuestions(req.body, exam._id, req.user._id);
+	if (!prepared.ids.length && !essayQuestions.length)
+		throw new HttpError(400, "Đề thi phải có ít nhất một câu hỏi.");
 	const normalizedConfigs = normalizeQuestionConfigs(prepared.configs, prepared.ids, prepared.byId);
 	const questionSolutions = normalizeQuestionSolutions(prepared.solutions, prepared.ids);
-	const normalizedScoringMode = scoringMode === "manual" ? "manual" : "auto10";
+	const normalizedScoringMode = essayQuestions.length || scoringMode === "manual" ? "manual" : "auto10";
 	exam.set({
 		title,
 		description,
@@ -664,6 +670,7 @@ exports.createExam = async (req, res) => {
 		examType: "bank",
 		scoringMode: normalizedScoringMode,
 		questions: prepared.ids,
+		essayQuestions,
 		questionConfigs: normalizedConfigs,
 		questionSolutions,
 		createdBy: req.user._id,
@@ -693,7 +700,7 @@ exports.getExamForStudent = async (req, res) => {
 			.json({ message: "Bài thi không tồn tại hoặc đã đóng" });
 
 	const isPdf = exam.examType === "pdf";
-	const totalItems = isPdf ? exam.answerKey.length : exam.questions.length;
+	const totalItems = isPdf ? exam.answerKey.length : exam.questions.length + (exam.essayQuestions?.length ?? 0);
 	if (totalItems === 0)
 		return res.status(409).json({ message: "Đề thi chưa có câu hỏi" });
 
@@ -766,6 +773,10 @@ exports.getExamForStudent = async (req, res) => {
 	applyQuestionOverrides(exam, { forStudent: true });
 	sortBankExamQuestions(exam);
 	const examData = exam.toObject();
+	if (examData.essayQuestions)
+		examData.essayQuestions = examData.essayQuestions.map(({ content, image, steps }) => ({
+			content, image, maxPoints: roundPoints(steps.reduce((sum, step) => sum + step.points, 0)),
+		}));
 	delete examData.questionSolutions;
 	delete examData.questionOverrides;
 	if (isPdf) {
@@ -924,7 +935,7 @@ exports.submitExam = async (req, res) => {
 
 	const isPdf = exam.examType === "pdf";
 	const totalQuestions = isPdf ? exam.answerKey.length : exam.questions.length;
-	if (totalQuestions === 0)
+	if (totalQuestions === 0 && !exam.essayQuestions?.length)
 		return res.status(400).json({ message: "Dữ liệu bài làm không hợp lệ" });
 
 	const attemptFilter = { student: req.user._id, exam: examId };
@@ -1010,7 +1021,7 @@ exports.submitExam = async (req, res) => {
 				exam: examId,
 				isTrial: { $ne: true },
 			})
-			.select("score eloAward eloLocked createdAt")
+			.select("score essayScore eloAward eloLocked createdAt")
 			.sort({ createdAt: 1, _id: 1 })
 			.lean();
 	const attemptNumber = isTrial ? 1 : previousResults.length + 1;
@@ -1019,11 +1030,11 @@ exports.submitExam = async (req, res) => {
 		const lockedResult = previousResults.find((item) => item.eloLocked);
 		const firstThreeResults = previousResults.slice(0, 3);
 		const highestEligibleAward = firstThreeResults.reduce(
-			(highest, item) => Math.max(highest, getEloAward(item.score)),
+			(highest, item) => Math.max(highest, getResultEloAward(item)),
 			attemptNumber <= 3 ? getEloAward(score) : 0,
 		);
 		const targetAward = lockedResult
-			? getEloAward(lockedResult.score)
+			? getResultEloAward(lockedResult)
 			: highestEligibleAward;
 		const currentExamContribution = previousResults.reduce(
 			(total, item) => total + (Number(item.eloAward) || 0),
@@ -1038,6 +1049,8 @@ exports.submitExam = async (req, res) => {
 			student: req.user._id,
 			exam: examId,
 			answers,
+			essayQuestions: exam.essayQuestions?.length ? exam.essayQuestions.map((question) => question.toObject()) : undefined,
+			essayMaxScore: exam.essayQuestions?.length ? essayMax(exam.essayQuestions) : undefined,
 			answerReviewSnapshot: createAnswerReviewSnapshot(exam),
 			score,
 			correctCount,
@@ -1143,7 +1156,7 @@ exports.getExams = async (req, res) => {
 		: null;
 
 	res.json(
-		exams.map(({ questions, answerKey, ...exam }) => {
+		exams.map(({ questions, answerKey, essayQuestions, ...exam }) => {
 			delete exam.pdfUrl;
 			delete exam.questionSolutions;
 			return {
@@ -1151,7 +1164,7 @@ exports.getExams = async (req, res) => {
 				questionCount:
 					exam.examType === "pdf"
 						? (answerKey?.length ?? 0)
-						: (questions?.length ?? 0),
+						: (questions?.length ?? 0) + (essayQuestions?.length ?? 0),
 				attemptCount: progress.get(String(exam._id))?.attemptCount ?? 0,
 				bestScore: progress.get(String(exam._id))?.bestScore ?? null,
 				...(isGuest && {
@@ -1255,6 +1268,82 @@ function createAnswerReviewSnapshot(exam) {
 	};
 }
 
+async function preserveLegacyAnswerReviews(exam) {
+	const withoutSnapshot = { exam: exam._id, answerReviewSnapshot: null };
+	if (!(await Result.exists(withoutSnapshot))) return;
+	if (exam.examType !== "pdf") {
+		await exam.populate("questions", "type correctAnswer shortAnswer statements matching");
+		applyQuestionOverrides(exam);
+	}
+	await Result.updateMany(
+		withoutSnapshot,
+		{ $set: { answerReviewSnapshot: createAnswerReviewSnapshot(exam) } },
+		{ timestamps: false },
+	);
+}
+
+exports.updateExamContent = async (req, res) => {
+	const exam = await findOwnedExam(req.params.id, req.user);
+	if (exam.examType === "pdf") throw new HttpError(400, "Vui lòng sửa đề PDF trong trang Sửa đề thi.");
+	const { questionId, question, solution, essayIndex, essayQuestion, updatedAt } = req.body;
+	if (exam.updatedAt?.toISOString() !== updatedAt)
+		throw new HttpError(409, "Đề đã được cập nhật. Hãy tải lại trang trước khi sửa tiếp.");
+
+	const fields = {};
+	let changes;
+	if (essayIndex !== undefined) {
+		if (!Number.isInteger(essayIndex) || !exam.essayQuestions?.[essayIndex])
+			throw new HttpError(404, "Không tìm thấy câu tự luận trong đề.");
+		const [updatedEssay] = normalizeEssayQuestions([essayQuestion]);
+		fields.essayQuestions = exam.essayQuestions.map((item, index) =>
+			index === essayIndex ? updatedEssay : item.toObject(),
+		);
+		changes = { essayIndex, essayQuestion: updatedEssay };
+	} else {
+		const ids = exam.questions.map(String);
+		if (typeof questionId !== "string" || !ids.includes(questionId))
+			throw new HttpError(404, "Không tìm thấy câu hỏi trong đề.");
+
+		changes = { questionId, question: {} };
+		if (question !== undefined) {
+			if (!question || typeof question !== "object" || Array.isArray(question))
+				throw new HttpError(400, "Nội dung câu hỏi không hợp lệ.");
+			const draftId = "manual-inline";
+			const prepared = await prepareQuestions({
+				grade: exam.grade,
+				questions: ids.map((id) => id === questionId ? draftId : id),
+				manualQuestions: [{ id: draftId, sourceQuestionId: questionId, question }],
+			}, exam._id, req.user._id, { preserveIds: ids });
+			const override = prepared.overrides[0];
+			fields.questionOverrides = [
+				...exam.questionOverrides.filter((item) => String(item.questionId) !== questionId),
+				override,
+			];
+			Object.assign(changes.question, override.fields);
+		}
+		if (solution !== undefined) {
+			if (!solution || typeof solution !== "object" || Array.isArray(solution))
+				throw new HttpError(400, "Lời giải không hợp lệ.");
+			const normalized = normalizeSolutionFields(solution, "câu hỏi");
+			fields.questionSolutions = [
+				...exam.questionSolutions.filter((item) => String(item.questionId) !== questionId),
+				{ questionId, ...normalized },
+			];
+			Object.assign(changes.question, normalized);
+		}
+		if (!Object.keys(fields).length) throw new HttpError(400, "Chưa có nội dung chỉnh sửa.");
+		if (question !== undefined) await preserveLegacyAnswerReviews(exam);
+	}
+
+	const saved = await Exam.findOneAndUpdate(
+		{ _id: exam._id, updatedAt: exam.updatedAt, __v: exam.__v },
+		{ $set: fields, $inc: { __v: 1 } },
+		{ returnDocument: "after", runValidators: true },
+	).select("updatedAt").lean();
+	if (!saved) throw new HttpError(409, "Đề đã được cập nhật. Hãy tải lại trang trước khi sửa tiếp.");
+	res.json({ ...changes, updatedAt: saved.updatedAt });
+};
+
 exports.updateExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
 	const preserveExistingResults = req.body.preserveExistingResults === true;
@@ -1274,12 +1363,17 @@ exports.updateExam = async (req, res) => {
 
 	let shouldRegrade = false;
 	let nextScoringMode;
+	const essayQuestions = exam.examType === "pdf"
+		? []
+		: req.body.essayQuestions === undefined
+			? (exam.essayQuestions || [])
+			: normalizeEssayQuestions(req.body.essayQuestions);
 
 	if (scoringMode !== undefined) {
 		if (scoringMode !== "auto10" && scoringMode !== "manual") {
 			throw new HttpError(400, "Chế độ tính điểm không hợp lệ");
 		}
-		nextScoringMode = scoringMode;
+		nextScoringMode = essayQuestions.length ? "manual" : scoringMode;
 		if (resolveScoringMode(exam) !== nextScoringMode) {
 			exam.scoringMode = nextScoringMode;
 			shouldRegrade = true;
@@ -1297,6 +1391,15 @@ exports.updateExam = async (req, res) => {
 		if (hasResult || hasAttempt) preserveIds = previousIds;
 	}
 	const prepared = questions ? await prepareQuestions(req.body, exam._id, req.user._id, { preserveIds }) : null;
+	if (exam.examType !== "pdf") {
+		if (!(prepared?.ids ?? exam.questions).length && !essayQuestions.length)
+			throw new HttpError(400, "Đề thi phải có ít nhất một câu hỏi.");
+		if (req.body.essayQuestions !== undefined) exam.essayQuestions = essayQuestions;
+		if (essayQuestions.length && resolveScoringMode(exam) !== "manual") {
+			nextScoringMode = "manual";
+			shouldRegrade = true;
+		}
+	}
 	const questionSolutions = prepared ? prepared.solutions : req.body.questionSolutions;
 	const questionConfigs = prepared ? prepared.configs : req.body.questionConfigs;
 	if (prepared) {
@@ -1372,20 +1475,8 @@ exports.updateExam = async (req, res) => {
 	);
 	let regradeSummary = { regradedCount: 0, eloUpdatedStudents: 0 };
 	if (shouldRegrade && preserveExistingResults) {
-		const withoutSnapshot = { exam: exam._id, answerReviewSnapshot: null };
-		if (await Result.exists(withoutSnapshot)) {
-			await exam.validate();
-			const previousExam = Exam.hydrate(previousExamForReview);
-			if (previousExam.examType !== "pdf") {
-				await previousExam.populate("questions", "type correctAnswer shortAnswer statements matching");
-				applyQuestionOverrides(previousExam);
-			}
-			await Result.updateMany(
-				withoutSnapshot,
-				{ $set: { answerReviewSnapshot: createAnswerReviewSnapshot(previousExam) } },
-				{ timestamps: false },
-			);
-		}
+		await exam.validate();
+		await preserveLegacyAnswerReviews(Exam.hydrate(previousExamForReview));
 	}
 	await saveWithQuestions(exam, prepared?.pending);
 	if (prepared) {

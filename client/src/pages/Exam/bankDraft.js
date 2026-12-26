@@ -77,7 +77,7 @@ export function bankTotal(rows) {
 		sum + q.points * (q.statements?.length ?? q.leftItems?.length ?? 1), 0).toFixed(2));
 }
 
-function questionPayload({ type, chapter, difficulty, question: q }) {
+export function questionPayload({ type, chapter, difficulty, question: q }) {
 	const payload = {
 		type: bankTypes[type], content: q.prompt.trim(), image: q.imageUrl,
 		chapter, difficulty, explanation: q.explanation || "",

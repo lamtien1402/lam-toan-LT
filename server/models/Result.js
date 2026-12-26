@@ -25,6 +25,9 @@ const resultSchema = new mongoose.Schema(
 		],
 		// Answers and point values used to grade this submission.
 		answerReviewSnapshot: { type: mongoose.Schema.Types.Mixed, select: false },
+		essayQuestions: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
+		essayMaxScore: Number,
+		essayScore: { type: Number, default: undefined },
 		score: { type: Number, required: true },
 		correctCount: { type: Number, required: true },
 		totalQuestions: { type: Number, required: true },

@@ -261,15 +261,15 @@ exports.examCreateRules = [
 	...examFieldRules,
 	check("questions")
 		.if((value, { req }) => req.body.examType !== "pdf")
-		.isArray({ min: 1 })
-		.withMessage("Đề thi phải có ít nhất 1 câu hỏi"),
+		.isArray()
+		.withMessage("Danh sách câu hỏi không hợp lệ"),
 ];
 
 exports.examUpdateRules = [
 	...examFieldRules,
-	check("questions", "Đề thi phải có ít nhất 1 câu hỏi")
+	check("questions", "Danh sách câu hỏi không hợp lệ")
 		.optional()
-		.isArray({ min: 1 }),
+		.isArray(),
 	check("answerKey", "Bảng đáp án không hợp lệ").optional(),
 ];
 

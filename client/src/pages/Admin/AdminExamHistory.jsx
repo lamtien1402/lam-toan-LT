@@ -65,7 +65,13 @@ export default function AdminExamHistory() {
 										<tr key={item._id}>
 											<td><strong>{item.studentName}</strong></td>
 											<td>{item.examTitle}</td>
-											<td><span className="tm-score">{Number.isFinite(item.score) ? item.score.toLocaleString("vi-VN") : "—"}</span></td>
+											<td>
+												<span className="tm-score">{Number.isFinite(item.score) ? item.score.toLocaleString("vi-VN") : "—"}</span>
+												{item.essayPending && <small className="tm-table__sub">Chờ tự chấm</small>}
+												{item.essayScore != null && <small className="tm-table__sub">
+													Tự luận: {item.essayScore.toLocaleString("vi-VN")}
+												</small>}
+											</td>
 											<td>{formatDateTime(item.createdAt)}</td>
 											<td><Link className="tm-textlink" to={`/results/${item._id}`}>Xem bài làm</Link></td>
 										</tr>
