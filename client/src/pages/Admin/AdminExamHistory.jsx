@@ -12,17 +12,28 @@ const formatDateTime = (value) => value
 export default function AdminExamHistory() {
 	const [params, setParams] = useSearchParams();
 	const page = Math.max(1, Number.parseInt(params.get("page"), 10) || 1);
+	const nameQuery = params.get("name") || "";
 	const [result, setResult] = useState(null);
+	const [nameInput, setNameInput] = useState(nameQuery);
+
+	useEffect(() => setNameInput(nameQuery), [nameQuery]);
 
 	useEffect(() => {
 		let current = true;
-		axiosClient.get("/results/admin-history", { params: { page } })
-			.then(({ data }) => { if (current) setResult({ page, ...data }); })
+		axiosClient.get("/results/admin-history", { params: { page, name: nameQuery } })
+			.then(({ data }) => { if (current) setResult({ page, name: nameQuery, ...data }); })
 			.catch((error) => {
 				if (current) setResult({ page, error: getErrorMessage(error, "Chưa tải được lịch sử làm bài") });
 			});
 		return () => { current = false; };
-	}, [page]);
+	}, [page, nameQuery]);
+
+	const submitFilter = (event) => {
+		event.preventDefault();
+		const nextName = nameInput.trim();
+		setParams(nextName ? { page: "1", name: nextName } : { page: "1" });
+	};
+	const changePage = (nextPage) => setParams({ page: String(nextPage), ...(nameQuery ? { name: nameQuery } : {}) });
 
 	return (
 		<div className="tm-page">
@@ -34,7 +45,16 @@ export default function AdminExamHistory() {
 				<Link className="tm-btn tm-btn--ghost" to="/admin/users">Quản lý tài khoản</Link>
 			</header>
 
-			{result?.page !== page ? <LoadingState message="Đang tải lịch sử làm bài..." />
+			<form className="tm-filters" onSubmit={submitFilter} style={{ marginBottom: "1rem" }}>
+				<label className="tm-field" style={{ flex: "1 1 18rem" }}>
+					<span className="tm-label">Lọc theo tên học sinh</span>
+					<input className="tm-input" type="search" value={nameInput} onChange={(event) => setNameInput(event.target.value)} placeholder="Nhập tên học sinh..." />
+				</label>
+				<button className="tm-btn tm-btn--primary" type="submit">Tìm học sinh</button>
+				{nameQuery && <button className="tm-btn tm-btn--ghost" type="button" onClick={() => { setNameInput(""); setParams({ page: "1" }); }}>Xóa lọc</button>}
+			</form>
+
+			{result?.page !== page || result?.name !== nameQuery ? <LoadingState message="Đang tải lịch sử làm bài..." />
 				: result.error ? <p className="tm-state" role="alert">{result.error}</p>
 					: <>
 						{result.results.length ? (
@@ -51,8 +71,8 @@ export default function AdminExamHistory() {
 									))}</tbody>
 								</table>
 							</div>
-						) : <p className="tm-state">Chưa có lượt thi nào được nộp.</p>}
-						<Pager page={page} totalPages={result.totalPages} onChange={(next) => setParams({ page: String(next) })} />
+						) : <p className="tm-state">{nameQuery ? "Không tìm thấy lượt thi của học sinh này." : "Chưa có lượt thi nào được nộp."}</p>}
+						<Pager page={page} totalPages={result.totalPages} onChange={changePage} />
 					</>}
 		</div>
 	);

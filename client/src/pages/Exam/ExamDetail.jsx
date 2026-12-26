@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import { useAuth } from "../../context/AuthContext";
@@ -12,21 +12,56 @@ import LoadingState from "../../components/LoadingState";
 // Xem toàn bộ đề thi. Tắt đáp án để in đề phát cho học sinh
 const ExamDetail = () => {
 	const { id } = useParams();
+	const [searchParams] = useSearchParams();
+	const shouldExportPdf = searchParams.get("exportPdf") === "1";
+	const includeAnswers = searchParams.get("includeAnswers") !== "0";
 	const navigate = useNavigate();
 	const { user } = useAuth();
 	const [exam, setExam] = useState(null);
-	const [showAnswers, setShowAnswers] = useState(true);
+	const [showAnswers, setShowAnswers] = useState(includeAnswers);
 	const [resetting, setResetting] = useState(false);
+
+	useEffect(() => setShowAnswers(includeAnswers), [includeAnswers]);
 
 	useEffect(() => {
 		axiosClient
 			.get(`/exams/${id}/teacher`)
-			.then(({ data }) => setExam(data))
+			.then(({ data }) => {
+				const solutions = new Map((data.questionSolutions || []).map((solution) => [String(solution.questionId), solution]));
+				setExam({
+					...data,
+					questions: (data.questions || []).map((question) => ({
+						...question,
+						...(solutions.get(String(question._id)) || {}),
+					})),
+				});
+			})
 			.catch((error) => {
 				toast.error(getErrorMessage(error, "Không thể tải đề thi"));
 				navigate("/exams");
 			});
 	}, [id, navigate]);
+
+	useEffect(() => {
+		if (!exam || !shouldExportPdf || showAnswers !== includeAnswers) return undefined;
+		let cancelled = false;
+		let printTimer;
+		const previousTitle = document.title;
+		document.title = String(exam.title || "De-thi").replace(/[\\/:*?"<>|]+/g, "-").trim() || "De-thi";
+		const restoreTitle = () => { document.title = previousTitle; };
+		window.addEventListener("afterprint", restoreTitle, { once: true });
+		Promise.all(Array.from(document.images, (image) =>
+			typeof image.decode === "function" ? image.decode().catch(() => {}) : Promise.resolve(),
+		)).then(() => {
+			if (!cancelled) printTimer = window.setTimeout(() => window.print(), 120);
+		});
+		return () => {
+			cancelled = true;
+			window.clearTimeout(printTimer);
+			window.removeEventListener("afterprint", restoreTitle);
+			restoreTitle();
+		};
+	}, [exam, shouldExportPdf, includeAnswers, showAnswers]);
 
 	const handleResetExam = async () => {
 		if (!exam || resetting) return;
@@ -56,9 +91,22 @@ const ExamDetail = () => {
 	if (!exam) return <LoadingState message="Đang tải đề thi..." />;
 
 	const isOwner = canManage(user, exam.createdBy?._id);
+	const isAdmin = user?.role === "admin";
+	const handleExportPdf = () => {
+		const originalTitle = document.title;
+		document.title = String(exam.title || "De-thi")
+			.replace(/[\\/:*?"<>|]+/g, "-")
+			.trim() || "De-thi";
+		window.print();
+		window.setTimeout(() => { document.title = originalTitle; }, 0);
+	};
 
 	return (
-		<div className="tm-page">
+		<div className={`tm-page tm-exam-print${showAnswers ? "" : " tm-exam-print--questions-only"}`}>
+			<div className="tm-exam-print__brand">
+				<span aria-hidden="true">🍀</span>
+				<h1>{exam.title}</h1>
+			</div>
 			<header className="tm-pagehead">
 				<div>
 					<h1 className="tm-title">{exam.title}</h1>
@@ -109,12 +157,19 @@ const ExamDetail = () => {
 							</button>
 						</>
 					)}
-					<button
-						type="button"
-						className="tm-btn tm-btn--primary"
-						onClick={() => window.print()}>
-						In đề
-					</button>
+					{isAdmin && (
+						<button type="button" className="tm-btn tm-btn--primary" onClick={handleExportPdf}>
+							Xuất PDF
+						</button>
+					)}
+					{!isAdmin && (
+						<button
+							type="button"
+							className="tm-btn tm-btn--primary"
+							onClick={() => window.print()}>
+							In đề
+						</button>
+					)}
 				</div>
 			</header>
 
@@ -138,6 +193,11 @@ const ExamDetail = () => {
 							<strong>Câu {index + 1}. </strong>
 							<MathText>{q.content}</MathText>
 						</div>
+						{(q.image || q.imageUrl || q.img) && (
+							<figure className="tm-exam-detail__question-image">
+								<img src={q.image || q.imageUrl || q.img} alt={`Hình minh họa câu ${index + 1}`} />
+							</figure>
+						)}
 						{q.type === "tf" ? (
 							<div className="tm-stack">
 								{(q.statements || []).map((statement) => (
@@ -149,9 +209,13 @@ const ExamDetail = () => {
 								))}
 							</div>
 						) : q.type === "short" ? (
-							showAnswers && (
+							showAnswers ? (
 								<p className="tm-answer tm-answer--correct">
 									<strong>Đáp án: </strong><MathText>{q.shortAnswer || ""}</MathText>
+								</p>
+							) : (
+								<p className="tm-answer">
+									<strong>Trả lời: </strong><span>________________</span>
 								</p>
 							)
 						) : q.type === "matching" ? (
@@ -183,11 +247,16 @@ const ExamDetail = () => {
 								))}
 							</div>
 						)}
-						{showAnswers && q.explanation && (
+						{showAnswers && q.showExplanation !== false && q.explanation && (
 							<p className="tm-explain">
 								<strong>Lời giải: </strong>
 								<MathText className="tm-solution-text">{q.explanation}</MathText>
 							</p>
+						)}
+						{showAnswers && q.showExplanation !== false && q.explanationImageUrl && (
+							<figure className="tm-exam-detail__question-image">
+								<img src={q.explanationImageUrl} alt={`Hình lời giải câu ${index + 1}`} />
+							</figure>
 						)}
 						<div className="tm-meta tm-no-print">
 							{q.chapter && <span className="tm-tag">{q.chapter}</span>}

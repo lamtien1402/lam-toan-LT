@@ -1545,6 +1545,83 @@ textarea.tm-input {
 	overflow-wrap: anywhere;
 }
 
+.tm-exam-detail__question-image {
+	margin: 0;
+	max-width: 100%;
+	break-inside: avoid;
+}
+
+.tm-exam-detail__question-image img {
+	display: block;
+	width: auto;
+	max-width: 100%;
+	max-height: 32rem;
+	object-fit: contain;
+	object-position: left center;
+	border: 1px solid var(--tm-line);
+	border-radius: 0.5rem;
+}
+
+.tm-exam-print__brand {
+	display: none;
+}
+
+.tm-pdf-export-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 10000;
+	display: grid;
+	place-items: center;
+	padding: 1rem;
+	background: rgba(15, 35, 29, 0.48);
+}
+
+.tm-pdf-export-dialog {
+	position: relative;
+	width: min(100%, 31rem);
+	padding: 1.5rem;
+	border: 1px solid #c8ded4;
+	border-radius: 1rem;
+	background: #fff;
+	box-shadow: 0 22px 70px rgba(15, 35, 29, 0.25);
+}
+
+.tm-pdf-export-dialog .tm-heading {
+	margin: 0;
+	padding-right: 2rem;
+	color: #145b46;
+}
+
+.tm-pdf-export-dialog .tm-meta {
+	margin: 0.45rem 0 1rem;
+	word-break: break-word;
+}
+
+.tm-pdf-export-close {
+	position: absolute;
+	top: 0.7rem;
+	right: 0.7rem;
+	width: 2rem;
+	height: 2rem;
+	border: 1px solid var(--tm-line);
+	border-radius: 50%;
+	background: #fff;
+	color: var(--tm-ink);
+	font-size: 1.25rem;
+	cursor: pointer;
+}
+
+.tm-pdf-export-options {
+	display: grid;
+	gap: 0.65rem;
+}
+
+.tm-pdf-export-options .tm-btn {
+	justify-content: center;
+	min-height: 3rem;
+	text-align: center;
+}
+
 .tm-q__number {
 	margin-right: 0.5rem;
 	font-weight: 700;
@@ -3320,6 +3397,11 @@ textarea.tm-input {
 
 /* Khi in chỉ giữ lại nội dung đề */
 @media print {
+	@page {
+		size: A4;
+		margin: 0;
+	}
+
 	.tm-topbar,
 	.Toastify,
 	.tm-no-print {
@@ -3337,6 +3419,105 @@ textarea.tm-input {
 
 	.tm-q {
 		break-inside: avoid;
+	}
+
+	.tm-exam-detail__question-image img {
+		max-height: 8in;
+	}
+
+	.tm-pdf-export-overlay {
+		display: none !important;
+	}
+
+	.tm-exam-print {
+		gap: 0.35rem !important;
+		padding: 10mm 13mm;
+	}
+
+	.tm-exam-print__brand {
+		display: grid;
+		grid-template-columns: 0.6in minmax(0, 1fr);
+		align-items: center;
+		gap: 0.1in;
+		margin-bottom: 0.08in;
+	}
+
+	.tm-exam-print__brand > span {
+		font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif;
+		font-size: 27pt;
+		line-height: 1;
+		text-align: center;
+	}
+
+	.tm-exam-print__brand h1 {
+		margin: 0;
+		font-size: 16pt;
+		line-height: 1.2;
+		text-align: center;
+	}
+
+	.tm-exam-print .tm-pagehead > div:first-child .tm-title {
+		display: none;
+	}
+
+	.tm-exam-print .tm-pagehead {
+		margin: 0 0 0.25rem;
+	}
+
+	.tm-exam-print .tm-subtitle {
+		margin: 0 0 0.2rem;
+	}
+
+	.tm-exam-print > .tm-stack {
+		gap: 0.25rem;
+	}
+
+	.tm-exam-print .tm-q .tm-stack {
+		gap: 0.2rem;
+	}
+
+	.tm-exam-print .tm-q {
+		gap: 0.25rem;
+		padding: 0.35rem 0.45rem;
+		border-radius: 0.25rem;
+		break-inside: auto;
+		page-break-inside: auto;
+	}
+
+	.tm-exam-print .tm-q__content {
+		line-height: 1.35;
+	}
+
+	.tm-exam-print .tm-answers {
+		gap: 0.2rem 0.6rem;
+	}
+
+	.tm-exam-print .tm-answer {
+		gap: 0.25rem;
+		break-inside: avoid;
+		page-break-inside: avoid;
+	}
+
+	.tm-exam-print .tm-exam-detail__question-image img {
+		max-height: 4.5in;
+		border: 0;
+		border-radius: 0;
+	}
+
+	.tm-exam-print--questions-only .tm-q__content {
+		font-size: 10.5pt;
+		line-height: 1.3;
+	}
+
+	.tm-exam-print--questions-only .tm-answers,
+	.tm-exam-print--questions-only .tm-answer {
+		font-size: 10pt;
+		line-height: 1.25;
+	}
+
+	.tm-exam-print--questions-only .tm-exam-detail__question-image img {
+		max-width: 68%;
+		max-height: 2.4in;
 	}
 }
 

@@ -130,6 +130,7 @@ const ExamList = () => {
 	const folders = useExamFolders();
 	const [folder, setFolder] = useState(emptyFolder);
 	const [movingExam, setMovingExam] = useState(null);
+	const [exportingExam, setExportingExam] = useState(null);
 	const { user } = useAuth();
 	const navigate = useNavigate();
 	const isStudent = EXAM_HISTORY_ROLES.includes(user?.role);
@@ -409,6 +410,11 @@ const ExamList = () => {
 					className="tm-action">
 					Sửa
 				</Link>
+				{isAdmin && exam.examType !== "pdf" && (
+					<button type="button" className="tm-action" onClick={() => setExportingExam(exam)}>
+						Xuất PDF
+					</button>
+				)}
 				{isAdmin && <button type="button" className="tm-action" onClick={() => setMovingExam(exam)}>Xếp thư mục</button>}
 				<button
 					type="button"
@@ -578,6 +584,23 @@ const ExamList = () => {
 			)}
 			{movingExam && <MoveExamDialog exam={movingExam} key={movingExam._id} folders={folders}
 				onClose={() => setMovingExam(null)} onSaved={movedExam} />}
+			{exportingExam && (
+				<div className="tm-pdf-export-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setExportingExam(null); }}>
+					<section className="tm-pdf-export-dialog" role="dialog" aria-modal="true" aria-labelledby="tm-pdf-export-title">
+						<button type="button" className="tm-pdf-export-close" aria-label="Đóng" onClick={() => setExportingExam(null)}>×</button>
+						<h2 id="tm-pdf-export-title" className="tm-heading">Xuất đề thành PDF</h2>
+						<p className="tm-meta">{exportingExam.title}</p>
+						<div className="tm-pdf-export-options">
+							<Link className="tm-btn tm-btn--primary" to={`/exams/${exportingExam._id}?exportPdf=1&includeAnswers=1`} onClick={() => setExportingExam(null)}>
+								Đề kèm đáp án và lời giải
+							</Link>
+							<Link className="tm-btn tm-btn--ghost" to={`/exams/${exportingExam._id}?exportPdf=1&includeAnswers=0`} onClick={() => setExportingExam(null)}>
+								Chỉ đề và hình câu hỏi
+							</Link>
+						</div>
+					</section>
+				</div>
+			)}
 		</div>
 	);
 };

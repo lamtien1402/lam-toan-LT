@@ -3,6 +3,7 @@ const Exam = require("../models/Exam");
 const User = require("../models/User");
 const Question = require("../models/Question");
 const { HttpError, assertOwner, parsePagination } = require("../utils/http");
+const escapeRegex = require("../utils/escapeRegex");
 const { getEloAward } = require("../utils/elo");
 const assertGradeAccess = require("../utils/gradeAccess");
 const { applyQuestionOverrides, sortBankExamQuestions } = require("../utils/examQuestions");
@@ -373,7 +374,12 @@ exports.getMyResults = async (req, res) => {
 
 exports.getAdminRecentResults = async (req, res) => {
 	const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
+	const name = String(req.query.name || "").trim().slice(0, 100);
 	const filter = { isTrial: { $ne: true } };
+	if (name) {
+		const students = await User.distinct("_id", { name: { $regex: escapeRegex(name), $options: "i" } });
+		filter.student = { $in: students };
+	}
 	const [results, total] = await Promise.all([
 		Result.find(filter)
 			.select("student exam createdAt")
