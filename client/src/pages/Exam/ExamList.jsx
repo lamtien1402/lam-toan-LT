@@ -330,10 +330,11 @@ const ExamList = () => {
 		loadFixedCounts();
 	};
 
+	const matchesStudentGrade = (exam) =>
+		isTester || (studentGrade != null && Number(studentGrade) === Number(exam.grade));
+
 	const renderStudentAction = (exam, isPerfect) => {
-		const wrongGrade =
-			!isTester && (studentGrade == null || Number(studentGrade) !== Number(exam.grade));
-		if (wrongGrade)
+		if (!matchesStudentGrade(exam))
 			return (
 				<button
 					type="button"
@@ -558,9 +559,10 @@ const ExamList = () => {
 						const structureText = getExamStructureText(exam);
 						const location = folderLabel(folders.chapters, exam);
 						const hasAttempt = isStudent && exam.attemptCount > 0;
+						const showUnattempted = isStudent && !hasAttempt && exam.isActive && matchesStudentGrade(exam);
 						const isPerfect = hasAttempt && Number(exam.bestScore) === 10;
 						return (
-							<li key={exam._id} className="tm-exam-card"
+							<li key={exam._id} className={showUnattempted ? "tm-exam-card tm-exam-card--unattempted" : "tm-exam-card"}
 								data-exam-status={isAdmin || isStudent ? (exam.isActive ? "open" : "closed") : undefined}>
 								<h2 className="tm-exam-card__title">
 									{isStudent && <span className="tm-exam-card__clover" aria-hidden="true">🍀</span>}
@@ -570,6 +572,7 @@ const ExamList = () => {
 								</h2>
 								<div className="tm-exam-card__info">
 									<div className="tm-meta tm-exam-card__meta">
+										{showUnattempted && <span className="tm-exam-card__unattempted-label">Chưa làm</span>}
 										<span className="tm-tag">Lớp {exam.grade}</span>
 										<span>{exam.duration} phút</span>
 										<span>{exam.questionCount} câu</span>

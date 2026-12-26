@@ -1314,6 +1314,24 @@ textarea.tm-input {
 	border-color: var(--exam-status-border);
 }
 
+.tm-exam-card--unattempted[data-exam-status="open"] {
+	--exam-status-accent: #14734c;
+	--exam-status-border: #67b78d;
+	--exam-status-tint: #d9f5e5;
+	background: #f4fcf7;
+	box-shadow: 0 2px 8px rgb(20 115 76 / 12%);
+}
+
+.tm-exam-card__unattempted-label {
+	padding: 0.2rem 0.55rem;
+	border-radius: 0.45rem;
+	background: #146c46;
+	color: #fff;
+	font-size: 0.8125rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
 .tm-exam-card__status {
 	order: -1;
 	padding: 0.2rem 0.55rem;
