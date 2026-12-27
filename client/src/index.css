@@ -1290,6 +1290,11 @@ textarea.tm-input {
 	gap: 0.35rem 0.65rem;
 }
 
+.tm-tag.tm-exam-card__submitted-count {
+	background: #efe5ff;
+	color: #6435a0;
+}
+
 .tm-exam-card[data-exam-status="open"] {
 	--exam-status-accent: #2d9565;
 	--exam-status-ink: #16603f;

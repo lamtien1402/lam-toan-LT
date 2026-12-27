@@ -586,9 +586,11 @@ const ExamList = () => {
 												{exam.isPublic ? "Công khai" : "Chỉ học sinh"}
 											</span>
 										)}
-									{isAdmin && Number.isInteger(exam.submittedStudentCount) && (
-										<strong className="tm-tag">{exam.submittedStudentCount.toLocaleString("vi-VN")} học sinh đã nộp</strong>
-									)}
+										{isAdmin && Number.isInteger(exam.submittedStudentCount) && (
+											<strong className="tm-tag tm-exam-card__submitted-count">
+												{exam.submittedStudentCount.toLocaleString("vi-VN")} học sinh đã nộp
+											</strong>
+										)}
 									</div>
 									{(location || (!isTester && exam.maxAttempts > 0) || (!isLearner && exam.createdBy?.name)) && (
 										<div className="tm-meta tm-exam-card__meta">
