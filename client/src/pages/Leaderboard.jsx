@@ -220,9 +220,8 @@ const Leaderboard = () => {
 						<div className="tm-elo-rules__note">
 							<strong>Chốt Elo khi mở đáp án</strong>
 							<p>
-								Nếu mở lời giải hoặc đủ {MIN_SCORE_FOR_ANSWERS} điểm để mở toàn bộ đáp án ở một trong 3 lượt đầu, Elo của đề
-								được chốt theo lượt đó. Những lượt sau không làm thay đổi Elo của đề
-								này.
+								Nếu em mở lời giải hoặc toàn bộ đáp án ở một trong 3 lượt đầu, Elo của đề được chốt theo lượt đó.
+								Toàn bộ đáp án mặc định mở từ {MIN_SCORE_FOR_ANSWERS} điểm. Admin có thể bỏ ngưỡng điểm cho từng đề.
 							</p>
 						</div>
 						<div className="tm-elo-rules__note">

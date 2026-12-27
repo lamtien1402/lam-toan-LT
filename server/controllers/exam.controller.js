@@ -48,6 +48,16 @@ const findOwnedExam = async (id, user) => {
 	return exam;
 };
 
+const readAnswerAccessSetting = (req) => {
+	const value = req.body.allowAnswersWithoutMinScore;
+	if (value === undefined) return undefined;
+	if (req.user.role !== "admin")
+		throw new HttpError(403, "Chỉ admin được thiết lập điều kiện xem đáp án.");
+	if (value === true || value === "true") return true;
+	if (value === false || value === "false") return false;
+	throw new HttpError(400, "Điều kiện xem đáp án không hợp lệ.");
+};
+
 const sameQuestions = (exam, ids) =>
 	exam.questions.length === ids.length &&
 	exam.questions.every((id, index) => String(id) === String(ids[index]));
@@ -633,6 +643,7 @@ const clearExamResultsAndRevertElo = async (examId) => {
 };
 
 exports.createExam = async (req, res) => {
+	const allowAnswersWithoutMinScore = readAnswerAccessSetting(req);
 	const {
 		title,
 		description,
@@ -671,6 +682,7 @@ exports.createExam = async (req, res) => {
 			...folder,
 			duration,
 			maxAttempts: maxAttempts || 0,
+			allowAnswersWithoutMinScore,
 			examType: "pdf",
 			pdfUrl,
 			answerKey: normalizedAnswers,
@@ -695,6 +707,7 @@ exports.createExam = async (req, res) => {
 		...folder,
 		duration,
 		maxAttempts,
+		allowAnswersWithoutMinScore,
 		examType: "bank",
 		scoringMode: normalizedScoringMode,
 		questions: prepared.ids,
@@ -1364,6 +1377,7 @@ exports.updateExamContent = async (req, res) => {
 
 exports.updateExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
+	const allowAnswersWithoutMinScore = readAnswerAccessSetting(req);
 	const {
 		title,
 		description,
@@ -1486,6 +1500,7 @@ exports.updateExam = async (req, res) => {
 			...folder,
 			duration,
 			maxAttempts,
+			allowAnswersWithoutMinScore,
 			scoringMode: nextScoringMode,
 		}),
 	);

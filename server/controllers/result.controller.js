@@ -229,6 +229,9 @@ const getWrongQuestionsForResult = (exam, result) => {
 	return wrongNums;
 };
 
+const mayRevealAnswers = (result, exam) =>
+	exam.allowAnswersWithoutMinScore === true || getAutomaticScore(result) >= MIN_SCORE_FOR_ANSWERS;
+
 exports.lockEloByRevealingAnswers = async (req, res) => {
 	const result = await Result.findById(req.params.id).select(
 		"student exam score essayScore isTrial attemptNumber eloAward eloLocked createdAt",
@@ -237,7 +240,9 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 	if (String(result.student) !== String(req.user._id)) {
 		throw new HttpError(403, "Bạn không có quyền xem bài làm này");
 	}
-	if (getAutomaticScore(result) < MIN_SCORE_FOR_ANSWERS) {
+	const exam = await Exam.findById(result.exam).select("allowAnswersWithoutMinScore").lean();
+	if (!exam) throw new HttpError(404, "Đề thi đã bị xóa");
+	if (!mayRevealAnswers(result, exam)) {
 		throw new HttpError(
 			403,
 			`Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm mới được mở đáp án`,
@@ -648,7 +653,7 @@ exports.getResultDetail = async (req, res) => {
 		.populate({
 			path: "exam",
 			select:
-				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions questionOverrides createdBy",
+				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions questionOverrides createdBy allowAnswersWithoutMinScore",
 			populate: {
 				path: "questions",
 				select:
@@ -671,6 +676,7 @@ exports.getResultDetail = async (req, res) => {
 	});
 
 	const isPdf = result.exam.examType === "pdf";
+	const canRevealAnswers = !LEARNER_ROLES.includes(req.user.role) || mayRevealAnswers(result, result.exam);
 	applyQuestionOverrides(result.exam);
 	sortBankExamQuestions(result.exam);
 
@@ -806,6 +812,7 @@ exports.getResultDetail = async (req, res) => {
 		return res.json({
 			_id: result._id,
 			score: result.score,
+			canRevealAnswers,
 			correctCount: result.correctCount,
 			totalQuestions: result.totalQuestions,
 			timeTaken: result.timeTaken,
@@ -848,6 +855,7 @@ exports.getResultDetail = async (req, res) => {
 	res.json({
 		_id: result._id,
 		score: result.score,
+		canRevealAnswers,
 		...(result.essayQuestions?.length && {
 			essay: {
 				questions: result.essayQuestions,

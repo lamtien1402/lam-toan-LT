@@ -266,7 +266,7 @@ const ResultDetail = () => {
 	const isLearner = LEARNER_ROLES.includes(user.role);
 	const score = Number(result.score ?? 0);
 	const automaticScore = result.essay?.automaticScore ?? score;
-	const canRevealAnswers = !isLearner || automaticScore >= MIN_SCORE_FOR_ANSWERS;
+	const canRevealAnswers = !isLearner || (result.canRevealAnswers ?? automaticScore >= MIN_SCORE_FOR_ANSWERS);
 	// effectiveHideAnswers === true nghĩa là đang ẩn đáp án và KHÔNG tô đỏ/xanh đúng sai
 	const effectiveHideAnswers = !canRevealAnswers ? true : hideAnswers;
 

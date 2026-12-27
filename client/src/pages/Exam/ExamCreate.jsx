@@ -9,6 +9,7 @@ import {
 	canManage,
 	GRADES,
 	MCQ_OPTIONS,
+	MIN_SCORE_FOR_ANSWERS,
 	TF_OPTIONS,
 	TF_SUB_LABELS,
 } from "../../constants";
@@ -241,6 +242,7 @@ const ExamCreate = () => {
 	}));
 	const [duration, setDuration] = useState(90);
 	const [maxAttempts, setMaxAttempts] = useState(0);
+	const [allowAnswersWithoutMinScore, setAllowAnswersWithoutMinScore] = useState(false);
 	const [examType, setExamType] = useState("bank");
 	const [scoringMode, setScoringMode] = useState("auto10");
 	const [essayQuestions, setEssayQuestions] = useState([]);
@@ -276,6 +278,7 @@ const ExamCreate = () => {
 				setFolder({ chapterId: data.chapterId || "", lessonId: data.lessonId || "" });
 				setDuration(data.duration || 90);
 				setMaxAttempts(data.maxAttempts ?? 0);
+				setAllowAnswersWithoutMinScore(data.allowAnswersWithoutMinScore === true);
 				setExamType(data.examType || "bank");
 				setScoringMode(data.scoringMode === "manual" ? "manual" : "auto10");
 				setEssayQuestions(loadEssayQuestions(data.essayQuestions));
@@ -607,6 +610,7 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
+					...(user?.role === "admin" && { allowAnswersWithoutMinScore }),
 				};
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
@@ -638,6 +642,9 @@ const ExamCreate = () => {
 				formData.append("lessonId", folder.lessonId);
 				formData.append("duration", Number(duration));
 				formData.append("maxAttempts", Number(maxAttempts) || 0);
+				if (user?.role === "admin") {
+					formData.append("allowAnswersWithoutMinScore", String(allowAnswersWithoutMinScore));
+				}
 				formData.append("examType", "pdf");
 				formData.append("file", pdfFile);
 				formData.append("answerKey", JSON.stringify(normalizedKey));
@@ -655,6 +662,7 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
+					...(user?.role === "admin" && { allowAnswersWithoutMinScore }),
 					examType: "bank",
 					scoringMode: bankScoringMode,
 					essayQuestions: essays,
@@ -794,6 +802,19 @@ const ExamCreate = () => {
 							</label>
 						)}
 					</div>
+
+					{user?.role === "admin" && (
+						<div className="tm-stack">
+							<label className="tm-check">
+								<input type="checkbox" checked={allowAnswersWithoutMinScore}
+									onChange={(event) => setAllowAnswersWithoutMinScore(event.target.checked)} />
+								<strong>Cho xem đáp án sau khi nộp, không cần điểm tối thiểu</strong>
+							</label>
+							<small className="tm-meta">
+								Bỏ chọn để giữ điều kiện từ {MIN_SCORE_FOR_ANSWERS} điểm trở lên cho đề này.
+							</small>
+						</div>
+					)}
 
 					<div className="tm-filters tm-filters--four">
 						<label className="tm-field" style={{ gridColumn: "span 4" }}>
