@@ -54,14 +54,13 @@ const resolveExamScoringMeta = (exam) => {
 			? Number(exam.maxScore)
 			: null;
 
-	const maxScore =
-		mode === "auto10" ? 10 : mode === "manual" ? configuredMax : configuredMax;
+	const maxScore = mode === "auto10" ? 10 : configuredMax;
 
 	const modeLabel =
 		mode === "manual"
-			? "Điểm thủ công (manual)"
+			? "Điểm theo cấu hình"
 			: mode === "auto10"
-				? "Chia thang 10 (auto10)"
+				? "Quy đổi về thang 10"
 				: "Đề PDF";
 
 	return { mode, modeLabel, maxScore, configuredMax };

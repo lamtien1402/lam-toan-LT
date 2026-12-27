@@ -578,6 +578,7 @@ exports.getExamResults = async (req, res) => {
 			? (exam.answerKey?.length ?? 0)
 			: exam.questions.length + (exam.essayQuestions?.length ?? 0);
 
+	const bankScoring = exam.examType === "pdf" ? null : computeBankExamScore(exam, []);
 	const maxScore =
 		exam.examType === "pdf"
 			? round(
@@ -595,14 +596,7 @@ exports.getExamResults = async (req, res) => {
 						return sum + unit * mult;
 					}, 0),
 				)
-			: exam.essayQuestions?.length
-				? roundPoints(computeBankExamScore(exam, []).maxScore + essayMax(exam.essayQuestions))
-				: round(
-					(exam.questionConfigs || []).reduce(
-						(sum, cfg) => sum + (Number(cfg?.points) || 1),
-						0,
-					) || exam.questions.length,
-				);
+			: roundPoints(bankScoring.maxScore + essayMax(exam.essayQuestions));
 
 	res.json({
 		exam: {
@@ -611,7 +605,7 @@ exports.getExamResults = async (req, res) => {
 			grade: exam.grade,
 			duration: exam.duration,
 			examType: exam.examType || "bank",
-			...(exam.essayQuestions?.length && { scoringMode: "manual" }),
+			...(bankScoring && { scoringMode: bankScoring.scoringMode }),
 			questionCount,
 			maxScore,
 		},
