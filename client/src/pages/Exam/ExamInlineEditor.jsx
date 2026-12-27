@@ -62,7 +62,11 @@ export default function ExamInlineEditor({ examId, updatedAt, item, index, mode,
 		try {
 			const { data } = await axiosClient.patch(`/exams/${examId}/content`, { ...payload, updatedAt });
 			onSaved(data);
-			toast.success(mode === "solution" ? "Đã lưu lời giải." : "Đã lưu câu hỏi.");
+			if (data.regradedCount > 0) {
+				toast.success(`Đã lưu câu hỏi, chấm lại ${data.regradedCount} bài và xét lại Elo.`);
+			} else {
+				toast.success(mode === "solution" ? "Đã lưu lời giải." : "Đã lưu câu hỏi.");
+			}
 		} catch (requestError) {
 			setError(getErrorMessage(requestError, "Chưa lưu được thay đổi."));
 		} finally {
@@ -120,6 +124,9 @@ export default function ExamInlineEditor({ examId, updatedAt, item, index, mode,
 				)}
 			</fieldset>
 			{error && <p role="alert">{error}</p>}
+			{!essay && mode === "question" && <p className="tm-meta">
+				Khi đổi đáp án, hệ thống sẽ chấm lại bài đã nộp và xét lại Elo.
+			</p>}
 			<div className="tm-actions">
 				<button type="button" className="tm-btn tm-btn--ghost" disabled={uploading || saving} onClick={onClose}>Hủy</button>
 				<button type="submit" className="tm-btn tm-btn--primary" disabled={uploading || saving}>

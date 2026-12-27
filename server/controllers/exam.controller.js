@@ -185,6 +185,34 @@ const normalizeMatchingPairs = (pairs) => {
 	);
 };
 
+const bankAnswerKey = (question) => {
+	switch (question.type || "mcq") {
+		case "tf":
+			return JSON.stringify((question.statements || []).map(({ key, answer }) => [key, answer]));
+		case "short":
+			return normalizeShortAnswer(question.shortAnswer);
+		case "matching":
+			return JSON.stringify(Object.entries(normalizeMatchingPairs(question.matching?.pairs)).sort());
+		default:
+			return String(question.correctAnswer ?? "").trim();
+	}
+};
+
+async function bankAnswersChanged(exam, overrides) {
+	const currentOverrides = new Map(
+		exam.questionOverrides.map(({ questionId, fields }) => [String(questionId), fields]),
+	);
+	const questions = await Question.find({ _id: { $in: overrides.map(({ questionId }) => questionId) } })
+		.select("type correctAnswer shortAnswer statements matching")
+		.lean();
+	const byId = new Map(questions.map((question) => [String(question._id), question]));
+	return overrides.some(({ questionId, fields }) => {
+		const source = byId.get(questionId);
+		if (!source) return true;
+		return bankAnswerKey({ ...source, ...currentOverrides.get(questionId) }) !== bankAnswerKey({ ...source, ...fields });
+	});
+}
+
 const getMatchingPairCount = (question) => {
 	const pairs = question?.matching?.pairs;
 	if (!pairs) return 0;
@@ -1268,20 +1296,6 @@ function createAnswerReviewSnapshot(exam) {
 	};
 }
 
-async function preserveLegacyAnswerReviews(exam) {
-	const withoutSnapshot = { exam: exam._id, answerReviewSnapshot: null };
-	if (!(await Result.exists(withoutSnapshot))) return;
-	if (exam.examType !== "pdf") {
-		await exam.populate("questions", "type correctAnswer shortAnswer statements matching");
-		applyQuestionOverrides(exam);
-	}
-	await Result.updateMany(
-		withoutSnapshot,
-		{ $set: { answerReviewSnapshot: createAnswerReviewSnapshot(exam) } },
-		{ timestamps: false },
-	);
-}
-
 exports.updateExamContent = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
 	if (exam.examType === "pdf") throw new HttpError(400, "Vui lòng sửa đề PDF trong trang Sửa đề thi.");
@@ -1291,6 +1305,7 @@ exports.updateExamContent = async (req, res) => {
 
 	const fields = {};
 	let changes;
+	let shouldRegrade = false;
 	if (essayIndex !== undefined) {
 		if (!Number.isInteger(essayIndex) || !exam.essayQuestions?.[essayIndex])
 			throw new HttpError(404, "Không tìm thấy câu tự luận trong đề.");
@@ -1315,6 +1330,7 @@ exports.updateExamContent = async (req, res) => {
 				manualQuestions: [{ id: draftId, sourceQuestionId: questionId, question }],
 			}, exam._id, req.user._id, { preserveIds: ids });
 			const override = prepared.overrides[0];
+			shouldRegrade = await bankAnswersChanged(exam, [override]);
 			fields.questionOverrides = [
 				...exam.questionOverrides.filter((item) => String(item.questionId) !== questionId),
 				override,
@@ -1332,7 +1348,6 @@ exports.updateExamContent = async (req, res) => {
 			Object.assign(changes.question, normalized);
 		}
 		if (!Object.keys(fields).length) throw new HttpError(400, "Chưa có nội dung chỉnh sửa.");
-		if (question !== undefined) await preserveLegacyAnswerReviews(exam);
 	}
 
 	const saved = await Exam.findOneAndUpdate(
@@ -1341,13 +1356,14 @@ exports.updateExamContent = async (req, res) => {
 		{ returnDocument: "after", runValidators: true },
 	).select("updatedAt").lean();
 	if (!saved) throw new HttpError(409, "Đề đã được cập nhật. Hãy tải lại trang trước khi sửa tiếp.");
-	res.json({ ...changes, updatedAt: saved.updatedAt });
+	const regradeSummary = shouldRegrade
+		? await regradeAllResultsForExam(exam._id)
+		: { regradedCount: 0, eloUpdatedStudents: 0 };
+	res.json({ ...changes, updatedAt: saved.updatedAt, ...regradeSummary });
 };
 
 exports.updateExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
-	const preserveExistingResults = req.body.preserveExistingResults === true;
-	const previousExamForReview = preserveExistingResults ? exam.toObject() : null;
 	const {
 		title,
 		description,
@@ -1417,12 +1433,12 @@ exports.updateExam = async (req, res) => {
 						);
 		}
 		if (prepared.overrides.length) {
+			shouldRegrade ||= await bankAnswersChanged(exam, prepared.overrides);
 			const revisedIds = new Set(prepared.overrides.map(({ questionId }) => questionId));
 			exam.questionOverrides = [
 				...exam.questionOverrides.filter(({ questionId }) => !revisedIds.has(String(questionId))),
 				...prepared.overrides,
 			];
-			shouldRegrade = true;
 		}
 	}
 	if (questionSolutions !== undefined)
@@ -1473,20 +1489,15 @@ exports.updateExam = async (req, res) => {
 			scoringMode: nextScoringMode,
 		}),
 	);
-	let regradeSummary = { regradedCount: 0, eloUpdatedStudents: 0 };
-	if (shouldRegrade && preserveExistingResults) {
-		await exam.validate();
-		await preserveLegacyAnswerReviews(Exam.hydrate(previousExamForReview));
-	}
 	await saveWithQuestions(exam, prepared?.pending);
 	if (prepared) {
 		const removed = previousIds.filter((id) => !prepared.ids.includes(id));
 		if (removed.length) await Question.deleteMany({ examOnlyFor: exam._id, _id: { $in: removed } });
 	}
 
-	if (shouldRegrade && !preserveExistingResults) {
-		regradeSummary = await regradeAllResultsForExam(exam._id);
-	}
+	const regradeSummary = shouldRegrade
+		? await regradeAllResultsForExam(exam._id)
+		: { regradedCount: 0, eloUpdatedStudents: 0 };
 
 	const { questionOverrides, ...data } = exam.toObject();
 	res.json({

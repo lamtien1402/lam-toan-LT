@@ -244,7 +244,6 @@ const ExamCreate = () => {
 	const [examType, setExamType] = useState("bank");
 	const [scoringMode, setScoringMode] = useState("auto10");
 	const [essayQuestions, setEssayQuestions] = useState([]);
-	const [preserveExistingResults, setPreserveExistingResults] = useState(true);
 
 	// Dành cho đề PDF
 	const [pdfFile, setPdfFile] = useState(null);
@@ -280,7 +279,6 @@ const ExamCreate = () => {
 				setExamType(data.examType || "bank");
 				setScoringMode(data.scoringMode === "manual" ? "manual" : "auto10");
 				setEssayQuestions(loadEssayQuestions(data.essayQuestions));
-				setPreserveExistingResults(true);
 
 				if (data.examType === "pdf") {
 					setExistingPdfUrl(data.pdfUrl || "");
@@ -609,7 +607,6 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
-					preserveExistingResults,
 				};
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
@@ -617,10 +614,8 @@ const ExamCreate = () => {
 					Object.assign(payload, { scoringMode: bankScoringMode, essayQuestions: essays, ...bankPayload(bankRows) });
 				}
 				const { data } = await axiosClient.put(`/exams/${id}`, payload);
-				if (preserveExistingResults) {
-					toast.success("Đã lưu đề. Kết quả và Elo các lượt đã nộp được giữ nguyên; đáp án mới áp dụng cho lượt thi sau.");
-				} else if (data.regradedCount > 0) {
-					toast.success(`Đã lưu đề và chấm lại ${data.regradedCount} bài đã nộp.`);
+				if (data.regradedCount > 0) {
+					toast.success(`Đã lưu đề, chấm lại ${data.regradedCount} bài và xét lại Elo.`);
 				} else {
 					toast.success("Cập nhật đề thi thành công!");
 				}
@@ -1377,23 +1372,6 @@ const ExamCreate = () => {
 							setScoringMode={setScoringMode} hasEssay={essayQuestions.length > 0} saving={submitting} isEdit={isEdit} />
 						<EssayEditor questions={essayQuestions} onChange={setEssayQuestions} automaticMax={bankTotal(bankRows)} />
 					</>
-				)}
-
-				{isEdit && (
-					<section className="tm-sheet" style={{ borderColor: preserveExistingResults ? "#86b8a0" : undefined }}>
-						<label style={{ display: "flex", alignItems: "flex-start", gap: "0.65rem", cursor: "pointer" }}>
-							<input type="checkbox" checked={preserveExistingResults}
-								onChange={(event) => setPreserveExistingResults(event.target.checked)} />
-							<span>
-								<strong>Giữ nguyên điểm, Elo và kết quả các lượt đã nộp</strong>
-								<small style={{ display: "block", marginTop: "0.2rem", color: "var(--tm-muted)" }}>
-									{preserveExistingResults
-										? "Đáp án mới sẽ dùng cho các bài nộp sau khi lưu."
-										: "Nếu đáp án hoặc cách tính điểm thay đổi, các bài đã nộp sẽ được chấm lại và Elo có thể thay đổi."}
-								</small>
-							</span>
-						</label>
-					</section>
 				)}
 
 				<div className="tm-actions" style={{ justifyContent: "flex-end" }}>
