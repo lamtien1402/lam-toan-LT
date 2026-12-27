@@ -1165,6 +1165,7 @@ const getStudentProgress = async (studentId, practice = false) => {
 
 exports.getExams = async (req, res) => {
 	const { search, sort, mine } = req.query;
+	const isAdmin = req.user.role === "admin";
 	const isStudent = STUDENT_ROLES.includes(req.user.role);
 	const isTester = req.user.role === "test";
 	const isGuest = req.user.role === "guest";
@@ -1181,6 +1182,14 @@ exports.getExams = async (req, res) => {
 			.lean(),
 		isStudent || isTester ? getStudentProgress(req.user._id, isTester) : new Map(),
 	]);
+	const submittedStudents = isAdmin && exams.length
+		? await Result.aggregate([
+			{ $match: { exam: { $in: exams.map(({ _id }) => _id) }, isTrial: { $ne: true } } },
+			{ $group: { _id: { exam: "$exam", student: "$student" } } },
+			{ $group: { _id: "$_id.exam", count: { $sum: 1 } } },
+		])
+		: [];
+	const submittedStudentCounts = new Map(submittedStudents.map(({ _id, count }) => [String(_id), count]));
 	const trialCutoff = new Date(Date.now() - GUEST_TRIAL_WINDOW_MS);
 	const canStartGuestTrial =
 		!req.user.guestTrialAt || req.user.guestTrialAt <= trialCutoff;
@@ -1208,6 +1217,7 @@ exports.getExams = async (req, res) => {
 						: (questions?.length ?? 0) + (essayQuestions?.length ?? 0),
 				attemptCount: progress.get(String(exam._id))?.attemptCount ?? 0,
 				bestScore: progress.get(String(exam._id))?.bestScore ?? null,
+				...(isAdmin && { submittedStudentCount: submittedStudentCounts.get(String(exam._id)) ?? 0 }),
 				...(isGuest && {
 					guestTrialStatus: canStartGuestTrial
 						? "available"
