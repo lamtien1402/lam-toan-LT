@@ -216,9 +216,11 @@ const ExamList = () => {
 			);
 		return matchesGrade && matchesCategory && matchesSearch;
 	});
-	const visibleExams = baseExams.filter((exam) =>
-		(!folder.chapterId || exam.chapterId === folder.chapterId) &&
-		(!folder.lessonId || exam.lessonId === folder.lessonId));
+	const visibleExams = baseExams
+		.filter((exam) =>
+			(!folder.chapterId || exam.chapterId === folder.chapterId) &&
+			(!folder.lessonId || exam.lessonId === folder.lessonId))
+		.sort((a, b) => Number(Boolean(b.isActive)) - Number(Boolean(a.isActive)));
 
 	const displayCounts = fixedCounts || computeCountsFromList(exams);
 
