@@ -6,6 +6,7 @@ import MathText from "../../components/MathText";
 import QuestionPalette from "../../components/QuestionPalette";
 import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
+import { createTabSwitchQueue, keepExamScreenAwake, watchConfirmedTabSwitch } from "../../services/examPresence";
 import LoadingState from "../../components/LoadingState";
 import axiosClient from "../../services/axiosClient";
 import { useAuth } from "../../context/AuthContext";
@@ -14,11 +15,6 @@ import { MCQ_OPTIONS, TF_OPTIONS, TF_SUB_LABELS } from "../../constants";
 const ExamPdfViewer = lazy(() => import("../../components/ExamPdfViewer"));
 
 const TF_KEYS = ["a", "b", "c", "d"];
-const isAppleTouchDevice = () => {
-	if (typeof navigator === "undefined") return false;
-	return /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
-		(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-};
 const QUESTION_CARD_ACCENTS = {
 	mcq: { border: "#2563eb", background: "#f5f9ff", text: "#1e40af", shadow: "rgba(37, 99, 235, 0.12)" },
 	tf: { border: "#7c3aed", background: "#faf7ff", text: "#5b21b6", shadow: "rgba(124, 58, 237, 0.12)" },
@@ -172,13 +168,19 @@ const ExamCaptureOverlay = ({ label, title }) =>
 			</div>
 			<div className="tm-exam-capture-block__message">
 				<strong>Thao tác này không được phép khi đang thi</strong>
-				<span>Đề đã bị che; bài thi đang được tự động nộp.</span>
+				<span>Em có thể tiếp tục làm bài khi đề hiện lại.</span>
 			</div>
 		</div>,
 		document.body,
 	);
 
 const blockExamContentExport = (event) => event.preventDefault();
+
+const TabSwitchWarning = () => (
+	<aside className="tm-exam-tab-warning" role="alert">
+		<strong>Cảnh báo chuyển tab (1/2).</strong> Em có thể tiếp tục làm bài. Nếu chuyển tab lần nữa, lượt này sẽ bị hủy.
+	</aside>
+);
 
 const overwriteClipboardWithExamWarning = () => {
 	try {
@@ -433,8 +435,8 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 						}}>
 						<span style={{ fontSize: "1.15rem" }}>⚠️</span>
 						<span>
-							Phòng thi sẽ mở <strong>toàn màn hình</strong>. Nếu thoát toàn
-							màn hình hoặc chuyển tab sẽ bị <strong>thu bài ngay</strong>!
+							Phòng thi sẽ mở <strong>toàn màn hình</strong> nếu trình duyệt hỗ trợ.
+							Lần đầu chuyển tab sẽ được cảnh báo. Lần thứ hai sẽ hủy lượt thi và em phải làm lại.
 						</span>
 					</div>
 					<div
@@ -520,16 +522,17 @@ const ExamTake = () => {
 	const [showLuckyModal, setShowLuckyModal] = useState(true);
 	const [showAnswerSheet, setShowAnswerSheet] = useState(true);
 	const [isExamActive, setIsExamActive] = useState(false);
+	const [tabSwitchWarned, setTabSwitchWarned] = useState(false);
 	const [captureAttemptDetected, setCaptureAttemptDetected] = useState(false);
 
 	const submittingRef = useRef(false);
 	const kickedRef = useRef(false);
+	const tabSwitchQueueRef = useRef(null);
 	const draftKeyRef = useRef(null);
 	const flagKeyRef = useRef(null);
 	const submitRef = useRef(null);
 	const answersRef = useRef(answers);
 	const shortInputRefs = useRef({});
-	const shortInputPointerAtRef = useRef(0);
 	const bankMainRef = useRef(null);
 	const mobileNavRefs = useRef({});
 	const autoAdvanceTimerRef = useRef(null);
@@ -595,6 +598,7 @@ const ExamTake = () => {
 				setCurrentQuestionIndex(0);
 				setAutoAdvance(true);
 				setExam(data);
+				setTabSwitchWarned(data.tabSwitchWarned === true);
 				setExamLoadError("");
 				setIsExamActive(false);
 				setSubmitting(false);
@@ -658,11 +662,21 @@ const ExamTake = () => {
 		}
 		submittingRef.current = true;
 		setSubmitting(true);
-		setIsExamActive(false);
 
 		try {
+			const queue = tabSwitchQueueRef.current;
+			if (queue && !(await queue.flush())) {
+				if (!kickedRef.current) {
+					submittingRef.current = false;
+					setSubmitting(false);
+				}
+				return;
+			}
+			setIsExamActive(false);
 			const { data } = await axiosClient.post("/exams/submit", {
 				examId: exam._id,
+				attemptId: exam.attemptId,
+				startedAt: exam.startedAt,
 				answers: answersRef.current,
 			});
 			clearDraft();
@@ -696,6 +710,7 @@ const ExamTake = () => {
 			}
 			submittingRef.current = false;
 			setSubmitting(false);
+			setIsExamActive(true);
 		}
 	};
 
@@ -704,54 +719,71 @@ const ExamTake = () => {
 	});
 
 	useEffect(() => {
-		if (!isExamRequestLoaded || !isExamActive || !exam || user?.role === "test") return undefined;
+		if (!isExamRequestLoaded || !isExamActive) return undefined;
+		return keepExamScreenAwake();
+	}, [isExamRequestLoaded, isExamActive]);
 
-		const discardOnExit = () => {
-			const base = axiosClient.defaults.baseURL || "/api";
-			const token = localStorage.getItem("token");
-			return fetch(`${base.replace(/\/$/, "")}${attemptPath(exam)}`, {
-				method: "DELETE",
-				headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-				keepalive: true,
-			}).catch(() => {});
-		};
-
-		const triggerKick = async (reason) => {
-			if (kickedRef.current || submittingRef.current) return;
-			kickedRef.current = true;
-			clearTimeout(autoAdvanceTimerRef.current);
-			autoAdvanceTimerRef.current = null;
-			setIsExamActive(false);
-			setSubmitting(true);
-			clearDraft();
-			await Promise.all([
-				exitExamFullscreen(),
-				discardOnExit(),
-			]);
-			toast.info(`Đã hủy lượt thi do ${reason.toLowerCase()}. Em có thể vào làm lại.`);
-			navigate("/exams", { replace: true });
-		};
-
-		const handleFullscreenChange = () => {
-			if (!document.fullscreenElement) {
-				const focusedShortAnswer = document.activeElement?.matches?.(
-					"[data-exam-short-answer='true']",
-				);
-				const justTappedShortAnswer = Date.now() - shortInputPointerAtRef.current < 1500;
-				if (isAppleTouchDevice() && (focusedShortAnswer || justTappedShortAnswer)) {
-					// Safari trên iPad có thể thoát Fullscreen API khi bàn phím nhập liệu bật.
-					// Tab/background vẫn bị bắt bởi visibilitychange và pagehide bên dưới.
+	useEffect(() => {
+		if (!isExamRequestLoaded || !exam?.attemptId || user?.role === "test") return undefined;
+		let disposed = false;
+		const queue = createTabSwitchQueue(exam.attemptId, exam.startedAt, {
+			send: async (eventId) => {
+				const { data } = await axiosClient.post(`/exams/${exam._id}/attempt/tab-switch`, {
+					attemptId: exam.attemptId,
+					startedAt: exam.startedAt,
+					eventId,
+				}, { timeout: 10000 });
+				return data.action;
+			},
+			onAction: (action) => {
+				if (disposed || kickedRef.current) return;
+				if (action === "warned") {
+					setTabSwitchWarned(true);
 					return;
 				}
-				triggerKick("Thoát chế độ toàn màn hình");
-			}
+				if (action !== "cancelled" && action !== "missing") return;
+				kickedRef.current = true;
+				clearTimeout(autoAdvanceTimerRef.current);
+				autoAdvanceTimerRef.current = null;
+				setIsExamActive(false);
+				setSubmitting(true);
+				clearDraft();
+				void exitExamFullscreen();
+				toast.info(action === "cancelled"
+					? "Đã hủy lượt thi vì em chuyển tab lần thứ hai. Em cần vào làm lại."
+					: "Lượt thi này đã kết thúc. Em có thể mở lại đề.");
+				navigate("/exams", { replace: true });
+			},
+			onError: () => {
+				if (!disposed && !document.hidden) toast.warning(
+					"Chưa ghi nhận được cảnh báo chuyển tab. Hệ thống sẽ thử lại khi có kết nối.",
+					{ toastId: `tab-check-${exam.attemptId}` },
+				);
+			},
+		});
+		tabSwitchQueueRef.current = queue;
+		const syncWhenVisible = () => { if (!document.hidden) void queue.flush(); };
+		document.addEventListener("visibilitychange", syncWhenVisible);
+		window.addEventListener("online", syncWhenVisible);
+		syncWhenVisible();
+		return () => {
+			disposed = true;
+			if (tabSwitchQueueRef.current === queue) tabSwitchQueueRef.current = null;
+			document.removeEventListener("visibilitychange", syncWhenVisible);
+			window.removeEventListener("online", syncWhenVisible);
 		};
+	}, [isExamRequestLoaded, exam, navigate, clearDraft, user?.role]);
 
-		const handleVisibilityChange = () => {
-			if (document.hidden) {
-				triggerKick("Chuyển tab hoặc thu nhỏ trình duyệt");
-			}
-		};
+	useEffect(() => {
+		if (!isExamRequestLoaded || !isExamActive || !exam || user?.role === "test") return undefined;
+
+		let captureTimer;
+		let clipboardTimer;
+		const stopWatchingTabs = watchConfirmedTabSwitch((eventId) => {
+			if (kickedRef.current || submittingRef.current) return;
+			setTabSwitchWarned(true);
+			void tabSwitchQueueRef.current?.record(eventId);
+		});
 
 		const handleScreenshotShortcut = (event) => {
 			const key = String(event.key || "").toLowerCase();
@@ -784,24 +816,12 @@ const ExamTake = () => {
 			event.stopPropagation();
 			if (isScreenshotShortcut) {
 				overwriteClipboardWithExamWarning();
-				window.setTimeout(overwriteClipboardWithExamWarning, 100);
+				window.clearTimeout(clipboardTimer);
+				clipboardTimer = window.setTimeout(overwriteClipboardWithExamWarning, 100);
 			}
-			if (isScreenshotShortcut || isDevToolsShortcut || isPrintOrSaveShortcut) {
-				flushSync(() => setCaptureAttemptDetected(true));
-			}
-			triggerKick(
-				isScreenshotShortcut
-					? "Thử chụp màn hình"
-					: isDevToolsShortcut
-						? "Thử mở công cụ nhà phát triển"
-						: "Thử in hoặc lưu đề thi",
-			);
-		};
-
-		window.history.pushState(null, "", window.location.href);
-		const handlePopState = () => {
-			window.history.pushState(null, "", window.location.href);
-			triggerKick("Bấm nút quay lại của trình duyệt");
+			flushSync(() => setCaptureAttemptDetected(true));
+			window.clearTimeout(captureTimer);
+			captureTimer = window.setTimeout(() => setCaptureAttemptDetected(false), 1000);
 		};
 
 		const handleBeforeUnload = (e) => {
@@ -813,55 +833,46 @@ const ExamTake = () => {
 
 		const handleBeforePrint = () => {
 			document.documentElement.classList.add("tm-exam-print-blocked");
-			window.addEventListener(
-				"afterprint",
-				() => document.documentElement.classList.remove("tm-exam-print-blocked"),
-				{ once: true },
-			);
-			triggerKick("Thử in hoặc lưu đề thi");
 		};
+		const handleAfterPrint = () => document.documentElement.classList.remove("tm-exam-print-blocked");
 
-		const handlePageHide = () => {
-			if (!submittingRef.current && !kickedRef.current) {
-				kickedRef.current = true;
-				clearDraft();
-				discardOnExit();
-			}
-		};
-
-		document.addEventListener("fullscreenchange", handleFullscreenChange);
-		document.addEventListener("visibilitychange", handleVisibilityChange);
 		window.addEventListener("keydown", handleScreenshotShortcut, true);
 		window.addEventListener("keyup", handleScreenshotShortcut, true);
-		window.addEventListener("popstate", handlePopState);
 		window.addEventListener("beforeunload", handleBeforeUnload);
 		window.addEventListener("beforeprint", handleBeforePrint);
-		window.addEventListener("pagehide", handlePageHide);
+		window.addEventListener("afterprint", handleAfterPrint);
 
 		return () => {
-			document.removeEventListener("fullscreenchange", handleFullscreenChange);
-			document.removeEventListener("visibilitychange", handleVisibilityChange);
+			stopWatchingTabs();
+			window.clearTimeout(captureTimer);
+			window.clearTimeout(clipboardTimer);
+			handleAfterPrint();
 			window.removeEventListener("keydown", handleScreenshotShortcut, true);
 			window.removeEventListener("keyup", handleScreenshotShortcut, true);
-			window.removeEventListener("popstate", handlePopState);
 			window.removeEventListener("beforeunload", handleBeforeUnload);
 			window.removeEventListener("beforeprint", handleBeforePrint);
-			window.removeEventListener("pagehide", handlePageHide);
+			window.removeEventListener("afterprint", handleAfterPrint);
 		};
-	}, [isExamRequestLoaded, isExamActive, exam, navigate, clearDraft, user?.role]);
+	}, [isExamRequestLoaded, isExamActive, exam, user?.role]);
 
 	useEffect(() => {
 		if (!isExamRequestLoaded || !exam) return undefined;
 		const deadline = Date.now() + exam.remainingSeconds * 1000;
-		const timerId = setInterval(() => {
+		const updateClock = () => {
 			const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
 			setTimeLeft(left);
 			if (left === 0) {
 				clearInterval(timerId);
 				submitRef.current?.();
 			}
-		}, 1000);
-		return () => clearInterval(timerId);
+		};
+		const timerId = setInterval(updateClock, 1000);
+		const syncOnReturn = () => { if (!document.hidden) updateClock(); };
+		document.addEventListener("visibilitychange", syncOnReturn);
+		return () => {
+			clearInterval(timerId);
+			document.removeEventListener("visibilitychange", syncOnReturn);
+		};
 	}, [isExamRequestLoaded, exam]);
 
 	const saveAnswers = (next) => {
@@ -1301,6 +1312,7 @@ const ExamTake = () => {
 						</button>
 					</div>
 				</header>
+				{tabSwitchWarned && user?.role !== "test" && <TabSwitchWarning />}
 
 				<div
 					className={`tm-exam-pdf__layout${showAnswerSheet ? "" : " tm-exam-pdf__layout--answer-hidden"}`}
@@ -1541,10 +1553,6 @@ const ExamTake = () => {
 														{chars.map((ch, idx) => (
 															<input
 																key={idx}
-																data-exam-short-answer="true"
-																onPointerDown={() => {
-																	shortInputPointerAtRef.current = Date.now();
-																}}
 																className="tm-exam-pdf__short-input"
 																ref={(el) => {
 																	shortInputRefs.current[
@@ -1911,10 +1919,6 @@ const ExamTake = () => {
 							{parseShortChars(chosen).map((ch, boxIdx) => (
 								<input
 									key={boxIdx}
-									data-exam-short-answer="true"
-									onPointerDown={() => {
-										shortInputPointerAtRef.current = Date.now();
-									}}
 									ref={(el) => {
 										shortInputRefs.current[`bank-${qId}-${boxIdx}`] = el;
 									}}
@@ -2281,6 +2285,7 @@ const ExamTake = () => {
 					</button>
 				</div>
 			</header>
+			{tabSwitchWarned && user?.role !== "test" && <TabSwitchWarning />}
 
 			{isMobile ? (
 				<>

@@ -5,80 +5,147 @@ import Pager from "../../components/Pager";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 
-const formatDateTime = (value) => value
-	? new Date(value).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" })
-	: "—";
+const historyPeriods = [
+	{ value: "all", label: "Tất cả lượt nộp" },
+	{ value: "today", label: "Hôm nay" },
+	{ value: "last-7-days", label: "7 ngày gần đây" },
+	{ value: "last-30-days", label: "30 ngày gần đây" },
+	{ value: "not-submitted", label: "Chưa làm bài nào" },
+];
+const vietnamDate = new Intl.DateTimeFormat("vi-VN", {
+	day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Ho_Chi_Minh",
+});
+const vietnamTime = new Intl.DateTimeFormat("vi-VN", { timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+
+function SubmissionTime({ value }) {
+	if (!value) return "—";
+	const date = new Date(value);
+	return <time dateTime={value} style={{ whiteSpace: "nowrap" }}>
+		<strong>{vietnamTime.format(date)}</strong>
+		<span className="tm-table__sub">{vietnamDate.format(date)}</span>
+	</time>;
+}
+
+const formatScore = (score, maxScore) => {
+	if (!Number.isFinite(score)) return "—";
+	const points = score.toLocaleString("vi-VN");
+	return Number.isFinite(maxScore) ? `${points}/${maxScore.toLocaleString("vi-VN")}` : points;
+};
 
 export default function AdminExamHistory() {
 	const [params, setParams] = useSearchParams();
 	const page = Math.max(1, Number.parseInt(params.get("page"), 10) || 1);
 	const nameQuery = params.get("name") || "";
+	const period = historyPeriods.find(({ value }) => value === params.get("period"))?.value ?? "all";
+	const showUnsubmitted = period === "not-submitted";
 	const [result, setResult] = useState(null);
 	const [nameInput, setNameInput] = useState(nameQuery);
+	const [retryKey, setRetryKey] = useState(0);
 
 	useEffect(() => setNameInput(nameQuery), [nameQuery]);
 
 	useEffect(() => {
 		let current = true;
-		axiosClient.get("/results/admin-history", { params: { page, name: nameQuery } })
-			.then(({ data }) => { if (current) setResult({ page, name: nameQuery, ...data }); })
+		axiosClient.get("/results/admin-history", { params: { page, name: nameQuery, period } })
+			.then(({ data }) => { if (current) setResult({ ...data, page, name: nameQuery, period, retryKey }); })
 			.catch((error) => {
-				if (current) setResult({ page, error: getErrorMessage(error, "Chưa tải được lịch sử làm bài") });
+				if (current) setResult({ page, name: nameQuery, period, retryKey, error: getErrorMessage(error, "Chưa tải được lịch sử làm bài") });
 			});
 		return () => { current = false; };
-	}, [page, nameQuery]);
+	}, [page, nameQuery, period, retryKey]);
 
+	const updateFilters = (nextPage, nextName, nextPeriod) => setParams({
+		page: String(nextPage),
+		...(nextName && { name: nextName }),
+		...(nextPeriod !== "all" && { period: nextPeriod }),
+	});
 	const submitFilter = (event) => {
 		event.preventDefault();
-		const nextName = nameInput.trim();
-		setParams(nextName ? { page: "1", name: nextName } : { page: "1" });
+		updateFilters(1, nameInput.trim(), period);
 	};
-	const changePage = (nextPage) => setParams({ page: String(nextPage), ...(nameQuery ? { name: nameQuery } : {}) });
+	const changePage = (nextPage) => updateFilters(nextPage, nameQuery, period);
+	const loading = result?.page !== page || result.name !== nameQuery || result.period !== period || result.retryKey !== retryKey;
+	const students = result?.students ?? [];
+	const submissions = result?.results ?? [];
 
 	return (
 		<div className="tm-page">
 			<header className="tm-pagehead">
 				<div>
 					<h1 className="tm-title">Lịch sử làm bài gần đây</h1>
-					<p className="tm-subtitle">Các lượt thi đã nộp gần nhất của học sinh</p>
+					<p className="tm-subtitle">{showUnsubmitted
+						? "Học sinh chưa có lượt nộp ở cả Phòng thi thử và Phòng thi thử VSAT"
+						: "Các lượt thi đã nộp gần nhất, theo giờ Việt Nam"}</p>
 				</div>
 				<Link className="tm-btn tm-btn--ghost" to="/admin/users">Quản lý tài khoản</Link>
 			</header>
 
-			<form className="tm-filters" onSubmit={submitFilter} style={{ marginBottom: "1rem" }}>
-				<label className="tm-field" style={{ flex: "1 1 18rem" }}>
+			<form className="tm-filters tm-filters--four" onSubmit={submitFilter} style={{ marginBottom: "1rem", alignItems: "end" }}>
+				<label className="tm-field">
 					<span className="tm-label">Lọc theo tên học sinh</span>
 					<input className="tm-input" type="search" value={nameInput} onChange={(event) => setNameInput(event.target.value)} placeholder="Nhập tên học sinh..." />
 				</label>
-				<button className="tm-btn tm-btn--primary" type="submit">Tìm học sinh</button>
-				{nameQuery && <button className="tm-btn tm-btn--ghost" type="button" onClick={() => { setNameInput(""); setParams({ page: "1" }); }}>Xóa lọc</button>}
+				<label className="tm-field">
+					<span className="tm-label">Thời gian nộp bài</span>
+					<select className="tm-input" value={period}
+						onChange={(event) => updateFilters(1, nameInput.trim(), event.target.value)}>
+						{historyPeriods.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+					</select>
+				</label>
+				<button className="tm-btn tm-btn--primary" type="submit">Áp dụng bộ lọc</button>
+				{(nameQuery || period !== "all") && <button className="tm-btn tm-btn--ghost" type="button" onClick={() => {
+					setNameInput("");
+					updateFilters(1, "", "all");
+				}}>Xóa lọc</button>}
 			</form>
 
-			{result?.page !== page || result?.name !== nameQuery ? <LoadingState message="Đang tải lịch sử làm bài..." />
-				: result.error ? <p className="tm-state" role="alert">{result.error}</p>
+			{loading ? <LoadingState message="Đang tải lịch sử làm bài..." />
+				: result.error ? <div className="tm-state" role="alert">
+					<p>{result.error}</p>
+					<button className="tm-btn tm-btn--ghost" type="button" onClick={() => setRetryKey((key) => key + 1)}>Tải lại</button>
+				</div>
 					: <>
-						{result.results.length ? (
+						{showUnsubmitted ? (
+							students.length ? (
+								<div className="tm-stack">
+									<p className="tm-meta">{result.total} học sinh chưa nộp bài</p>
+									<div className="tm-tablewrap" tabIndex={0} role="region" aria-label="Học sinh chưa nộp bài">
+										<table className="tm-table">
+											<thead><tr><th>Học sinh</th><th>Khối lớp</th><th>Ngày tạo tài khoản</th></tr></thead>
+											<tbody>{students.map((student) => (
+												<tr key={student._id}>
+													<td><strong>{student.name}</strong></td>
+													<td>{student.grade ? `Lớp ${student.grade}` : "Chưa xếp lớp"}</td>
+													<td>{student.createdAt ? vietnamDate.format(new Date(student.createdAt)) : "—"}</td>
+												</tr>
+											))}</tbody>
+										</table>
+									</div>
+								</div>
+							) : <p className="tm-state">Không tìm thấy học sinh chưa nộp bài theo bộ lọc.</p>
+						) : submissions.length ? (
 							<div className="tm-tablewrap" tabIndex={0} role="region" aria-label="Lịch sử làm đề gần đây">
 								<table className="tm-table">
-									<thead><tr><th>Học sinh</th><th>Đề thi</th><th>Điểm</th><th>Thời gian nộp</th><th>Chi tiết</th></tr></thead>
-									<tbody>{result.results.map((item) => (
+									<thead><tr><th>Học sinh</th><th>Đề thi</th><th>Lần làm</th><th>Điểm</th><th>Thời gian nộp</th><th>Chi tiết</th></tr></thead>
+									<tbody>{submissions.map((item) => (
 										<tr key={item._id}>
 											<td><strong>{item.studentName}</strong></td>
 											<td>{item.examTitle}</td>
+											<td style={{ whiteSpace: "nowrap" }}>{item.attemptNumber ? `Lần ${item.attemptNumber}` : "—"}</td>
 											<td>
-												<span className="tm-score">{Number.isFinite(item.score) ? item.score.toLocaleString("vi-VN") : "—"}</span>
+												<span className="tm-score">{formatScore(item.score, item.maxScore)}</span>
 												{item.essayPending && <small className="tm-table__sub">Chờ tự chấm</small>}
 												{item.essayScore != null && <small className="tm-table__sub">
 													Tự luận: {item.essayScore.toLocaleString("vi-VN")}
 												</small>}
 											</td>
-											<td>{formatDateTime(item.createdAt)}</td>
+											<td><SubmissionTime value={item.createdAt} /></td>
 											<td><Link className="tm-textlink" to={`/results/${item._id}`}>Xem bài làm</Link></td>
 										</tr>
 									))}</tbody>
 								</table>
 							</div>
-						) : <p className="tm-state">{nameQuery ? "Không tìm thấy lượt thi của học sinh này." : "Chưa có lượt thi nào được nộp."}</p>}
+						) : <p className="tm-state">Không tìm thấy lượt nộp bài theo bộ lọc.</p>}
 						<Pager page={page} totalPages={result.totalPages} onChange={changePage} />
 					</>}
 		</div>

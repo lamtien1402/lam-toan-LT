@@ -1,7 +1,8 @@
-import { Component, lazy, Suspense } from "react";
+import { Component, lazy, Suspense, useEffect } from "react";
 import { Link, Route, BrowserRouter as Router, Routes } from "react-router-dom";
 import LoadingState from "./components/LoadingState";
 import ProtectedRoute from "./components/ProtectedRoute";
+import { announceActiveBrowserTab } from "./services/examPresence";
 import {
 	ADMIN_ROLES,
 	LEARNER_ROLES,
@@ -89,6 +90,8 @@ class RouteLoadErrorBoundary extends Component {
 }
 
 function App() {
+	useEffect(() => announceActiveBrowserTab(), []);
+
 	return (
 		<Router>
 			<RouteLoadErrorBoundary>

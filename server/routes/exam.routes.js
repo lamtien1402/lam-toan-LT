@@ -4,6 +4,7 @@ const {
 	getExamForStudent,
 	getExamPdfForStudent,
 	cancelAttempt,
+	recordExamTabSwitch,
 	submitExam,
 	getExams,
 	getExamByIdForTeacher,
@@ -20,6 +21,7 @@ const {
 	examCreateRules,
 	examUpdateRules,
 	submitRules,
+	examTabSwitchRules,
 	idParam,
 } = require("../validations/rules");
 const { protect, authorize } = require("../middlewares/auth.middleware");
@@ -53,6 +55,7 @@ router.get("/", protect, getExams);
 router.post("/submit", protect, authorize(...LEARNER_ROLES), submitRules, validate, submitExam);
 router.get("/:id/pdf", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamPdfForStudent);
 router.get("/:id/take", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamForStudent);
+router.post("/:id/attempt/tab-switch", protect, authorize(...LEARNER_ROLES), idParam(), examTabSwitchRules, validate, recordExamTabSwitch);
 router.delete("/:id/attempt", protect, authorize(...LEARNER_ROLES), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);
 router.put("/:id/toggle-status", protect, teacher, idParam(), validate, toggleExamStatus);

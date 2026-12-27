@@ -243,6 +243,7 @@ const ExamCreate = () => {
 	const [duration, setDuration] = useState(90);
 	const [maxAttempts, setMaxAttempts] = useState(0);
 	const [allowAnswersWithoutMinScore, setAllowAnswersWithoutMinScore] = useState(false);
+	const [shuffleQuestions, setShuffleQuestions] = useState(false);
 	const [examType, setExamType] = useState("bank");
 	const [scoringMode, setScoringMode] = useState("auto10");
 	const [essayQuestions, setEssayQuestions] = useState([]);
@@ -279,6 +280,7 @@ const ExamCreate = () => {
 				setDuration(data.duration || 90);
 				setMaxAttempts(data.maxAttempts ?? 0);
 				setAllowAnswersWithoutMinScore(data.allowAnswersWithoutMinScore === true);
+				setShuffleQuestions(data.shuffleQuestions === true);
 				setExamType(data.examType || "bank");
 				setScoringMode(data.scoringMode === "manual" ? "manual" : "auto10");
 				setEssayQuestions(loadEssayQuestions(data.essayQuestions));
@@ -615,7 +617,10 @@ const ExamCreate = () => {
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
 				} else {
-					Object.assign(payload, { scoringMode: bankScoringMode, essayQuestions: essays, ...bankPayload(bankRows) });
+					Object.assign(payload, {
+						scoringMode: bankScoringMode, essayQuestions: essays, ...bankPayload(bankRows),
+						...(user?.role === "admin" && { shuffleQuestions }),
+					});
 				}
 				const { data } = await axiosClient.put(`/exams/${id}`, payload);
 				if (data.regradedCount > 0) {
@@ -662,7 +667,7 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
-					...(user?.role === "admin" && { allowAnswersWithoutMinScore }),
+					...(user?.role === "admin" && { allowAnswersWithoutMinScore, shuffleQuestions }),
 					examType: "bank",
 					scoringMode: bankScoringMode,
 					essayQuestions: essays,
@@ -812,6 +817,20 @@ const ExamCreate = () => {
 							</label>
 							<small className="tm-meta">
 								Bỏ chọn để giữ điều kiện từ {MIN_SCORE_FOR_ANSWERS} điểm trở lên cho đề này.
+							</small>
+						</div>
+					)}
+
+					{user?.role === "admin" && examType === "bank" && (
+						<div className="tm-stack">
+							<label className="tm-check">
+								<input type="checkbox" checked={shuffleQuestions}
+									onChange={(event) => setShuffleQuestions(event.target.checked)} />
+								<strong>Trộn câu và phương án</strong>
+							</label>
+							<small className="tm-meta">
+								Mỗi lượt mới trộn câu trong từng dạng và đổi vị trí phương án trắc nghiệm hoặc cột ghép.
+								Nếu phương án nhắc đến vị trí khác, ví dụ “Cả A và B”, hãy sửa nội dung trước khi bật trộn.
 							</small>
 						</div>
 					)}

@@ -43,8 +43,13 @@ const Navbar = ({ user, onLogout }) => {
 		<header className="tm-topbar">
 			<div className="tm-topbar__inner">
 				<Logo onClick={close} />
-				<nav className="tm-topbar__nav" aria-label="Điều hướng chính">
-					{mainLink("/materials", "Tài liệu")}
+				<nav className={`tm-topbar__nav${isAdmin ? " tm-topbar__nav--admin" : ""}`} aria-label="Điều hướng chính">
+					{isAdmin ? (
+						<div className="tm-topbar__nav-start">
+							{mainLink("/admin/exam-history", "Lịch sử làm bài gần đây")}
+							{mainLink("/materials", "Tài liệu")}
+						</div>
+					) : mainLink("/materials", "Tài liệu")}
 					{mainLink("/exams", "PHÒNG THI THỬ", "featured")}
 					<div className="tm-topbar__nav-end">
 						{mainLink("/vsat", "Phòng Thi Thử VSAT", "vsat")}
@@ -85,7 +90,6 @@ const Navbar = ({ user, onLogout }) => {
 							<>
 								<p className="tm-account__group">Quản trị</p>
 								{accountLink("/admin/users", "profile", "Quản lý tài khoản")}
-								{accountLink("/admin/exam-history", "results", "Lịch sử làm bài gần đây")}
 								{accountLink("/admin/vsat", "exams", "Quản lý đề VSAT")}
 								{accountLink("/towers", "tower", "Tháp lộ trình")}
 								{accountLink("/admin/towers", "tower", "Quản lý tháp")}

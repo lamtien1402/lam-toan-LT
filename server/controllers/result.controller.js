@@ -2,13 +2,15 @@ const Result = require("../models/Result");
 const Exam = require("../models/Exam");
 const User = require("../models/User");
 const Question = require("../models/Question");
+const VSATAttempt = require("../models/VSATAttempt");
 const { HttpError, assertOwner, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
 const { getAutomaticScore, getResultEloAward } = require("../utils/elo");
 const { essayMax, roundPoints } = require("../utils/essayQuestions");
-const { computeBankExamScore } = require("./exam.controller");
+const { computeBankExamScore, gradeBankQuestionWithConfig, getDefaultBankUnitPoints } = require("./exam.controller");
 const assertGradeAccess = require("../utils/gradeAccess");
 const { applyQuestionOverrides, sortBankExamQuestions } = require("../utils/examQuestions");
+const { orderBankQuestions, displayBankQuestion, originalOptionLabels } = require("../utils/examShuffle");
 const { countVSATExams } = require("../utils/studentExamProgress");
 const {
 	LEARNER_ROLES,
@@ -27,6 +29,25 @@ const SCORE_BUCKETS = [
 ];
 
 const round = (value) => Math.round(value * 100) / 100;
+
+const getPdfMaxScore = (exam) => round((exam.answerKey || []).reduce((sum, item) => {
+	const unitPoints = item.points ?? (item.type === "short" ? 0.5 : 0.25);
+	const units = item.type === "tf" ? (item.correctAnswer || "").split(",").length : 1;
+	return sum + Number(unitPoints) * units;
+}, 0));
+
+function getHistoryAutomaticMax(exam) {
+	if (exam.examType === "pdf") return getPdfMaxScore(exam);
+	if (exam.scoringMode !== "manual") return 10;
+	const overrides = new Map(
+		(exam.questionOverrides || []).map(({ questionId, fields }) => [String(questionId), fields]),
+	);
+	const questions = (exam.questions || []).map((question) => ({
+		...question,
+		...overrides.get(String(question._id)),
+	}));
+	return computeBankExamScore({ ...exam, questions }, []).maxScore;
+}
 
 const solutionFields = (source = {}) => {
 	const hasLegacySolution =
@@ -383,11 +404,16 @@ async function lockEloForAttempt(result, user) {
 exports.revealQuestionSolution = async (req, res) => {
 	const number = Number(req.params.number);
 	if (!Number.isSafeInteger(number) || number < 1) throw new HttpError(400, "Số câu không hợp lệ");
-	const result = await Result.findById(req.params.id).select("student exam score essayScore isTrial").lean();
+	const result = await Result.findById(req.params.id)
+		.select("student exam score essayScore isTrial +questionShuffle +answerReviewSnapshot").lean();
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
 	if (String(result.student) !== String(req.user._id)) throw new HttpError(403, "Bạn không có quyền xem bài làm này");
-	const exam = await Exam.findById(result.exam).select("examType grade questions questionSolutions").lean();
-	const questionId = exam?.examType !== "pdf" && exam?.questions?.[number - 1];
+	const exam = await Exam.findById(result.exam).select("examType grade questions questionSolutions")
+		.populate("questions", "type").lean();
+	const questionOrder = exam?.examType !== "pdf" && exam
+		? questionsInReviewOrder(sortBankExamQuestions(exam).questions, result.answerReviewSnapshot)
+		: [];
+	const questionId = orderBankQuestions(questionOrder, result.questionShuffle)[number - 1]?._id;
 	if (!questionId) throw new HttpError(404, "Không tìm thấy câu hỏi");
 	assertGradeAccess(req.user, exam.grade, {
 		resourceName: "Đề thi này", action: "xem lời giải", requireGrade: true,
@@ -412,36 +438,118 @@ exports.getMyResults = async (req, res) => {
 	res.json(results);
 };
 
+const HISTORY_PERIOD_DAYS = { today: 1, "last-7-days": 7, "last-30-days": 30 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function getSubmissionDateRange(days, now = Date.now()) {
+	const midnight = Math.floor((now + VIETNAM_OFFSET_MS) / DAY_MS) * DAY_MS - VIETNAM_OFFSET_MS;
+	return { $gte: new Date(midnight - (days - 1) * DAY_MS), $lt: new Date(midnight + DAY_MS) };
+}
+
+async function getStudentsWithoutSubmissions(nameFilter, skip, limit) {
+	const lookupSubmission = (model, as, match = {}) => ({
+		$lookup: {
+			from: model.collection.name,
+			localField: "_id",
+			foreignField: "student",
+			pipeline: [
+				{ $match: { isTrial: { $ne: true }, ...match } },
+				{ $limit: 1 },
+				{ $project: { _id: 1 } },
+			],
+			as,
+		},
+	});
+	const [data] = await User.aggregate([
+		{ $match: { role: { $in: STUDENT_ROLES }, deletedAt: null, ...nameFilter } },
+		lookupSubmission(Result, "regularSubmission"),
+		{ $match: { "regularSubmission.0": { $exists: false } } },
+		lookupSubmission(VSATAttempt, "vsatSubmission", { submittedAt: { $ne: null } }),
+		{ $match: { "vsatSubmission.0": { $exists: false } } },
+		{ $project: { name: 1, grade: 1, createdAt: 1 } },
+		{ $facet: {
+			students: [{ $sort: { name: 1, _id: 1 } }, { $skip: skip }, { $limit: limit }],
+			count: [{ $count: "total" }],
+		} },
+	]);
+	return { students: data?.students ?? [], total: data?.count[0]?.total ?? 0 };
+}
+
+async function getHistoryAttemptNumber(result) {
+	if (Number.isInteger(result.attemptNumber) && result.attemptNumber > 0) return result.attemptNumber;
+	if (!result.student || !result.exam) return null;
+	const earlier = await Result.countDocuments({
+		student: result.student._id,
+		exam: result.exam._id,
+		isTrial: { $ne: true },
+		$or: [
+			{ createdAt: { $lt: result.createdAt } },
+			{ createdAt: result.createdAt, _id: { $lt: result._id } },
+		],
+	});
+	return earlier + 1;
+}
+
 exports.getAdminRecentResults = async (req, res) => {
 	const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
 	const name = String(req.query.name || "").trim().slice(0, 100);
+	const period = String(req.query.period || "all");
+	const nameFilter = name ? { name: { $regex: escapeRegex(name), $options: "i" } } : {};
+	if (period === "not-submitted") {
+		const { students, total } = await getStudentsWithoutSubmissions(nameFilter, skip, limit);
+		return res.json({ page, total, totalPages: Math.ceil(total / limit), students });
+	}
+
 	const filter = { isTrial: { $ne: true } };
+	if (Object.hasOwn(HISTORY_PERIOD_DAYS, period)) {
+		filter.createdAt = getSubmissionDateRange(HISTORY_PERIOD_DAYS[period]);
+	} else if (period !== "all") {
+		throw new HttpError(400, "Bộ lọc thời gian nộp không hợp lệ.");
+	}
 	if (name) {
-		const students = await User.distinct("_id", { name: { $regex: escapeRegex(name), $options: "i" } });
+		const students = await User.distinct("_id", nameFilter);
 		filter.student = { $in: students };
 	}
 	const [results, total] = await Promise.all([
 		Result.find(filter)
-			.select("student exam score essayScore essayMaxScore createdAt")
+			.select("student exam attemptNumber score essayScore essayMaxScore createdAt")
 			.populate("student", "name")
-			.populate("exam", "title grade")
+			.populate({
+				path: "exam",
+				select: "title examType scoringMode answerKey.type answerKey.points answerKey.correctAnswer questions questionConfigs questionOverrides",
+				populate: {
+					path: "questions",
+					select: "type statements.key statements.answer matching.pairs",
+				},
+			})
 			.sort({ createdAt: -1, _id: -1 })
 			.skip(skip)
 			.limit(limit)
 			.lean(),
 		Result.countDocuments(filter),
 	]);
+	const automaticMaxByExam = new Map();
+	for (const { exam } of results) {
+		if (exam && !automaticMaxByExam.has(String(exam._id))) {
+			automaticMaxByExam.set(String(exam._id), getHistoryAutomaticMax(exam));
+		}
+	}
 	res.json({
 		page,
 		totalPages: Math.ceil(total / limit),
-		results: results.map((result) => ({
+		results: await Promise.all(results.map(async (result) => ({
 			_id: result._id,
 			studentName: result.student?.name || "Tài khoản đã xóa",
 			examTitle: result.exam?.title || "Đề thi đã xóa",
+			attemptNumber: await getHistoryAttemptNumber(result),
 			score: result.score,
+			maxScore: result.exam
+				? roundPoints(automaticMaxByExam.get(String(result.exam._id)) + (result.essayMaxScore ?? 0))
+				: null,
 			...(result.essayMaxScore > 0 && { essayPending: result.essayScore == null, essayScore: result.essayScore }),
 			createdAt: result.createdAt,
-		})),
+		}))),
 	});
 };
 
@@ -581,21 +689,7 @@ exports.getExamResults = async (req, res) => {
 	const bankScoring = exam.examType === "pdf" ? null : computeBankExamScore(exam, []);
 	const maxScore =
 		exam.examType === "pdf"
-			? round(
-					(exam.answerKey || []).reduce((sum, item) => {
-						const unit =
-							item.points !== undefined && item.points !== null
-								? Number(item.points)
-								: item.type === "short"
-									? 0.5
-									: 0.25;
-						const mult =
-							item.type === "tf"
-								? (item.correctAnswer || "").split(",").length
-								: 1;
-						return sum + unit * mult;
-					}, 0),
-				)
+			? getPdfMaxScore(exam)
 			: roundPoints(bankScoring.maxScore + essayMax(exam.essayQuestions));
 
 	res.json({
@@ -642,7 +736,7 @@ exports.saveEssayScore = async (req, res) => {
 
 exports.getResultDetail = async (req, res) => {
 	const result = await Result.findById(req.params.id)
-		.select("+answerReviewSnapshot +essayQuestions")
+		.select("+answerReviewSnapshot +essayQuestions +questionShuffle")
 		.populate("student", "name email")
 		.populate({
 			path: "exam",
@@ -845,6 +939,8 @@ exports.getResultDetail = async (req, res) => {
 	const savedPointsByQuestion = result.answerReviewSnapshot?.examType === "bank"
 		? result.answerReviewSnapshot.questionConfigs
 		: null;
+	const originalQuestions = questionsInReviewOrder(result.exam.questions, result.answerReviewSnapshot);
+	const displayedQuestions = orderBankQuestions(originalQuestions, result.questionShuffle);
 
 	res.json({
 		_id: result._id,
@@ -872,7 +968,7 @@ exports.getResultDetail = async (req, res) => {
 			duration: result.exam.duration,
 			examType: "bank",
 		},
-		review: questionsInReviewOrder(result.exam.questions, result.answerReviewSnapshot).map((question, index) => {
+		review: displayedQuestions.map((question, index) => {
 			const qId = String(question._id);
 			const reviewQuestion = applySavedQuestionKey(question, result.answerReviewSnapshot);
 			const solution = solutionsByQuestion.get(qId);
@@ -881,14 +977,12 @@ exports.getResultDetail = async (req, res) => {
 				: solutionFields(question);
 			const chosen = selected.get(qId) ?? null;
 			const graded = gradeBankQuestionReview(reviewQuestion, chosen);
-			const configuredPoints = savedPointsByQuestion
+			const unitPoints = savedPointsByQuestion
 				? savedPointsByQuestion[qId]
 				: pointsByQuestion.get(qId);
-			const maxPoints =
-				Number.isFinite(configuredPoints) && configuredPoints > 0
-					? round(configuredPoints)
-					: 1;
-			const earnedPoints = round(maxPoints * graded.earnedRatio);
+			const { maxPoints, earnedPoints } = gradeBankQuestionWithConfig(
+				reviewQuestion, chosen, unitPoints ?? getDefaultBankUnitPoints(reviewQuestion),
+			);
 			const rawQuestion = reviewQuestion.toObject?.() || reviewQuestion;
 			const normalizedMatching = reviewQuestion.matching
 				? {
@@ -897,7 +991,7 @@ exports.getResultDetail = async (req, res) => {
 					}
 				: rawQuestion.matching;
 
-			return {
+			return displayBankQuestion({
 				...rawQuestion,
 				...(reviewQuestion.matching ? { matching: normalizedMatching } : {}),
 				...(LEARNER_ROLES.includes(req.user.role) ? {
@@ -906,13 +1000,14 @@ exports.getResultDetail = async (req, res) => {
 					explanationImageUrl: "",
 				} : effectiveSolution),
 				number: index + 1,
-				points: maxPoints,
-				maxPoints,
-				earnedPoints,
+				originalOptionLabels: originalOptionLabels(result.questionShuffle, qId),
+				points: round(maxPoints),
+				maxPoints: round(maxPoints),
+				earnedPoints: round(earnedPoints),
 				selectedOption: chosen,
 				isCorrect: graded.isCorrect,
 				...(graded.subResults ? { subResults: graded.subResults } : {}),
-			};
+			}, result.questionShuffle);
 		}),
 	});
 };

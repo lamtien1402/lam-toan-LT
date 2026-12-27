@@ -33,7 +33,19 @@ const hasSelectedValue = (selectedOption) => {
 	return Boolean(selectedOption);
 };
 
+const countTrueFalse = (item) => {
+	const statements = item.subResults || [];
+	return { correct: statements.filter((statement) => statement.isCorrect).length, total: statements.length };
+};
+
 const statusOf = (item) => {
+	if (item.type === "tf") {
+		const { correct, total } = countTrueFalse(item);
+		if (total) {
+			const key = correct === total ? "right" : correct > 0 ? "partial" : hasSelectedValue(item.selectedOption) ? "wrong" : "blank";
+			return { key, label: `Đúng ${correct}/${total} ý` };
+		}
+	}
 	if (!hasSelectedValue(item.selectedOption)) {
 		return { key: "blank", label: "Bỏ trống" };
 	}
@@ -41,6 +53,25 @@ const statusOf = (item) => {
 		? { key: "right", label: "Đúng" }
 		: { key: "wrong", label: "Sai" };
 };
+
+const bankResultSections = [
+	{ type: "mcq", label: "Trắc nghiệm", unit: "câu" },
+	{ type: "tf", label: "Đúng / Sai", unit: "ý" },
+	{ type: "short", label: "Trả lời ngắn", unit: "câu" },
+	{ type: "matching", label: "Nối cột", unit: "câu" },
+];
+
+function summarizeBankSections(items) {
+	const totals = new Map(bankResultSections.map((section) => [section.type, { ...section, correct: 0, total: 0 }]));
+	for (const item of items) {
+		const section = totals.get(item.type || "mcq");
+		if (!section) continue;
+		const count = section.type === "tf" ? countTrueFalse(item) : { correct: Number(Boolean(item.isCorrect)), total: 1 };
+		section.correct += count.correct;
+		section.total += count.total;
+	}
+	return [...totals.values()].filter(({ total }) => total > 0);
+}
 
 const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled }) => {
 	const [solution, setSolution] = useState(null);
@@ -73,6 +104,10 @@ const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled }
 				<span className="tm-solution-disclosure__open">Thu lời giải</span>
 			</summary>
 			<div className="tm-solution-disclosure__body">
+				{item.originalOptionLabels && <p className="tm-meta">
+					Ký hiệu từ đề gốc sang bài này: {Object.entries(item.originalOptionLabels)
+						.map(([shown, original]) => `${original} → ${shown}`).sort().join(" · ")}.
+				</p>}
 				{content.explanation && <MathText className="tm-solution-text">{content.explanation}</MathText>}
 				{content.explanationImageUrl && (
 					<img
@@ -576,8 +611,7 @@ const ResultDetail = () => {
 								{tfStats.correctSub}/{tfStats.totalSub} ý
 							</span>
 							<span className="tm-meta" style={{ marginTop: "0.25rem" }}>
-								Trọn câu: {tfStats.correctQuestions}/{tfStats.totalQuestions} •{" "}
-								{tfStats.earnedPoints}/{tfStats.maxPoints} điểm
+								Đạt {tfStats.earnedPoints}/{tfStats.maxPoints} điểm
 							</span>
 						</div>
 					)}
@@ -596,7 +630,7 @@ const ResultDetail = () => {
 				</section>
 
 				<details className="tm-sheet tm-result-compare" open={!isLearner || undefined}>
-					<summary>Bảng đối chiếu đáp án</summary>
+					<summary>Xem đáp án nhanh</summary>
 					<div
 					style={{
 						display: "grid",
@@ -780,9 +814,7 @@ const ResultDetail = () => {
 									gap: "0.75rem",
 								}}>
 								{tfItems.map((item) => {
-									const rightSubCount = (item.subResults || []).filter(
-										(s) => s.isCorrect,
-									).length;
+									const status = statusOf(item);
 									return (
 										<div
 											key={item._id}
@@ -806,18 +838,7 @@ const ResultDetail = () => {
 														alignItems: "center",
 														gap: "0.35rem",
 													}}>
-													{!effectiveHideAnswers && (
-														<span
-															className={`tm-verdict tm-verdict--${
-																rightSubCount === 4
-																	? "right"
-																	: rightSubCount > 0
-																		? "blank"
-																		: "wrong"
-															}`}>
-															Đúng {rightSubCount}/4 ý (+{item.earnedPoints}đ)
-														</span>
-													)}
+													<span className={`tm-verdict tm-verdict--${status.key}`}>{status.label}</span>
 													{isStudent && (
 														<button
 															type="button"
@@ -1099,15 +1120,7 @@ const ResultDetail = () => {
 	// GIAO DIỆN KẾT QUẢ ĐỀ NGÂN HÀNG CÂU HỎI (4 DẠNG + ĐIỂM CẤU HÌNH)
 	// =========================================================
 	const bankReview = result.review || [];
-	const totalQuestions = result.totalQuestions ?? bankReview.length;
-	const correctCount =
-		result.correctCount ?? bankReview.filter((item) => item.isCorrect).length;
-	const wrongCount = bankReview.filter(
-		(item) => hasSelectedValue(item.selectedOption) && !item.isCorrect,
-	).length;
-	const blankCount = bankReview.filter(
-		(item) => !hasSelectedValue(item.selectedOption),
-	).length;
+	const sectionStats = summarizeBankSections(bankReview);
 
 	const renderBankPointsBadge = (item) => {
 		if (effectiveHideAnswers) return null;
@@ -1368,17 +1381,12 @@ const ResultDetail = () => {
 			<section className="tm-tiles">
 				{renderScoreBadgeTile(result.essay && result.essay.score == null ? "Điểm tạm tính" : "Tổng điểm")}
 
-				{bankReview.length > 0 && <div className="tm-tile">
-					<span className="tm-tile__label">Số câu đúng</span>
-					<span className="tm-tile__value">
-						{correctCount}/{totalQuestions} câu
-					</span>
-					<span className="tm-meta" style={{ marginTop: "0.25rem" }}>
-						{!effectiveHideAnswers
-							? `Sai: ${wrongCount} • Bỏ trống: ${blankCount}`
-							: `Đã làm: ${totalQuestions - blankCount}/${totalQuestions} câu`}
-					</span>
-				</div>}
+				{sectionStats.map(({ type, label, correct, total, unit }) => (
+					<div className="tm-tile" key={type}>
+						<span className="tm-tile__label">{label}</span>
+						<span className="tm-tile__value">{correct}/{total} {unit} đúng</span>
+					</div>
+				))}
 			</section>
 
 			{result.essay && (
@@ -1391,12 +1399,8 @@ const ResultDetail = () => {
 			{bankReview.length > 0 && <details className="tm-sheet tm-stack tm-result-compare" open={!isLearner || undefined}>
 				<summary className="tm-result-compare__summary">
 					<h2 className="tm-heading" style={{ margin: 0 }}>
-						<span className="tm-result-compare__title">Bảng đối chiếu đáp án từng câu</span>
-						<span className="tm-result-compare__compact">Đối chiếu đáp án</span>
+						Xem đáp án nhanh
 					</h2>
-					<strong>
-						Đúng {correctCount}/{totalQuestions} câu
-					</strong>
 				</summary>
 
 				<div
@@ -1439,7 +1443,7 @@ const ResultDetail = () => {
 											alignItems: "center",
 											gap: "0.35rem",
 										}}>
-										{!effectiveHideAnswers && (
+										{(!effectiveHideAnswers || qType === "tf") && (
 											<span className={`tm-verdict tm-verdict--${status.key}`}>
 												{status.label}
 											</span>
@@ -1587,7 +1591,7 @@ const ResultDetail = () => {
 										alignItems: "center",
 										gap: "0.4rem",
 									}}>
-									{!effectiveHideAnswers && (
+									{(!effectiveHideAnswers || item.type === "tf") && (
 										<span className={`tm-verdict tm-verdict--${status.key}`}>
 											{status.label}
 										</span>

@@ -19,6 +19,8 @@ const examAttemptSchema = new mongoose.Schema({
 	},
 	// Lượt bị bỏ dở quá 1 ngày sẽ được MongoDB tự dọn
 	startedAt: { type: Date, default: Date.now, expires: "1d" },
+	questionShuffle: { type: mongoose.Schema.Types.Mixed },
+	firstTabSwitchEventId: String,
 });
 
 examAttemptSchema.index({ student: 1, exam: 1 }, { unique: true });

@@ -4,6 +4,7 @@ const { Readable } = require("node:stream");
 const Exam = require("../models/Exam");
 const Question = require("../models/Question");
 const { applyQuestionOverrides, prepareQuestions, saveWithQuestions, sortBankExamQuestions } = require("../utils/examQuestions");
+const { createExamShuffle, orderBankQuestions, orderEssayQuestions, originalAnswer, displayBankQuestion } = require("../utils/examShuffle");
 const { resolveExamFolder } = require("../utils/examFolder");
 const Result = require("../models/Result");
 const ExamAttempt = require("../models/ExamAttempt");
@@ -25,12 +26,12 @@ const GUEST_TRIAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const SORT_FIELDS = ["createdAt", "-createdAt", "duration", "-duration", "title"];
 const TF_STATEMENT_KEYS = ["a", "b", "c", "d"];
 
-const getOrStartAttempt = async (student, exam, mode = "normal") => {
+const getOrStartAttempt = async (student, exam, mode, questionShuffle) => {
 	const filter = { student, exam };
 	try {
 		return await ExamAttempt.findOneAndUpdate(
 			filter,
-			{ $setOnInsert: { startedAt: new Date(), mode } },
+			{ $setOnInsert: { startedAt: new Date(), mode, ...(questionShuffle && { questionShuffle }) } },
 			{ upsert: true, returnDocument: "after" },
 		);
 	} catch (error) {
@@ -56,6 +57,14 @@ const readAnswerAccessSetting = (req) => {
 	if (value === true || value === "true") return true;
 	if (value === false || value === "false") return false;
 	throw new HttpError(400, "Điều kiện xem đáp án không hợp lệ.");
+};
+
+const readShuffleSetting = (req) => {
+	const value = req.body.shuffleQuestions;
+	if (value === undefined) return undefined;
+	if (req.user.role !== "admin") throw new HttpError(403, "Chỉ admin được thiết lập trộn câu.");
+	if (typeof value !== "boolean") throw new HttpError(400, "Thiết lập trộn câu không hợp lệ.");
+	return value;
 };
 
 const sameQuestions = (exam, ids) =>
@@ -288,6 +297,9 @@ const gradeBankQuestionWithConfig = (question, selectedOption, unitPoints) => {
 		String(selectedOption ?? "").trim() === String(question.correctAnswer).trim();
 	return { earnedPoints: ok ? pts : 0, maxPoints: pts, isFullCorrect: ok };
 };
+
+exports.gradeBankQuestionWithConfig = gradeBankQuestionWithConfig;
+exports.getDefaultBankUnitPoints = getDefaultBankUnitPoints;
 
 const computeBankExamScore = (exam, answersSource) => {
 	const questions = Array.isArray(exam.questions) ? exam.questions : [];
@@ -644,6 +656,7 @@ const clearExamResultsAndRevertElo = async (examId) => {
 
 exports.createExam = async (req, res) => {
 	const allowAnswersWithoutMinScore = readAnswerAccessSetting(req);
+	const shuffleQuestions = readShuffleSetting(req);
 	const {
 		title,
 		description,
@@ -709,6 +722,7 @@ exports.createExam = async (req, res) => {
 		maxAttempts,
 		allowAnswersWithoutMinScore,
 		examType: "bank",
+		shuffleQuestions,
 		scoringMode: normalizedScoringMode,
 		questions: prepared.ids,
 		essayQuestions,
@@ -757,11 +771,18 @@ exports.getExamForStudent = async (req, res) => {
 	}
 
 	const durationSeconds = exam.duration * 60;
-	const attempt = await getOrStartAttempt(
+	applyQuestionOverrides(exam, { forStudent: true });
+	sortBankExamQuestions(exam);
+	const nextShuffle = !isPdf && exam.shuffleQuestions
+		? createExamShuffle(exam.questions, exam.essayQuestions?.length ?? 0)
+		: undefined;
+	let attempt = await getOrStartAttempt(
 		req.user._id,
 		exam._id,
 		isPractice ? "practice" : "normal",
+		nextShuffle,
 	);
+	if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
 	if (isGuest) {
 		const now = new Date();
 		const trialCutoff = new Date(now.getTime() - GUEST_TRIAL_WINDOW_MS);
@@ -807,15 +828,24 @@ exports.getExamForStudent = async (req, res) => {
 		}
 	}
 	if (secondsSince(attempt.startedAt) >= durationSeconds) {
-		attempt.startedAt = new Date();
-		await attempt.save();
+		const { _id, startedAt } = attempt;
+		attempt = await ExamAttempt.findOneAndUpdate(
+			{ _id, startedAt },
+			nextShuffle
+				? { $set: { startedAt: new Date(), questionShuffle: nextShuffle }, $unset: { firstTabSwitchEventId: "" } }
+				: { $set: { startedAt: new Date() }, $unset: { questionShuffle: "", firstTabSwitchEventId: "" } },
+			{ returnDocument: "after" },
+		) || await ExamAttempt.findById(_id);
+		if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
 	}
 
-	applyQuestionOverrides(exam, { forStudent: true });
-	sortBankExamQuestions(exam);
 	const examData = exam.toObject();
+	if (attempt.questionShuffle) {
+		examData.questions = orderBankQuestions(examData.questions, attempt.questionShuffle)
+			.map((question) => displayBankQuestion(question, attempt.questionShuffle));
+	}
 	if (examData.essayQuestions)
-		examData.essayQuestions = examData.essayQuestions.map(({ content, image, steps }) => ({
+		examData.essayQuestions = orderEssayQuestions(examData.essayQuestions, attempt.questionShuffle).map(({ content, image, steps }) => ({
 			content, image, maxPoints: roundPoints(steps.reduce((sum, step) => sum + step.points, 0)),
 		}));
 	delete examData.questionSolutions;
@@ -835,6 +865,7 @@ exports.getExamForStudent = async (req, res) => {
 		attemptId: attempt._id,
 		startedAt: attempt.startedAt,
 		remainingSeconds: durationSeconds - secondsSince(attempt.startedAt),
+		tabSwitchWarned: Boolean(attempt.firstTabSwitchEventId),
 	});
 };
 
@@ -957,7 +988,7 @@ exports.getExamPdfForStudent = async (req, res) => {
 };
 
 exports.submitExam = async (req, res) => {
-	const { examId } = req.body;
+	const { examId, attemptId, startedAt } = req.body;
 	// Các phiên bản giao diện cũ gửi lý do thoát phòng qua API nộp bài.
 	if (typeof req.body.violationReason === "string" && req.body.violationReason.trim()) {
 		await discardAttempt(req.user, examId, req.body.attemptId);
@@ -980,7 +1011,11 @@ exports.submitExam = async (req, res) => {
 		return res.status(400).json({ message: "Dữ liệu bài làm không hợp lệ" });
 
 	const attemptFilter = { student: req.user._id, exam: examId };
-	const attempt = await ExamAttempt.findOneAndDelete(attemptFilter);
+	const attempt = await ExamAttempt.findOneAndDelete({
+		...attemptFilter,
+		...(attemptId && { _id: attemptId }),
+		...(startedAt && { startedAt: new Date(startedAt) }),
+	});
 	if (!attempt)
 		return res
 			.status(409)
@@ -1047,7 +1082,10 @@ exports.submitExam = async (req, res) => {
 
 		score = parseFloat(rawScore.toFixed(2));
 	} else {
-		const normalizedAnswers = normalizeAnswers(exam.questions, req.body.answers);
+		const submittedAnswers = attempt.questionShuffle
+			? req.body.answers.map((answer) => originalAnswer(answer, attempt.questionShuffle))
+			: req.body.answers;
+		const normalizedAnswers = normalizeAnswers(exam.questions, submittedAnswers);
 		const gradedExam = computeBankExamScore(exam, normalizedAnswers);
 		answers = normalizedAnswers;
 		correctCount = gradedExam.correctCount;
@@ -1084,15 +1122,25 @@ exports.submitExam = async (req, res) => {
 		eloAward = targetAward - currentExamContribution;
 	}
 
+	const essayQuestions = orderEssayQuestions(exam.essayQuestions || [], attempt.questionShuffle);
+	const restoreAttempt = () => ExamAttempt.create({
+		...attemptFilter,
+		_id: attempt._id,
+		startedAt: attempt.startedAt,
+		mode: attempt.mode || "normal",
+		questionShuffle: attempt.questionShuffle,
+		firstTabSwitchEventId: attempt.firstTabSwitchEventId,
+	});
 	let result;
 	try {
 		result = await Result.create({
 			student: req.user._id,
 			exam: examId,
 			answers,
-			essayQuestions: exam.essayQuestions?.length ? exam.essayQuestions.map((question) => question.toObject()) : undefined,
-			essayMaxScore: exam.essayQuestions?.length ? essayMax(exam.essayQuestions) : undefined,
+			essayQuestions: essayQuestions.length ? essayQuestions.map((question) => question.toObject()) : undefined,
+			essayMaxScore: essayQuestions.length ? essayMax(essayQuestions) : undefined,
 			answerReviewSnapshot: createAnswerReviewSnapshot(exam),
+			questionShuffle: attempt.questionShuffle,
 			score,
 			correctCount,
 			totalQuestions,
@@ -1102,11 +1150,7 @@ exports.submitExam = async (req, res) => {
 			eloAward,
 		});
 	} catch (error) {
-		await ExamAttempt.create({
-			...attemptFilter,
-			startedAt: attempt.startedAt,
-			mode: attempt.mode || "normal",
-		});
+		await restoreAttempt();
 		throw error;
 	}
 
@@ -1129,11 +1173,7 @@ exports.submitExam = async (req, res) => {
 			}
 		} catch (error) {
 			await Result.deleteOne({ _id: result._id });
-			await ExamAttempt.create({
-				...attemptFilter,
-				startedAt: attempt.startedAt,
-				mode: attempt.mode || "normal",
-			});
+			await restoreAttempt();
 			throw error;
 		}
 	}
@@ -1388,6 +1428,7 @@ exports.updateExamContent = async (req, res) => {
 exports.updateExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
 	const allowAnswersWithoutMinScore = readAnswerAccessSetting(req);
+	const shuffleQuestions = exam.examType === "pdf" ? undefined : readShuffleSetting(req);
 	const {
 		title,
 		description,
@@ -1511,6 +1552,7 @@ exports.updateExam = async (req, res) => {
 			duration,
 			maxAttempts,
 			allowAnswersWithoutMinScore,
+			shuffleQuestions,
 			scoringMode: nextScoringMode,
 		}),
 	);
@@ -1551,14 +1593,7 @@ exports.deleteExam = async (req, res) => {
 	});
 };
 
-const discardAttempt = async (user, examId, attemptId) => {
-	if (attemptId !== undefined && (typeof attemptId !== "string" || !/^[a-f\d]{24}$/i.test(attemptId)))
-		throw new HttpError(400, "Mã lượt thi không hợp lệ");
-	const attempt = await ExamAttempt.findOneAndDelete({
-		student: user._id,
-		exam: examId,
-		...(attemptId !== undefined && { _id: attemptId }),
-	});
+const releaseGuestTrial = async (user, attempt) => {
 	if (user.role === "guest" && attempt) {
 		await User.updateOne(
 			{ _id: user._id, guestTrialAttemptId: attempt._id },
@@ -1573,7 +1608,48 @@ const discardAttempt = async (user, examId, attemptId) => {
 	}
 };
 
+const discardAttempt = async (user, examId, attemptId) => {
+	if (attemptId !== undefined && (typeof attemptId !== "string" || !/^[a-f\d]{24}$/i.test(attemptId)))
+		throw new HttpError(400, "Mã lượt thi không hợp lệ");
+	const attempt = await ExamAttempt.findOneAndDelete({
+		student: user._id,
+		exam: examId,
+		...(attemptId !== undefined && { _id: attemptId }),
+	});
+	await releaseGuestTrial(user, attempt);
+};
+
 exports.cancelAttempt = async (req, res) => {
 	await discardAttempt(req.user, req.params.id, req.query.attemptId);
 	res.json({ cancelled: true, message: "Đã hủy lượt thi" });
+};
+
+exports.recordExamTabSwitch = async (req, res) => {
+	if (req.user.role === "test") return res.json({ action: "ignored" });
+	const { attemptId, startedAt, eventId } = req.body;
+	const currentAttempt = {
+		_id: attemptId,
+		student: req.user._id,
+		exam: req.params.id,
+		startedAt: new Date(startedAt),
+	};
+	const warned = await ExamAttempt.findOneAndUpdate(
+		{ ...currentAttempt, firstTabSwitchEventId: null },
+		{ $set: { firstTabSwitchEventId: eventId } },
+		{ returnDocument: "after" },
+	).select("_id");
+	if (warned) return res.json({ action: "warned" });
+
+	// Only a different event can consume the next chance. A retry of the
+	// warning request must never cancel the exam.
+	const cancelled = await ExamAttempt.findOneAndDelete({
+		...currentAttempt,
+		firstTabSwitchEventId: { $exists: true, $nin: [null, eventId] },
+	});
+	if (cancelled) {
+		await releaseGuestTrial(req.user, cancelled);
+		return res.json({ action: "cancelled" });
+	}
+	const duplicate = await ExamAttempt.exists({ ...currentAttempt, firstTabSwitchEventId: eventId });
+	res.json({ action: duplicate ? "warned" : "missing" });
 };

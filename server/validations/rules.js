@@ -275,7 +275,15 @@ exports.examUpdateRules = [
 
 exports.submitRules = [
 	body("examId", "Mã đề thi không hợp lệ").isMongoId(),
+	body("attemptId", "Mã lượt thi không hợp lệ").optional().isMongoId(),
+	body("startedAt", "Thời điểm bắt đầu không hợp lệ").optional().isISO8601(),
 	body("answers", "Dữ liệu bài làm không hợp lệ").isArray(),
+];
+
+exports.examTabSwitchRules = [
+	body("attemptId", "Mã lượt thi không hợp lệ").isMongoId(),
+	body("startedAt", "Thời điểm bắt đầu không hợp lệ").isISO8601(),
+	body("eventId", "Mã sự kiện chuyển tab không hợp lệ").isString().matches(/^[a-zA-Z0-9-]{1,80}$/),
 ];
 
 const materialFieldRules = [

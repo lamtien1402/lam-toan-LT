@@ -1,5 +1,6 @@
 const ExamReport = require("../models/ExamReport");
 const Exam = require("../models/Exam");
+const Result = require("../models/Result");
 const { HttpError, assertOwner } = require("../utils/http");
 
 // [Học sinh] Gửi báo cáo sai đáp án hoặc lỗi đề
@@ -11,15 +12,25 @@ exports.createReport = async (req, res) => {
 
 	const exam = await Exam.findById(examId);
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
+	let reportedNumber = questionNumber == null || questionNumber === "" ? null : Number(questionNumber);
+	if (resultId && reportedNumber != null) {
+		const result = await Result.findOne({ _id: resultId, exam: examId, student: req.user._id })
+			.select("_id +questionShuffle +answerReviewSnapshot").lean();
+		if (!result) throw new HttpError(404, "Không tìm thấy bài làm của bạn.");
+		const order = result.questionShuffle?.questionOrder;
+		if (order) {
+			const originalIndex = result.answerReviewSnapshot?.questionIds?.indexOf(order[reportedNumber - 1]);
+			if (originalIndex == null || originalIndex < 0)
+				throw new HttpError(400, "Số câu không hợp lệ.");
+			reportedNumber = originalIndex + 1;
+		}
+	}
 
 	const report = await ExamReport.create({
 		exam: exam._id,
 		result: resultId || undefined,
 		student: req.user._id,
-		questionNumber:
-			questionNumber !== undefined && questionNumber !== null && questionNumber !== ""
-				? Number(questionNumber)
-				: null,
+		questionNumber: reportedNumber,
 		issueType: ["wrong_answer", "typo_error", "other"].includes(issueType)
 			? issueType
 			: "wrong_answer",

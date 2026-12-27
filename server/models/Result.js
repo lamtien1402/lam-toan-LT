@@ -25,6 +25,7 @@ const resultSchema = new mongoose.Schema(
 		],
 		// Answers and point values used to grade this submission.
 		answerReviewSnapshot: { type: mongoose.Schema.Types.Mixed, select: false },
+		questionShuffle: { type: mongoose.Schema.Types.Mixed, select: false },
 		essayQuestions: { type: [mongoose.Schema.Types.Mixed], default: undefined, select: false },
 		essayMaxScore: Number,
 		essayScore: { type: Number, default: undefined },
@@ -45,5 +46,7 @@ resultSchema.index(
 	{ student: 1, exam: 1 },
 	{ unique: true, partialFilterExpression: { eloLocked: true } },
 );
+resultSchema.index({ student: 1, exam: 1, createdAt: 1 });
+resultSchema.index({ createdAt: -1, _id: -1 });
 
 module.exports = mongoose.model("Result", resultSchema);
