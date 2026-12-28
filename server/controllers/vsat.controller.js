@@ -1,6 +1,9 @@
+const { isObjectIdOrHexString } = require("mongoose");
 const VSATExam = require("../models/VSATExam");
+const VSATTopic = require("../models/VSATTopic");
 const VSATAttempt = require("../models/VSATAttempt");
 const User = require("../models/User");
+const { GRADES } = require("../constants");
 const { HttpError, parsePagination } = require("../utils/http");
 
 const MCQ_LABELS = ["A", "B", "C", "D"];
@@ -407,24 +410,147 @@ async function readResult(filter, includeStudent = false) {
 exports.getResult = async (req, res) => res.json(await readResult({ _id: req.params.id, student: req.user._id }));
 exports.getManageResult = async (req, res) => res.json(await readResult({ _id: req.params.id }, true));
 
-exports.getExams = async (req, res) => {
-	const exams = await VSATExam.find({ isActive: true })
+const listOpenExams = async (student, filter = {}) => {
+	const exams = await VSATExam.find({ ...filter, isActive: true })
 		.select("title description subject durationMinutes questionCount maxScore sections.trueFalse.points sections.mcqGroups.questions.points sections.matching.points sections.shortAnswer.points createdAt")
 		.sort({ createdAt: -1, _id: -1 })
 		.lean();
-	const attempts = await VSATAttempt.find({ student: req.user._id, exam: { $in: exams.map((exam) => exam._id) }, submittedAt: { $ne: null } })
+	const attempts = await VSATAttempt.find({ student, exam: { $in: exams.map((exam) => exam._id) }, submittedAt: { $ne: null } })
 		.select("exam rawScore")
 		.sort({ startedAt: -1 })
 		.lean();
 	const latestByExam = new Map();
 	attempts.forEach((attempt) => { if (!latestByExam.has(String(attempt.exam))) latestByExam.set(String(attempt.exam), attempt); });
-	res.json(exams.map((exam) => ({
+	return exams.map((exam) => ({
 		...exam,
 		questionCount: exam.questionCount ?? getQuestionCount(exam.sections),
 		maxScore: exam.maxScore ?? roundScore(getMaxScore(exam.sections)),
 		latestScore: latestByExam.get(String(exam._id))?.rawScore ?? null,
 		latestAttemptId: latestByExam.get(String(exam._id))?._id ?? null,
-	})));
+	}));
+};
+
+exports.getExams = async (req, res) => res.json(await listOpenExams(req.user._id));
+
+const generalTopic = { _id: "general", title: "Đề thi thử tổng hợp" };
+
+const loadTopics = () => VSATTopic.find().select("title grades exams").sort({ createdAt: -1, _id: -1 }).lean();
+
+const loadTopicProgress = async (student) => {
+	const [topics, openIds, submittedIds] = await Promise.all([
+		loadTopics(),
+		VSATExam.distinct("_id", { isActive: true }),
+		VSATAttempt.distinct("exam", { student, submittedAt: { $ne: null } }),
+	]);
+	const grouped = new Map(topics.flatMap(({ exams }) => exams.map((id) => [String(id), id])));
+	const active = new Set(openIds.map(String));
+	const submitted = new Set(submittedIds.map(String));
+	const progressFor = (exams) => {
+		const open = [...new Set(exams.map(String))].filter((id) => active.has(id));
+		return {
+			examCount: open.length,
+			completedCount: open.filter((id) => submitted.has(id)).length,
+		};
+	};
+	const cards = topics.map(({ _id, title, grades, exams }) => ({
+		_id, title, grades, ...progressFor(exams),
+	}));
+	const generalProgress = progressFor(openIds.filter((id) => !grouped.has(String(id))));
+	return {
+		cards,
+		generalProgress,
+		groupedIds: [...grouped.values()],
+	};
+};
+
+exports.getTopics = async (req, res) => {
+	const { cards, generalProgress } = await loadTopicProgress(req.user._id);
+	res.json(generalProgress.examCount ? [...cards, { ...generalTopic, ...generalProgress }] : cards);
+};
+
+exports.getMyProgress = async (req, res) => {
+	const student = req.user._id;
+	const { cards, generalProgress, groupedIds } = await loadTopicProgress(student);
+	const scores = await VSATAttempt.aggregate([
+		{ $match: {
+			student,
+			submittedAt: { $ne: null },
+			exam: { $nin: groupedIds },
+		} },
+		{ $sort: { submittedAt: -1, _id: -1 } },
+		{ $group: {
+			_id: "$exam",
+			attemptCount: { $sum: 1 },
+			latestAttemptId: { $first: "$_id" },
+			submittedAt: { $first: "$submittedAt" },
+			rawScore: { $first: "$rawScore" },
+			maxScore: { $first: "$maxScore" },
+			savedTitle: { $first: "$review.exam.title" },
+		} },
+		{ $sort: { submittedAt: -1, latestAttemptId: -1 } },
+	]);
+	const exams = await VSATExam.find({ _id: { $in: scores.map(({ _id }) => _id) } }).select("title").lean();
+	const titleById = new Map(exams.map(({ _id, title }) => [String(_id), title]));
+	res.json({
+		topics: cards,
+		general: {
+			...generalProgress,
+			scores: scores.map(({ savedTitle, ...score }) => ({
+				...score,
+				title: titleById.get(String(score._id)) || savedTitle || "Đề V-SAT",
+			})),
+		},
+	});
+};
+
+exports.getGeneralTopic = async (req, res) => {
+	const groupedIds = await VSATTopic.distinct("exams");
+	res.json({ ...generalTopic, exams: await listOpenExams(req.user._id, { _id: { $nin: groupedIds } }) });
+};
+
+exports.getTopic = async (req, res) => {
+	const topic = await VSATTopic.findById(req.params.id).select("title grades exams").lean();
+	if (!topic) throw new HttpError(404, "Không tìm thấy chủ đề V-SAT");
+	const exams = await listOpenExams(req.user._id, { _id: { $in: topic.exams } });
+	res.json({ _id: topic._id, title: topic.title, grades: topic.grades, exams });
+};
+
+exports.getManageTopics = async (_req, res) => res.json(await loadTopics());
+
+const readTopic = async (body) => {
+	const title = text(body.title);
+	if (!title || title.length > 120) throw new HttpError(400, "Tên chủ đề phải dài từ 1 đến 120 ký tự");
+	if (body.grades !== undefined && (!Array.isArray(body.grades) || body.grades.some((grade) => !GRADES.includes(grade)))) {
+		throw new HttpError(400, "Nhãn lớp của chủ đề không hợp lệ");
+	}
+	if (!Array.isArray(body.exams) || body.exams.some((id) => typeof id !== "string" || !isObjectIdOrHexString(id))) {
+		throw new HttpError(400, "Danh sách đề V-SAT không hợp lệ");
+	}
+	const exams = [...new Set(body.exams.map((id) => id.toLowerCase()))];
+	if (exams.length && await VSATExam.countDocuments({ _id: { $in: exams } }) !== exams.length) {
+		throw new HttpError(400, "Có đề V-SAT đã bị xóa. Hãy tải lại danh sách đề");
+	}
+	return {
+		title, exams,
+		...(body.grades !== undefined && { grades: GRADES.filter((grade) => body.grades.includes(grade)) }),
+	};
+};
+
+exports.createTopic = async (req, res) => {
+	res.status(201).json(await VSATTopic.create(await readTopic(req.body)));
+};
+
+exports.updateTopic = async (req, res) => {
+	const fields = await readTopic(req.body);
+	const topic = await VSATTopic.findByIdAndUpdate(req.params.id, fields, { new: true, runValidators: true });
+	if (!topic) throw new HttpError(404, "Không tìm thấy chủ đề V-SAT");
+	res.json(topic);
+};
+
+exports.deleteTopic = async (req, res) => {
+	const topic = await VSATTopic.findByIdAndDelete(req.params.id);
+	if (!topic) throw new HttpError(404, "Không tìm thấy chủ đề V-SAT");
+	res.json({ message: "Đã xóa chủ đề V-SAT" });
 };
 
 exports.getManageExams = async (_req, res) => {
@@ -553,7 +679,10 @@ exports.updateExam = async (req, res) => {
 exports.deleteExam = async (req, res) => {
 	const exam = await VSATExam.findByIdAndDelete(req.params.id);
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề VSAT");
-	await VSATAttempt.deleteMany({ exam: exam._id });
+	await Promise.all([
+		VSATAttempt.deleteMany({ exam: exam._id }),
+		VSATTopic.updateMany({ exams: exam._id }, { $pull: { exams: exam._id } }),
+	]);
 	res.json({ message: "Đã xóa đề VSAT" });
 };
 

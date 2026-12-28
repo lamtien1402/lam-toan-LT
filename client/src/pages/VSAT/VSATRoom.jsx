@@ -75,7 +75,7 @@ function Navigation({ rows, active, goTo, flags, mobile, completed, submit, disa
 	);
 }
 
-export default function VSATRoom({ exam, attempt }) {
+export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 	const navigate = useNavigate();
 	const path = `/vsat/${exam._id}`;
 	const cacheKey = `vsat:attempt:${attempt._id}`;
@@ -159,13 +159,13 @@ export default function VSATRoom({ exam, attempt }) {
 		try {
 			const { data } = await axiosClient.post(`${path}/submit`, { attemptId: attempt._id, answers: latest.current });
 			try { sessionStorage.removeItem(cacheKey); } catch { /* Không có bộ nhớ phiên. */ }
-			navigate(`/vsat/results/${data.attemptId}`, { replace: true });
+			navigate(`/vsat/results/${data.attemptId}${topicQuery}`, { replace: true });
 		} catch (error) {
 			submittingRef.current = false;
 			setSubmitting(false);
 			toast.error(getErrorMessage(error, "Chưa nộp được bài. Hãy thử nộp lại."));
 		}
-	}, [attempt._id, cacheKey, navigate, path]);
+	}, [attempt._id, cacheKey, navigate, path, topicQuery]);
 
 	const expire = useCallback(() => {
 		setExpired(true);
@@ -206,7 +206,7 @@ export default function VSATRoom({ exam, attempt }) {
 		const { number } = row;
 		const marked = flags.includes(number);
 		return (
-			<div id={`vsat-item-${number}`} key={number} className="vsat-room-item" data-current={number === active}>
+			<div id={`vsat-item-${number}`} key={number} className="vsat-room-item" data-type={row.type} data-current={number === active}>
 				<VSATQuestion row={row} value={readAnswer(row, answers)} single={mobile}
 					onFocus={() => { clearTimeout(advance.current); setActive(number); }}
 					onAnswer={(value, item) => choose(row, value, item)}
@@ -222,8 +222,8 @@ export default function VSATRoom({ exam, attempt }) {
 	return createPortal(
 		<div className="vsat-room">
 			<header className="vsat-room-top">
-				<Link to="/vsat" aria-label="Về danh sách đề V-SAT">← {mobile ? "" : "V-SAT"}</Link>
-				{!mobile && <strong title={exam.title}>{exam.title}</strong>}
+				<Link to={listPath} aria-label="Về danh sách đề V-SAT">← {mobile ? "" : "V-SAT"}</Link>
+				<strong className="vsat-room-title" title={exam.title}>{exam.title}</strong>
 				{saving === "error" ? <button className="vsat-retry" onClick={() => setSaving("saving")}>Lưu lại</button>
 					: <span className="vsat-room-save" role="status">{saving === "saving" ? "Đang lưu" : "Đã lưu"}</span>}
 				<button className="vsat-room-auto" type="button" aria-pressed={auto}

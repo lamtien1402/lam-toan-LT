@@ -2162,6 +2162,20 @@ textarea.tm-input {
 }
 
 @media (max-width: 767.98px) {
+	.tm-exam-start-dialog {
+		max-height: calc(100vh - 2rem);
+		max-height: calc(100dvh - 2rem);
+		overflow-y: auto !important;
+		overscroll-behavior-y: contain;
+	}
+
+	.tm-exam-start-actions > .tm-btn {
+		min-inline-size: 0;
+		min-height: 2.75rem;
+		white-space: normal;
+		text-align: center;
+	}
+
 	.tm-exam-capture-block__marks {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		grid-template-rows: repeat(8, minmax(0, 1fr));
@@ -2248,7 +2262,7 @@ textarea.tm-input {
 	}
 
 	@supports (height: 100dvh) {
-		.tm-exam-pdf__layout {
+		.tm-exam-pdf__layout:not(.tm-exam-pdf__layout--answer-hidden) {
 			grid-template-rows: minmax(0, 1fr) minmax(0, 33dvh);
 		}
 	}
@@ -8037,6 +8051,10 @@ textarea.tm-input {
 	font-weight: 800;
 }
 
+.tm-result-score--scaled .tm-tile__value {
+	font-size: clamp(1.25rem, 3vw, 1.9rem);
+}
+
 .tm-answer--selected > .tm-bubble,
 .tm-result-pdf-choice--selected {
 	font-weight: 800;
@@ -8174,8 +8192,31 @@ textarea.tm-input {
 		width: 100%;
 	}
 
+	.tm-result-review-actions > .tm-btn,
+	.tm-result-toolbar > .tm-btn {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		min-height: 2.75rem;
+		white-space: normal;
+		text-align: center;
+	}
+
 	.tm-result-compare__summary h2 {
 		font-size: 0.8rem;
+	}
+}
+
+@media (max-width: 380px) {
+	.tm-result-overview .tm-title {
+		font-size: 1.1rem;
+	}
+
+	.tm-result-score .tm-tile__value {
+		width: 5.25rem;
+	}
+
+	.tm-result-overview__main > div:first-child {
+		min-width: 0;
 	}
 }
 

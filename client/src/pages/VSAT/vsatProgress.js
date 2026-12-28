@@ -1,5 +1,8 @@
 export const newAnswers = () => ({ trueFalse: {}, matching: {}, mcq: {}, shortAnswer: {} });
 
+export const topicCompletionPercent = (completed, total) =>
+	total ? Math.floor((completed * 100) / total) : 0;
+
 export function readAnswer({ type, sectionIndex, subIndex }, answers) {
 	const value = answers[type]?.[sectionIndex];
 	return type === "mcq" ? value?.[subIndex] : value;

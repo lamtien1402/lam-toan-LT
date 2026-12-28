@@ -71,6 +71,7 @@ const VSATManager = () => {
 			<header className="tm-pagehead vsat-admin-head">
 				<div><span className="tower-kicker">QUẢN TRỊ ĐỀ THI</span><h1 className="tm-title">Đề thi thử V-SAT</h1></div>
 				<Link className="tm-btn tm-btn--ghost" to="/admin/vsat/history">Lịch sử thi của học sinh</Link>
+				<Link className="tm-btn tm-btn--ghost" to="/admin/vsat/topics">Quản lý chủ đề</Link>
 				<button type="button" className="tm-btn tm-btn--primary" onClick={() => openForm(blankExam())}>+ Tạo đề V-SAT</button>
 			</header>
 			<section className="tm-sheet vsat-library">

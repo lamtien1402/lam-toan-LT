@@ -300,6 +300,10 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 			`}</style>
 
 			<div
+				className="tm-exam-start-dialog"
+				role="dialog"
+				aria-modal="true"
+				aria-label="Chuẩn bị làm bài"
 				style={{
 					position: "relative",
 					overflow: "hidden",
@@ -455,9 +459,10 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 				</div>
 
 				<div
+					className="tm-exam-start-actions"
 					style={{
 						display: "grid",
-						gridTemplateColumns: "1fr 1fr",
+						gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
 						gap: "0.75rem",
 					}}>
 					<button
@@ -2388,10 +2393,12 @@ const ExamTake = () => {
 											mobileNavRefs.current[index] = el;
 										}}
 										type="button"
+										aria-label={`Câu ${index + 1}`}
+										aria-current={isCurrent ? "step" : undefined}
 										onClick={() => goToQuestion(index)}
 										style={{
 											minWidth: "46px",
-											height: "36px",
+											height: "44px",
 											borderRadius: "10px",
 											border: navBorder,
 											background: navBackground,

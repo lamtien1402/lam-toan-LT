@@ -1,0 +1,284 @@
+.vsat-topics { gap: .9rem; }
+
+.vsat-topic-grade-options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .45rem .9rem;
+}
+
+.tm-tag.vsat-topic-grade-label {
+	background: #eaf2ff;
+	color: #29477c;
+	font-weight: 700;
+}
+
+.vsat-topic-card > .vsat-topic-grade-label {
+	align-self: center;
+	margin: 0 .75rem .55rem;
+}
+
+.vsat-my-progress .tm-stack { gap: .65rem; }
+.vsat-my-progress .tm-heading { margin: 0; }
+
+.vsat-progress-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+	gap: .75rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.vsat-progress-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: .65rem;
+	padding: .85rem;
+	overflow-wrap: anywhere;
+}
+
+.vsat-progress-card .tm-row__link { font-weight: 750; }
+.vsat-progress-card .tm-meta { margin-top: .15rem; }
+.vsat-progress-percent { color: #17663d; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vsat-progress-card .vsat-progress-percent { font-size: 1.45rem; }
+
+.vsat-progress-track {
+	grid-column: 1 / -1;
+	height: .45rem;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--tm-board-tint);
+}
+
+.vsat-progress-track span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: #379461;
+}
+
+.vsat-score-mobile-label { display: none; }
+
+@media (max-width: 600px) {
+	.vsat-progress-score-table,
+	.vsat-progress-score-table tbody {
+		display: block;
+		min-width: 0;
+	}
+
+	.vsat-progress-score-table thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.vsat-progress-score-table tbody tr {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: .55rem;
+		padding: .8rem;
+		border-bottom: 1px solid var(--tm-line);
+	}
+
+	.vsat-progress-score-table tbody tr:last-child { border-bottom: 0; }
+	.vsat-progress-score-table tbody td { padding: 0; border: 0; overflow-wrap: anywhere; font-size: .82rem; }
+	.vsat-progress-score-table tbody td:first-child { grid-column: 1 / -1; font-size: .95rem; font-weight: 700; }
+	.vsat-progress-score-table .vsat-progress-percent { white-space: normal; }
+	.vsat-score-mobile-label { display: block; margin-bottom: .12rem; color: var(--tm-muted); font-size: .72rem; }
+}
+
+.vsat-general-link {
+	background: var(--tm-chalk-yellow);
+	border-color: #d5ab41;
+	color: #26351f;
+	font-weight: 800;
+}
+
+.vsat-general-link:hover {
+	background: #ffe28a;
+	color: #26351f;
+}
+
+.vsat-general-link:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: -4px;
+}
+
+.vsat-topic-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+	gap: clamp(1.25rem, 2.6vw, 2.25rem);
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.vsat-topic-card {
+	--topic-art: #d2f2df;
+	--topic-mark: #237857;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	overflow: hidden;
+	background: #fff;
+	border: 2px solid var(--tm-line);
+	border-radius: 1rem;
+	color: var(--tm-ink);
+	text-decoration: none;
+	transition: box-shadow .18s ease, border-color .18s ease;
+}
+
+.vsat-topic-grid > li:nth-child(3n + 2) .vsat-topic-card { --topic-art: #e6defb; --topic-mark: #6044a2; }
+.vsat-topic-grid > li:nth-child(3n + 3) .vsat-topic-card { --topic-art: #ffebc9; --topic-mark: #8a5725; }
+
+.vsat-topic-card:hover,
+.vsat-topic-card:focus-visible {
+	border-color: var(--topic-mark);
+	box-shadow: 0 5px 15px #153f3324;
+}
+
+.vsat-topic-card__title {
+	margin: .7rem .75rem;
+	padding: .55rem .7rem;
+	border: 1px solid #e5a29b;
+	border-inline-start: 4px solid #bc3d34;
+	border-radius: .6rem;
+	background: #fff1ef;
+	color: #982b26;
+	font-size: clamp(1.3rem, 2vw, 1.7rem);
+	font-weight: 800;
+	line-height: 1.25;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.vsat-topic-art {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: clamp(.8rem, 3vw, 2.1rem);
+	min-height: 9rem;
+	margin-inline: .75rem;
+	padding: 1.1rem;
+	border-radius: .65rem;
+	background: radial-gradient(circle, #ffffffa0 1px, transparent 1.5px) 0 0 / 16px 16px, var(--topic-art);
+}
+
+.vsat-topic-art > span {
+	--angle: -12deg;
+	display: grid;
+	place-items: center;
+	width: 3.15rem;
+	height: 3.15rem;
+	border-radius: .75rem;
+	background: #ffffffc9;
+	color: var(--topic-mark);
+	font-family: Georgia, serif;
+	font-size: 1.85rem;
+	font-weight: 700;
+	box-shadow: 0 .22rem 0 #27453a1e;
+	transform: rotate(var(--angle));
+	animation: vsat-topic-float 5s ease-in-out 4;
+}
+
+.vsat-topic-art > span:nth-child(3) { --angle: -8deg; animation-delay: -1.35s; }
+
+.vsat-topic-progress {
+	display: grid;
+	justify-items: center;
+	gap: .35rem;
+	padding: .65rem .9rem;
+	min-width: 7.5rem;
+	border: 1px solid var(--tm-line);
+	border-radius: .85rem;
+	background: #fff;
+}
+
+.vsat-topic-clover {
+	--leaf-active: #23864f;
+	--leaf-inactive: #dce8df;
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	gap: .1rem;
+	width: 3.25rem;
+	aspect-ratio: 1;
+	margin-bottom: .15rem;
+}
+
+.vsat-topic-clover::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	left: calc(50% - .13rem);
+	width: .26rem;
+	height: 57%;
+	border-radius: 999px;
+	background: var(--leaf-inactive);
+	transform: rotate(13deg);
+	transform-origin: top center;
+}
+
+.vsat-topic-clover__leaf {
+	z-index: 1;
+	border-radius: 71% 65% 71% 12%;
+	background: linear-gradient(to top right, var(--leaf-active) var(--leaf-fill), var(--leaf-inactive) var(--leaf-fill));
+}
+
+.vsat-topic-clover__leaf:nth-child(1) { transform: rotate(-90deg); }
+.vsat-topic-clover__leaf:nth-child(3) { transform: rotate(180deg); }
+.vsat-topic-clover__leaf:nth-child(4) { transform: rotate(90deg); }
+
+.vsat-topic-progress[data-complete="true"] {
+	border-color: #57a474;
+	box-shadow: 0 0 0 3px #23864f26;
+}
+
+.vsat-topic-progress[data-complete="true"] .vsat-topic-clover::after { background: var(--leaf-active); }
+
+.vsat-topic-progress__text { display: grid; justify-items: center; line-height: 1.15; gap: .1rem; }
+.vsat-topic-progress__text strong { color: #17663d; font-size: clamp(2.35rem, 4vw, 3.15rem); font-weight: 850; font-variant-numeric: tabular-nums; }
+.vsat-topic-progress__text span { color: var(--tm-muted); font-size: .72rem; white-space: nowrap; }
+
+@keyframes vsat-topic-float {
+	50% { transform: translateY(-.42rem) rotate(calc(var(--angle) * -.5)); }
+}
+
+.vsat-topic-card__body { display: flex; flex: 1; flex-direction: column; padding: .75rem 1rem; }
+.vsat-topic-card__body > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem .8rem; margin-top: auto; color: var(--tm-muted); font-size: .88rem; }
+.vsat-topic-card__body strong { color: #176b55; }
+
+.vsat-topic-form { gap: .75rem; }
+.vsat-topic-form .tm-heading { margin: 0; }
+.vsat-topic-picker { min-width: 0; display: grid; gap: .55rem; border: 1px solid var(--tm-line); border-radius: .65rem; padding: .65rem; }
+.vsat-topic-picker legend { font-weight: 700; padding-inline: .3rem; }
+.vsat-topic-picker p { margin: 0; }
+.vsat-topic-picker__list { display: grid; max-height: 18rem; overflow: auto; }
+.vsat-topic-picker__choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .55rem; padding: .5rem .3rem; cursor: pointer; overflow-wrap: anywhere; }
+.vsat-topic-picker__choice + .vsat-topic-picker__choice { border-top: 1px solid var(--tm-line); }
+.vsat-topic-picker__choice input { margin-top: .25rem; }
+
+.vsat-topic-grid .vsat-topic-card[data-unstarted="true"] {
+	--topic-art: #e4e8ec;
+	--topic-mark: #657281;
+	background: #f4f6f8;
+	border-color: #c7cfd7;
+}
+
+.vsat-topic-card[data-unstarted="true"] .vsat-topic-progress__text strong { color: var(--tm-muted); }
+.vsat-topic-card[data-unstarted="true"] .vsat-topic-clover { --leaf-inactive: #d2d9df; }
+
+@media (max-width: 24rem) {
+	.vsat-topic-art { gap: .35rem; padding-inline: .35rem; }
+	.vsat-topic-art > span { flex: none; width: 1.85rem; height: 1.85rem; font-size: 1.2rem; }
+	.vsat-topic-progress { padding-inline: .6rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.vsat-topic-art > span { animation: none; }
+	.vsat-topic-card { transition: none; }
+}

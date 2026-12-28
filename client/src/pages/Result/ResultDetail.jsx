@@ -15,6 +15,7 @@ import {
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
+import ResultOverview from "../../components/ResultOverview";
 import EssayReview from "./EssayReview";
 
 const parseShortChars = (str = "") => {
@@ -534,24 +535,13 @@ const ResultDetail = () => {
 	};
 
 	const renderOverview = (stats, scoreLabel = "ĐIỂM") => (
-		<header className="tm-sheet tm-result-overview">
-			<div className="tm-result-overview__main">
-				<div>
-					<h1 className="tm-title">{result.exam.title}</h1>
-					<p className="tm-meta">
-						{!isLearner && <span>{result.student?.name}</span>}
-						<span>Nộp ngày {formatDate(result.createdAt)}</span>
-						<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
-					</p>
-				</div>
-				<div className="tm-result-stats">{stats}</div>
-				{renderToolbar()}
-			</div>
-			<div className="tm-result-score">
-				<span className="tm-tile__label">{scoreLabel}</span>
-				<strong className="tm-tile__value">{result.score}</strong>
-			</div>
-		</header>
+		<ResultOverview title={result.exam.title} stats={stats} actions={renderToolbar()}
+			score={result.score} scoreLabel={scoreLabel}
+			metadata={<>
+				{!isLearner && <span>{result.student?.name}</span>}
+				<span>Nộp ngày {formatDate(result.createdAt)}</span>
+				<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
+			</>} />
 	);
 
 	const renderWrongQuestionLinks = (items, targetPrefix) => (

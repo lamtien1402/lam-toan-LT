@@ -1,95 +1,187 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { ADMIN_ROLES, VSAT_ROLES } from "../../constants";
+import { ADMIN_ROLES, EXAM_HISTORY_ROLES, LEARNER_ROLES, VSAT_ROLES } from "../../constants";
 import { getParts } from "./vsatSections";
-import "./vsatList.css";
+import { topicCompletionPercent } from "./vsatProgress";
 import LoadingState from "../../components/LoadingState";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
+import VSATTopicGradeLabel from "./VSATTopicGradeLabel";
+import "./vsatTopics.css";
 
-const VSATList = () => {
+function TopicProgress({ completed, total }) {
+	const fraction = total ? completed / total : 0;
+	const percent = topicCompletionPercent(completed, total);
+
+	return (
+		<div className="vsat-topic-progress" data-complete={percent === 100}>
+			<div className="vsat-topic-clover" aria-hidden="true">
+				{[0, 1, 3, 2].map((leaf) => (
+					<span className="vsat-topic-clover__leaf" key={leaf}
+						style={{ "--leaf-fill": `${Math.max(0, Math.min(1, fraction * 4 - leaf)) * 100}%` }} />
+				))}
+			</div>
+			<div className="vsat-topic-progress__text">
+				<strong>{percent}%</strong>
+				<span>{percent === 100 ? "Đã hoàn thành" : completed ? "Hoàn thành" : "Chưa làm"}</span>
+			</div>
+		</div>
+	);
+}
+
+export default function VSATList() {
+	const { topicId } = useParams();
+	return <TopicList key={topicId ?? "topics"} topicId={topicId} />;
+}
+
+function TopicList({ topicId }) {
 	const { user } = useAuth();
 	const canTake = [...VSAT_ROLES, ...ADMIN_ROLES].includes(user?.role);
-	const [exams, setExams] = useState([]);
+	const canFilter = LEARNER_ROLES.includes(user?.role);
+	const [params, setParams] = useSearchParams();
+	const underHalf = canFilter && params.get("progress") === "under-50";
+	const [data, setData] = useState(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
 
 	useEffect(() => {
+		let current = true;
 		axiosClient
-			.get("/vsat")
-			.then(({ data }) => setExams(Array.isArray(data) ? data : []))
-			.catch((requestError) =>
-				setError(
-					getErrorMessage(requestError, "Chưa tải được danh sách đề VSAT"),
-				),
-			)
-			.finally(() => setLoading(false));
-	}, []);
+			.get(topicId ? `/vsat/topics/${encodeURIComponent(topicId)}` : "/vsat/topics")
+			.then((response) => { if (current) setData(response.data); })
+			.catch((requestError) => {
+				if (current) setError(getErrorMessage(requestError, "Chưa tải được chủ đề V-SAT"));
+			})
+			.finally(() => { if (current) setLoading(false); });
+		return () => { current = false; };
+	}, [topicId]);
+
+	const topics = !topicId && Array.isArray(data) ? data.filter(({ _id }) => _id !== "general") : [];
+	const visibleTopics = topics.filter(({ examCount, completedCount = 0 }) =>
+		!underHalf || (examCount > 0 && completedCount * 2 < examCount),
+	);
+
+	const filterByProgress = (enabled) => {
+		const next = new URLSearchParams(params);
+		if (enabled) next.set("progress", "under-50");
+		else next.delete("progress");
+		setParams(next, { preventScrollReset: true });
+	};
 
 	if (loading)
 		return (
 			<div className="tm-page">
-				<LoadingState message="Đang tải đề thi VSAT..." />
+				<LoadingState message={topicId ? "Đang tải đề thi V-SAT..." : "Đang tải chủ đề V-SAT..."} />
 			</div>
 		);
 
 	return (
-		<div className="tm-page vsat-list-page">
-			<header className="tm-pagehead vsat-admin-head">
+		<div className="tm-page tm-exam-room">
+			<header className="tm-pagehead">
 				<div>
-					<span className="tower-kicker">LUYỆN THI · MÔN TOÁN</span>
-					<h1 className="tm-title">Thi thử V-SAT</h1>
+					{topicId && <Link className="tm-textlink" to="/vsat">← Phòng thi thử V-SAT</Link>}
+					<h1 className="tm-title">{topicId ? data?.title || "Chủ đề V-SAT" : "Phòng thi thử V-SAT"}</h1>
+					{topicId && <VSATTopicGradeLabel grades={data?.grades} />}
 				</div>
-				{ADMIN_ROLES.includes(user?.role) && (
-					<Link to="/admin/vsat?new=1" className="tm-btn tm-btn--primary">+ Tạo đề V-SAT</Link>
-				)}
+				<div className="tm-actions">
+					{EXAM_HISTORY_ROLES.includes(user?.role) && (
+						<Link to="/vsat/my-progress" className="tm-btn tm-btn--primary">Tiến độ của tôi</Link>
+					)}
+					{topicId && topicId !== "general" && (
+						<Link to="/vsat/topics/general" className="tm-btn vsat-general-link">
+							Đề thi thử tổng hợp <span aria-hidden="true">→</span>
+						</Link>
+					)}
+					{ADMIN_ROLES.includes(user?.role) && <>
+						<Link to="/admin/vsat/topics" className="tm-btn tm-btn--ghost">Quản lý chủ đề</Link>
+						<Link to="/admin/vsat?new=1" className="tm-btn tm-btn--primary">+ Tạo đề V-SAT</Link>
+					</>}
+				</div>
 			</header>
-			{error ? <div className="tower-error" role="alert">{error}</div> : exams.length ? (
-				<div className="vsat-exam-grid">
-					{exams.map((exam, index) => {
+			{error ? <div className="tower-error" role="alert">{error}</div> : !topicId ? (
+				<section className="tm-stack vsat-topics">
+					<div className="tm-pagehead">
+						<div className="tm-actions">
+							<h2 className="tm-heading">Rèn luyện theo chủ đề</h2>
+							{canFilter && topics.length > 0 && <div className="tm-actions" role="group" aria-label="Lọc theo tiến độ">
+								<button type="button" className={`tm-btn tm-btn--${underHalf ? "ghost" : "primary"}`}
+									aria-pressed={!underHalf} onClick={() => filterByProgress(false)}>Tất cả</button>
+								<button type="button" className={`tm-btn tm-btn--${underHalf ? "primary" : "ghost"}`}
+									aria-pressed={underHalf} onClick={() => filterByProgress(true)}>Hoàn thành dưới 50%</button>
+							</div>}
+						</div>
+						<Link to="/vsat/topics/general" className="tm-btn vsat-general-link">
+							Đề thi thử tổng hợp <span aria-hidden="true">→</span>
+						</Link>
+					</div>
+					{visibleTopics.length ? <ul className="vsat-topic-grid">
+						{visibleTopics.map(({ _id, title, grades, examCount, completedCount = 0 }) => (
+							<li key={_id}>
+								<Link className="vsat-topic-card" data-unstarted={completedCount === 0} to={`/vsat/topics/${_id}`}>
+									<h3 className="vsat-topic-card__title">{title}</h3>
+									<VSATTopicGradeLabel grades={grades} />
+									<div className="vsat-topic-art">
+										<span aria-hidden="true">π</span>
+										<TopicProgress completed={completedCount} total={examCount} />
+										<span aria-hidden="true">∫</span>
+									</div>
+									<div className="vsat-topic-card__body">
+										<div>
+											<span>{examCount ? `Đã nộp ${completedCount}/${examCount} đề` : "Chưa có đề đang mở"}</span>
+											<strong>Vào phòng <span aria-hidden="true">→</span></strong>
+										</div>
+									</div>
+								</Link>
+							</li>
+						))}
+					</ul> : <p className="tm-state" role="status">
+						{underHalf && topics.length ? "Không có chủ đề nào hoàn thành dưới 50%." : "Chưa có phòng luyện tập V-SAT."}
+					</p>}
+				</section>
+			) : data?.exams.length ? (
+				<ul className="tm-exam-grid">
+					{data.exams.map((exam, index) => {
+						const topicQuery = `?topic=${encodeURIComponent(topicId)}`;
 						const featured = index === 0;
 						const parts = exam.sections ? getParts(exam.sections) : [];
 						return (
-							<article key={exam._id} className={`vsat-exam-card${featured ? " vsat-featured" : ""}`}>
-								<div className="vsat-exam-card__body">
-									<div className="vsat-exam-card__meta">
-										<span>{featured ? "✦ ĐỀ MỚI NHẤT" : "ĐỀ LUYỆN TẬP"}</span>
-										{exam.latestScore != null && <strong>Lần gần nhất {exam.latestScore}/{exam.maxScore}</strong>}
+							<li key={exam._id} data-exam-status="open"
+								className={`tm-exam-card${canTake && !exam.latestAttemptId ? " tm-exam-card--unattempted" : ""}`}>
+								<h2 className="tm-exam-card__title"><span className="tm-exam-card__clover" aria-hidden="true">🍀</span>{exam.title}</h2>
+								<div className="tm-exam-card__info">
+									<div className="tm-meta tm-exam-card__meta">
+										{featured && <strong className="tm-exam-card__status">Đề mới nhất</strong>}
+										<span>{exam.questionCount} câu</span>
+										<span>{exam.durationMinutes} phút</span>
+										<span>{exam.maxScore} điểm</span>
 									</div>
-									<h2>{exam.title}</h2>
-									{exam.description && <p>{exam.description}</p>}
-									<div className="vsat-exam-card__stats">
-										<span><b>{exam.questionCount}</b> câu</span>
-										<span><b>{exam.durationMinutes}</b> phút</span>
-										<span><b>{exam.maxScore}</b> điểm</span>
+									{exam.description && <p className="tm-exam-card__description">{exam.description}</p>}
+									<div className="tm-meta tm-exam-card__meta">
+										{parts.map((part) => <span className="tm-tag" key={part.type}>{part.label} · {part.rows.length}</span>)}
 									</div>
-									<div className="vsat-part-tags">
-										{parts.map((part) => <span key={part.type}>{part.label} · {part.rows.length}</span>)}
-									</div>
+									{exam.latestScore != null && <p className="tm-exam-card__history">Lần gần nhất <strong>{exam.latestScore}/{exam.maxScore} điểm</strong></p>}
 								</div>
-								<div className="vsat-card-action">
+								<div className="tm-exam-card__actions">
 									{canTake && exam.latestAttemptId && (
-										<Link className="tm-textlink" to={`/vsat/results/${exam.latestAttemptId}`}>Xem bài lần trước</Link>
+										<Link className="tm-btn tm-exam-card__history-link" to={`/vsat/results/${exam.latestAttemptId}${topicQuery}`}>Xem bài lần trước</Link>
 									)}
 									{canTake ? (
-										<Link className="tm-btn tm-btn--primary" to={`/vsat/${exam._id}/take`}>
-											{exam.latestScore == null ? "Bắt đầu làm đề" : "Làm lại đề"} <span aria-hidden="true">→</span>
+										<Link className={`tm-btn tm-exam-card__${exam.latestAttemptId ? "retry" : "start"}`} to={`/vsat/${exam._id}/take${topicQuery}`}>
+											{exam.latestAttemptId ? "Làm bài thi lại" : "Vào Thi Ngay"}
 										</Link>
 									) : <small>Bạn cần được cấp quyền V-SAT để làm bài.</small>}
 								</div>
-							</article>
+							</li>
 						);
 					})}
-				</div>
+				</ul>
 			) : (
 				<div className="tower-empty">
-					<h2>Chưa có đề V-SAT đang mở</h2>
-					<p>Bạn có thể quay lại sau khi giáo viên mở đề.</p>
+					<h2>{topicId === "general" ? "Chưa có đề tổng hợp đang mở" : "Chủ đề này chưa có đề đang mở"}</h2>
+					<Link className="tm-textlink" to="/vsat">Chọn chủ đề khác</Link>
 				</div>
 			)}
 		</div>
 	);
-};
-
-export default VSATList;
+}

@@ -35,10 +35,12 @@ const TowerList = lazy(() => import("./pages/Tower/TowerList"));
 const TowerDetail = lazy(() => import("./pages/Tower/TowerDetail"));
 const TowerManager = lazy(() => import("./pages/Tower/TowerManager"));
 const VSATList = lazy(() => import("./pages/VSAT/VSATList"));
+const VSATMyProgress = lazy(() => import("./pages/VSAT/VSATMyProgress"));
 const VSATTake = lazy(() => import("./pages/VSAT/VSATTake"));
 const VSATResult = lazy(() => import("./pages/VSAT/VSATResult"));
 const VSATAdminHistory = lazy(() => import("./pages/VSAT/VSATAdminHistory"));
 const VSATManager = lazy(() => import("./pages/VSAT/VSATManager"));
+const VSATTopicManager = lazy(() => import("./pages/VSAT/VSATTopicManager"));
 const SubjectComingSoon = lazy(() => import("./pages/SubjectComingSoon"));
 
 const teacherOnly = (element) => (
@@ -138,6 +140,9 @@ function App() {
 						path="vsat"
 						element={<VSATList />}
 					/>
+					<Route path="vsat/topics/:topicId" element={<VSATList />} />
+					<Route path="vsat/my-progress"
+						element={<ProtectedRoute allowedRoles={[...EXAM_HISTORY_ROLES, ...ADMIN_ROLES]}><VSATMyProgress /></ProtectedRoute>} />
 					<Route
 						path="vsat/:id/take"
 						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATTake /></ProtectedRoute>}
@@ -171,6 +176,7 @@ function App() {
 						element={adminOnly(<VSATAdminHistory />)}
 					/>
 					<Route path="admin/vsat/history/:id" element={adminOnly(<VSATResult management />)} />
+					<Route path="admin/vsat/topics" element={adminOnly(<VSATTopicManager />)} />
 					<Route
 						path="admin/vsat"
 						element={adminOnly(<VSATManager />)}

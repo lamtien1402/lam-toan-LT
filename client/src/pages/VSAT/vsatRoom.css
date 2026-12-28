@@ -32,7 +32,15 @@ body:has(> .vsat-room) .tm-shell { display: none; }
 .vsat-room .vsat-paper h2 span { color: #5c49a4; border-right: 1px solid #ccd5e2; padding-right: .65rem; }
 .vsat-room .vsat-paper h2 small { margin-left: auto; font-size: .85rem; color: #576b7d; font-weight: 500; }
 .vsat-room-item { min-width: 0; background: #fff; padding: 1.35rem 1.5rem; border: 1px solid #cfdbe3; border-radius: 16px; }
-.vsat-room-item[data-current=true] { border-color: #589b88; box-shadow: 0 0 0 2px #1f866713; }
+.vsat-room-item[data-type], .vsat-review-item[data-type] { border-inline-start: 4px solid var(--vsat-part-accent, #589b88); }
+[data-type="mcq"] { --vsat-part-accent: #2563eb; }
+[data-type="trueFalse"] { --vsat-part-accent: #7c3aed; }
+[data-type="matching"] { --vsat-part-accent: #c26a1b; }
+[data-type="shortAnswer"] { --vsat-part-accent: #0f766e; }
+.vsat-room-item[data-current=true] { box-shadow: 0 0 0 2px #1f866730; }
+.vsat-exam-entry { gap: .8rem; }
+.vsat-exam-entry p { margin: 0; }
+.vsat-exam-entry .tm-title { margin-top: .35rem; overflow-wrap: anywhere; }
 .vsat-mark { margin-left: auto; color: #546371; }
 .vsat-mark[aria-pressed=true] { border-color: #e8b350; background: #fff6de; color: #8d5004; }
 .vsat-nav { display: flex; flex-direction: column; width: clamp(15rem,22vw,300px); padding: .85rem; }
@@ -90,13 +98,15 @@ body:has(> .vsat-room) .tm-shell { display: none; }
 	.vsat-nav-list button { gap: .32rem; }
 }
 @media (max-width: 768px) {
-	.vsat-room-top { justify-content: space-between; padding: .42rem .55rem; gap: .2rem; }
+	.vsat-room-top { justify-content: space-between; flex-wrap: wrap; padding: .42rem .55rem; gap: .2rem .35rem; }
+	.vsat-room-top > .vsat-room-title { order: -1; flex: 1 0 100%; }
 	.vsat-room-top > a { padding: .3rem; font-size: 1.25rem; }
 	.vsat-room-top button, .vsat-room-top time { padding: .46rem .52rem; font-size: .8rem; }
+	.vsat-room-top button { min-height: 2.75rem; }
 	.vsat-room-top time { font-size: .94rem; }
 	.vsat-room-top:has(.vsat-retry) { flex-wrap: wrap; }
 	.vsat-room-body { padding: 0; gap: 0; flex-direction: column; }
-	.vsat-room .vsat-paper { padding: .6rem; background: transparent; border: none; border-radius: 0; }
+	.vsat-room .vsat-paper { padding: .6rem; background: transparent; border: none; border-radius: 0; overflow-x: hidden; }
 	.vsat-room-item { padding: .95rem; border-radius: .85rem; }
 	.vsat-mark { padding: .36rem .42rem; font-size: .78rem; }
 	.vsat-nav { width: 100%; flex: none; gap: .35rem; padding: .5rem .65rem calc(.55rem + env(safe-area-inset-bottom,0px)); border-radius: 0; border-width: 1px 0 0; box-shadow: 0 -4px 14px #0f172a10; }
@@ -116,6 +126,21 @@ body:has(> .vsat-room) .tm-shell { display: none; }
 	:is(.vsat-room,.vsat-review) .vsat-mcq-options { grid-template-columns: minmax(0,1fr); gap: .62rem; }
 	:is(.vsat-room,.vsat-review) .vsat-match-live-row { padding: .55rem .4rem; font-size: 1rem; }
 	:is(.vsat-room,.vsat-review) .vsat-live-group__passage { font-size: 1rem; }
+}
+@media (max-width: 480px) {
+	:is(.vsat-room,.vsat-review) .vsat-match-table { grid-template-columns: minmax(0, 1fr); }
+	:is(.vsat-room,.vsat-review) .vsat-match-table__column + .vsat-match-table__column {
+		border-left: 0;
+		border-top: 1px solid var(--tm-line);
+	}
+	:is(.vsat-room,.vsat-review) .vsat-match-table__column:first-child .vsat-match-live-row {
+		grid-template-columns: auto minmax(0, 1fr) minmax(3.1rem, auto);
+	}
+	:is(.vsat-room,.vsat-review) .vsat-match-live-row select {
+		grid-column: 3;
+		width: 100%;
+		padding-inline: .3rem;
+	}
 }
 @media (max-width: 768px) and (max-height: 520px) {
 	.vsat-nav-head { display: none; }
