@@ -8069,9 +8069,12 @@ textarea.tm-input {
 .tm-answer--selected.tm-answer--wrong > .tm-bubble { outline-color: var(--tm-red-pen); }
 .tm-exam-bank__shell [data-selected=true],
 .tm-exam-pdf__shell :is(.tm-exam-pdf__answer-choice,.tm-exam-pdf__tf-choice)[aria-pressed=true] {
-	outline: 2px solid #207250;
+	outline: 2px solid var(--tm-tf-choice-active, #207250);
 	outline-offset: 1px;
 	font-weight: 750;
+}
+[data-tf-value="false"] {
+	--tm-tf-choice-active: #b4232a;
 }
 .tm-exam-bank__shell select[data-selected=true] { background: #e4f5eb; color: #134e35; }
 
@@ -8098,6 +8101,80 @@ textarea.tm-input {
 
 .tm-bank-tf-text--mobile {
 	flex-basis: 100%;
+}
+
+.tm-exam-section {
+	--section-ink: #14514a;
+	--section-bg: #e7f5f2;
+	--section-line: #aed8cf;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .4rem .65rem;
+	margin: 0;
+	padding: .55rem .75rem;
+	border: 1px solid var(--section-line);
+	border-inline-start: 4px solid var(--section-ink);
+	border-radius: .6rem;
+	background: var(--section-bg);
+	color: var(--section-ink);
+	font-size: 1.08rem;
+	font-weight: 800;
+	line-height: 1.35;
+}
+
+.tm-exam-section[data-type="mcq"] {
+	--section-ink: #23469a;
+	--section-bg: #edf3ff;
+	--section-line: #b9cbf1;
+}
+
+.tm-exam-section:is([data-type="tf"], [data-type="trueFalse"]) {
+	--section-ink: #57338f;
+	--section-bg: #f2ecfc;
+	--section-line: #d6c4ec;
+}
+
+.tm-exam-section[data-type="matching"] {
+	--section-ink: #874319;
+	--section-bg: #fff2e6;
+	--section-line: #efd0b3;
+}
+
+.tm-exam-section[data-type="essay"] {
+	--section-ink: #7c3059;
+	--section-bg: #fcedf5;
+	--section-line: #e9c1d7;
+}
+
+.tm-exam-section__part {
+	flex: none;
+	padding: .18rem .48rem;
+	border-radius: .35rem;
+	background: var(--section-ink);
+	color: #fff;
+	white-space: nowrap;
+}
+
+.tm-exam-section__title {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.tm-exam-section__count {
+	margin-inline-start: auto;
+	font-size: .82rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.tm-exam-section--compact {
+	align-self: flex-start;
+	gap: .32rem .45rem;
+	max-width: 100%;
+	margin-bottom: .55rem;
+	padding: .3rem .45rem;
+	font-size: .88rem;
 }
 
 .tm-bank-tf-actions {

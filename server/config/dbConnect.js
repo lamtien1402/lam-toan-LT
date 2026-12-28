@@ -7,7 +7,7 @@ const connect = async () => {
 	try {
 		const conn = await mongoose.connect(MONGO_URI, {
 			maxPoolSize: 10, // Maintain up to 10 socket connections
-			serverSelectionTimeoutMS: 5000, // Keep trying to send operations for 5 seconds
+			serverSelectionTimeoutMS: 15000, // Give Atlas time to select a server during startup.
 			socketTimeoutMS: 45000, // Close sockets after 45 seconds of inactivity
 			bufferCommands: false, // Disable mongoose buffering
 			allowPartialTrustChain: true, // Allow partial trust chain for MongoDB Atlas

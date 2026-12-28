@@ -1,7 +1,7 @@
 export const questionTypes = [
 	{ type: "trueFalse", label: "Đúng / Sai", hint: "4 mệnh đề" },
-	{ type: "matching", label: "Nối cột", hint: "4 ý · 6 lựa chọn" },
 	{ type: "mcq", label: "Trắc nghiệm", hint: "4 phương án" },
+	{ type: "matching", label: "Nối cột", hint: "4 ý · 6 lựa chọn" },
 	{ type: "shortAnswer", label: "Trả lời ngắn", hint: "Nhập đáp án" },
 ];
 

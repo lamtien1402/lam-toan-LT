@@ -2,19 +2,39 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import Swal from "sweetalert2";
+import ExamSectionLabel from "../../components/ExamSectionLabel";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
+import { confirmDialog } from "../../services/dialogs";
 import { getParts } from "./vsatSections";
 import { answerProgress, changeAnswer, newAnswers, readAnswer } from "./vsatProgress";
 import VSATQuestion from "./VSATQuestion";
 import "./vsatRoom.css";
 
 const mobileQuery = "(max-width: 768px)";
+const questionOrderVersion = 2;
 const formatTimer = (n) => [Math.floor(n / 60), n % 60].map((v) => String(v).padStart(2, "0")).join(":");
 
-function loadSession(key) {
-	try { return JSON.parse(sessionStorage.getItem(key)) || {}; }
-	catch { return {}; }
+function loadSession(key, sections) {
+	try {
+		const saved = JSON.parse(sessionStorage.getItem(key));
+		if (!saved || saved.questionOrderVersion === questionOrderVersion) return saved || {};
+
+		// Đáp án lưu theo dạng; chỉ đổi số câu đang mở và các câu đánh dấu từ thứ tự cũ.
+		const tfCount = sections.trueFalse?.length ?? 0;
+		const matchingCount = sections.matching?.length ?? 0;
+		const mcqCount = (sections.mcqGroups || []).reduce((count, group) => count + (group.questions?.length ?? 0), 0);
+		const remap = (number) => {
+			if (!Number.isInteger(number) || number <= tfCount) return number;
+			if (number <= tfCount + matchingCount) return number + mcqCount;
+			if (number <= tfCount + matchingCount + mcqCount) return number - matchingCount;
+			return number;
+		};
+		return { ...saved, active: remap(saved.active), flags: (saved.flags || []).map(remap) };
+	} catch {
+		return {};
+	}
 }
 
 // Việc đếm giây không cần dựng lại toàn bộ công thức trong đề.
@@ -79,7 +99,7 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 	const navigate = useNavigate();
 	const path = `/vsat/${exam._id}`;
 	const cacheKey = `vsat:attempt:${attempt._id}`;
-	const [session] = useState(() => loadSession(cacheKey));
+	const [session] = useState(() => loadSession(cacheKey, exam.sections));
 	const [answers, setAnswers] = useState(() => ({ ...newAnswers(), ...(session.pending || attempt.answers) }));
 	const [flags, setFlags] = useState(session.flags || []);
 	const [active, setActive] = useState(session.active || 1);
@@ -99,6 +119,7 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 	const latest = useRef(answers);
 	const queue = useRef(Promise.resolve());
 	const submittingRef = useRef(false);
+	const confirmingRef = useRef(false);
 	const parts = useMemo(() => getParts(exam.sections), [exam.sections]);
 	const rows = useMemo(() => parts.flatMap((part) => part.rows.map((row) => ({
 		...row, progress: answerProgress(row, readAnswer(row, answers)),
@@ -131,7 +152,10 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 	useEffect(() => {
 		if (submittingRef.current) return;
 		try {
-			sessionStorage.setItem(cacheKey, JSON.stringify({ active, auto, flags, pending: saving === "saved" ? undefined : answers }));
+			sessionStorage.setItem(cacheKey, JSON.stringify({
+				questionOrderVersion, active, auto, flags,
+				pending: saving === "saved" ? undefined : answers,
+			}));
 		} catch { /* Vẫn lưu trên máy chủ khi trình duyệt chặn bộ nhớ. */ }
 	}, [cacheKey, active, auto, flags, answers, saving]);
 
@@ -169,14 +193,31 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 
 	const expire = useCallback(() => {
 		setExpired(true);
+		if (confirmingRef.current) Swal.close();
 		submit();
 	}, [submit]);
 
-	function confirmSubmit() {
+	async function confirmSubmit() {
+		if (submittingRef.current || confirmingRef.current) return;
 		clearTimeout(advance.current);
 		const pending = rows.length - completed;
-		const notice = pending ? `Bạn còn ${pending} câu chưa hoàn thành. ` : "";
-		if (!remaining() || window.confirm(notice + "Nộp bài và xem kết quả?")) submit();
+		if (!remaining() || pending === 0) {
+			submit();
+			return;
+		}
+
+		confirmingRef.current = true;
+		try {
+			const confirmed = await confirmDialog({
+				title: "Bạn chưa hoàn thành bài làm",
+				text: `Còn ${pending} câu chưa hoàn thành. Bạn vẫn muốn nộp bài?`,
+				confirmText: "Vẫn nộp bài",
+				icon: "question",
+			});
+			if (confirmed) submit();
+		} finally {
+			confirmingRef.current = false;
+		}
 	}
 
 	function goTo(number) {
@@ -207,6 +248,7 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 		const marked = flags.includes(number);
 		return (
 			<div id={`vsat-item-${number}`} key={number} className="vsat-room-item" data-type={row.type} data-current={number === active}>
+				{mobile && <ExamSectionLabel as="h2" type={row.type} part={`Phần ${row.roman}`} title={row.label} compact />}
 				<VSATQuestion row={row} value={readAnswer(row, answers)} single={mobile}
 					onFocus={() => { clearTimeout(advance.current); setActive(number); }}
 					onAnswer={(value, item) => choose(row, value, item)}
@@ -241,7 +283,7 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 				<main className="vsat-paper" ref={main} inert={submitting || expired}>
 					{mobile ? renderRow(rows[active - 1]) : parts.map((part) => (
 						<section key={part.type}>
-							<h2><span>Phần {part.roman}</span> {part.label} <small>{part.rows.length} câu</small></h2>
+							<ExamSectionLabel as="h2" type={part.type} part={`Phần ${part.roman}`} title={part.label} count={part.rows.length} />
 							{part.rows.map(renderRow)}
 						</section>
 					))}

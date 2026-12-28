@@ -47,7 +47,7 @@ export default function VSATQuestion({ row, value: studentValue, onAnswer, onFoc
 							<div className="vsat-truefalse-row" key={i}>
 								<span>{TF_SUB_LABELS[i]})</span><div><MathText>{statement.content}</MathText></div>
 								{[true, false].map((choice) => (
-									<label className={value?.[i] === choice ? "is-selected" : ""} key={String(choice)}
+									<label className={value?.[i] === choice ? "is-selected" : ""} key={String(choice)} data-tf-value={String(choice)}
 										data-check={checkChoice(choice, i)}>
 										<input type="radio" name={`${radioGroup}-${i}`} disabled={!choose}
 											aria-label={`Câu ${number}, ý ${TF_SUB_LABELS[i]}, ${choice ? "Đúng" : "Sai"}`}

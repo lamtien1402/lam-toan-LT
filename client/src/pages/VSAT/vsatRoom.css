@@ -26,11 +26,8 @@ body:has(> .vsat-room) .tm-shell { display: none; }
 	min-width: 0; min-height: 0; background: #fff; border: 1px solid #cbd5e1;
 	border-radius: 14px; box-shadow: 0 2px 8px #0f172a0d;
 }
-.vsat-room .vsat-paper { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 1.5rem clamp(.85rem,2vw,1.75rem) 30vh; scroll-padding-top: 1.2rem; }
-.vsat-room .vsat-paper > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; max-width: 1040px; margin: 0 auto 2rem; }
-.vsat-room .vsat-paper h2 { display: flex; gap: .65rem; align-items: center; font-size: 1.15rem; font-weight: 700; }
-.vsat-room .vsat-paper h2 span { color: #5c49a4; border-right: 1px solid #ccd5e2; padding-right: .65rem; }
-.vsat-room .vsat-paper h2 small { margin-left: auto; font-size: .85rem; color: #576b7d; font-weight: 500; }
+.vsat-room .vsat-paper { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 1.1rem clamp(.75rem,1.2vw,1.25rem) 30vh; scroll-padding-top: 1.2rem; }
+.vsat-room .vsat-paper > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; margin: 0 0 2rem; }
 .vsat-room-item { min-width: 0; background: #fff; padding: 1.35rem 1.5rem; border: 1px solid #cfdbe3; border-radius: 16px; }
 .vsat-room-item[data-type], .vsat-review-item[data-type] { border-inline-start: 4px solid var(--vsat-part-accent, #589b88); }
 [data-type="mcq"] { --vsat-part-accent: #2563eb; }
@@ -66,6 +63,7 @@ body:has(> .vsat-room) .tm-shell { display: none; }
 :is(.vsat-room,.vsat-review) .vsat-live-question__title > span,
 :is(.vsat-room,.vsat-review) .vsat-live-question__title > small { font-size: .85rem; color: #446055; }
 :is(.vsat-room,.vsat-review) .vsat-live-question__prompt { font-size: 1.18rem; line-height: 1.72; padding-block: .25rem; }
+.vsat-room .vsat-live-question__prompt { font-size: 1.25rem; }
 :is(.vsat-room,.vsat-review) .vsat-live-group__passage { margin-bottom: 1rem; border-radius: .65rem; font-size: 1.06rem; }
 :is(.vsat-room,.vsat-review) .vsat-truefalse-row { grid-template-columns: 1.6rem minmax(0,1fr) 5rem 5rem; gap: .65rem; }
 :is(.vsat-room,.vsat-review) .vsat-truefalse-row > div,
@@ -76,6 +74,10 @@ body:has(> .vsat-room) .tm-shell { display: none; }
 :is(.vsat-room,.vsat-review) .vsat-match-live-row select,
 :is(.vsat-room,.vsat-review) .vsat-short-answer input { font-size: 1rem; min-height: 44px; min-width: 0; }
 :is(.vsat-room,.vsat-review) .vsat-truefalse-row > label.is-selected { background: #235e49; border-color: #235e49; color: white; }
+.vsat-room .vsat-truefalse-row > label.is-selected[data-tf-value="false"] {
+	background: var(--tm-tf-choice-active);
+	border-color: var(--tm-tf-choice-active);
+}
 :is(.vsat-room,.vsat-review) .vsat-match-table__head,
 :is(.vsat-room,.vsat-review) .vsat-short-answer > span { font-size: .94rem; }
 :is(.vsat-room,.vsat-review) .vsat-mcq-options { gap: .8rem; margin-top: 1rem; }

@@ -3,6 +3,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
+import ExamSectionLabel from "../../components/ExamSectionLabel";
 import QuestionPalette from "../../components/QuestionPalette";
 import { confirmDialog } from "../../services/dialogs";
 import { getErrorMessage } from "../../services/apiError";
@@ -1370,15 +1371,7 @@ const ExamTake = () => {
 
 							{mcqSheet.length > 0 && (
 								<div style={{ marginBottom: "1rem" }}>
-									<div
-										style={{
-											fontSize: "0.85rem",
-											fontWeight: 700,
-											color: "#164e3f",
-											marginBottom: "0.45rem",
-										}}>
-										Phần I. Trắc nghiệm 4 lựa chọn
-									</div>
+									<ExamSectionLabel as="h3" type="mcq" part="Phần I" title="Trắc nghiệm 4 lựa chọn" compact />
 									<div
 										className="tm-exam-pdf__answer-grid"
 										style={{
@@ -1432,15 +1425,7 @@ const ExamTake = () => {
 
 							{tfSheet.length > 0 && (
 								<div style={{ marginBottom: "1rem" }}>
-									<div
-										style={{
-											fontSize: "0.85rem",
-											fontWeight: 700,
-											color: "#164e3f",
-											marginBottom: "0.45rem",
-										}}>
-										Phần II. Câu hỏi Đúng / Sai
-									</div>
+									<ExamSectionLabel as="h3" type="tf" part="Phần II" title="Câu hỏi Đúng / Sai" compact />
 									<div
 										style={{
 											display: "flex",
@@ -1486,6 +1471,7 @@ const ExamTake = () => {
 																			type="button"
 																			className="tm-exam-pdf__tf-choice"
 																			aria-pressed={active}
+																			data-tf-value={choice === "S" ? "false" : "true"}
 																			onClick={() =>
 																				handleSelectPdfTf(
 																					item.number,
@@ -1497,9 +1483,9 @@ const ExamTake = () => {
 																				padding: "0.12rem 0.5rem",
 																				borderRadius: "5px",
 																				border: active
-																					? "1px solid #164e3f"
+																					? "1px solid var(--tm-tf-choice-active, #164e3f)"
 																					: "1px solid #cbd5e1",
-																				background: active ? "#164e3f" : "#fff",
+																				background: active ? "var(--tm-tf-choice-active, #164e3f)" : "#fff",
 																				color: active ? "#fff" : "#1e293b",
 																				fontSize: "0.78rem",
 																				fontWeight: 600,
@@ -1521,15 +1507,7 @@ const ExamTake = () => {
 
 							{shortSheet.length > 0 && (
 								<div>
-									<div
-										style={{
-											fontSize: "0.85rem",
-											fontWeight: 700,
-											color: "#164e3f",
-											marginBottom: "0.45rem",
-										}}>
-										Phần III. Trả lời ngắn
-									</div>
+									<ExamSectionLabel as="h3" type="short" part="Phần III" title="Trả lời ngắn" compact />
 									<div
 										style={{
 											display: "flex",
@@ -1647,9 +1625,9 @@ const ExamTake = () => {
 		const accent = QUESTION_CARD_ACCENTS[q.type || "mcq"] || QUESTION_CARD_ACCENTS.mcq;
 		const presentTypes = [...new Set(bankQuestions.map((item) => item.type || "mcq"))];
 		const typePosition = presentTypes.indexOf(qType);
-		const sectionTitle = presentTypes.length === 1
-			? `Dạng I. ${BANK_TYPE_LABELS[qType] || "Câu hỏi"}`
-			: `Phần ${ROMAN_NUMERALS[typePosition] || typePosition + 1}. ${BANK_TYPE_LABELS[qType] || "Câu hỏi"}`;
+		const sectionPart = presentTypes.length === 1
+			? "Dạng I"
+			: `Phần ${ROMAN_NUMERALS[typePosition] || typePosition + 1}`;
 		const questionImage = q.image || q.imageUrl || q.img;
 		const optionLayout = getBankOptionLayout(q.options, mobileSingle);
 		const isStacked = optionLayout.mode === "stack";
@@ -1697,20 +1675,7 @@ const ExamTake = () => {
 					flexDirection: "column",
 					flexShrink: 0,
 				}}>
-				<div style={{
-					marginBottom: "0.5rem",
-					padding: "0.28rem 0.5rem",
-					borderRadius: "6px",
-					borderLeft: `3px solid ${accent.border}`,
-					background: accent.background,
-					color: accent.text,
-					fontSize: "0.78rem",
-					fontWeight: 700,
-					lineHeight: 1.35,
-					width: "fit-content",
-					maxWidth: "100%",
-					boxSizing: "border-box",
-				}}>{sectionTitle}</div>
+				<ExamSectionLabel type={qType} part={sectionPart} title={BANK_TYPE_LABELS[qType] || "Câu hỏi"} compact />
 				<div
 					style={{
 						display: "flex",
@@ -1799,7 +1764,7 @@ const ExamTake = () => {
 				<div
 					className="tm-math-scroll"
 					style={{
-						fontSize: mobileSingle ? "1.08rem" : "1.18rem",
+						fontSize: mobileSingle ? "1.08rem" : "1.25rem",
 						lineHeight: 1.68,
 						color: "#0f172a",
 						marginBottom: "1rem",
@@ -1881,6 +1846,7 @@ const ExamTake = () => {
 													}
 													aria-pressed={active}
 													data-selected={active}
+													data-tf-value={opt.value}
 													onClick={() =>
 														handleSelectBankTf(qId, stmt.key, opt.value, index)
 													}
@@ -1888,9 +1854,9 @@ const ExamTake = () => {
 														padding: "0.35rem 0.85rem",
 														borderRadius: "8px",
 														border: active
-															? "2px solid #166534"
+															? "2px solid var(--tm-tf-choice-active, #166534)"
 															: "1px solid #cbd5e1",
-														background: active ? "#166534" : "#ffffff",
+														background: active ? "var(--tm-tf-choice-active, #166534)" : "#ffffff",
 														color: active ? "#ffffff" : "#0f172a",
 														fontWeight: 700,
 														cursor: "pointer",
@@ -2494,17 +2460,15 @@ const ExamTake = () => {
 							background: "#ffffff",
 							borderRadius: "14px",
 							border: "1px solid #cbd5e1",
-							padding: "1.5rem 1.75rem 2.5rem",
+							padding: "1.1rem clamp(0.75rem, 1.2vw, 1.25rem) 2.5rem",
 							boxShadow: "0 2px 8px rgba(15, 23, 42, 0.05)",
 							minWidth: 0,
 							boxSizing: "border-box",
 						}}>
 						<div
 							style={{
-								maxWidth: "1040px",
 								width: "100%",
 								minWidth: 0,
-								margin: "0 auto",
 								display: "flex",
 								flexDirection: "column",
 								gap: "1.35rem",
