@@ -79,6 +79,7 @@ const examSchema = new mongoose.Schema(
 		isPublic: { type: Boolean, default: false },
 		maxAttempts: { type: Number, default: 0, min: 0 },
 		allowAnswersWithoutMinScore: { type: Boolean, default: false },
+		answerMinScore: { type: Number, min: 0 },
 		shuffleQuestions: { type: Boolean, default: false },
 	},
 	{ timestamps: true },

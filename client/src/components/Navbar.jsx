@@ -15,6 +15,7 @@ const Navbar = ({ user, onLogout }) => {
 	const close = () => setOpen(false);
 	const canTeach = TEACHER_ROLES.includes(user?.role);
 	const isAdmin = user?.role === "admin";
+	const hasExamHistory = EXAM_HISTORY_ROLES.includes(user?.role);
 
 	useEffect(() => {
 		if (!open) return undefined;
@@ -43,11 +44,12 @@ const Navbar = ({ user, onLogout }) => {
 		<header className="tm-topbar">
 			<div className="tm-topbar__inner">
 				<Logo onClick={close} />
-				<nav className={`tm-topbar__nav${isAdmin ? " tm-topbar__nav--admin" : ""}`} aria-label="Điều hướng chính">
-					{isAdmin ? (
+				<nav className={`tm-topbar__nav${isAdmin ? " tm-topbar__nav--admin" : hasExamHistory ? " tm-topbar__nav--history" : ""}`} aria-label="Điều hướng chính">
+					{isAdmin || hasExamHistory ? (
 						<div className="tm-topbar__nav-start">
-							{mainLink("/admin/exam-history", "Lịch sử làm bài gần đây")}
+							{isAdmin && mainLink("/admin/exam-history", "Lịch sử làm bài gần đây")}
 							{mainLink("/materials", "Tài liệu")}
+							{hasExamHistory && mainLink("/my-results", "Lịch sử bài làm")}
 						</div>
 					) : mainLink("/materials", "Tài liệu")}
 					{mainLink("/exams", "PHÒNG THI THỬ", "featured")}
@@ -78,7 +80,6 @@ const Navbar = ({ user, onLogout }) => {
 					<div className="tm-account__panel" id="tm-account-panel" hidden={!open}>
 						<p className="tm-account__role">{ROLE_LABELS[user?.role] ?? "Thành viên"}</p>
 						{accountLink("/profile", "profile", "Hồ sơ cá nhân")}
-						{EXAM_HISTORY_ROLES.includes(user?.role) && accountLink("/my-results", "results", "Lịch sử điểm")}
 						{canTeach && (
 							<>
 								<p className="tm-account__group">Giảng dạy</p>

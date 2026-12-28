@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="theme-color" content="#103b31" />
+		<title>Góc giải trí | Cờ Caro</title>
+		<link rel="stylesheet" href="./styles.css" />
+		<script src="./app.js" defer></script>
+	</head>
+	<body>
+		<div class="page-shell">
+			<header class="topbar">
+				<a class="brand" href="#home" aria-label="Góc giải trí Toán LT">
+					<span class="brand-mark" aria-hidden="true">🍀</span>
+					<span><strong>Toán LT</strong><small>GÓC GIẢI TRÍ</small></span>
+				</a>
+				<span class="preview-pill"><span></span> BẢN XEM THỬ RIÊNG</span>
+			</header>
+
+			<main id="home" class="main-layout">
+				<section class="intro">
+					<div>
+						<p class="eyebrow">ĐỔI GIÓ GIỮA GIỜ HỌC</p>
+						<h1>Nghỉ một chút,<br /><em>đấu một ván!</em></h1>
+						<p class="intro-copy">Thử thách bạn bè trong một ván cờ Caro nhanh. Ai nối được 5 quân trước sẽ thắng.</p>
+					</div>
+					<div class="intro-doodle" aria-hidden="true"><span>✦</span><b>5<br />IN A<br />ROW</b><i>✳</i></div>
+				</section>
+
+				<div class="game-layout">
+					<section class="game-card" aria-label="Bàn cờ Caro">
+						<div class="game-topline">
+							<div class="turn-block">
+								<span class="turn-caption">ĐANG ĐẾN LƯỢT</span>
+								<div class="turn-name"><span id="turn-mark" class="mark mark-x">X</span><strong id="turn-player">Bạn X</strong></div>
+							</div>
+							<div class="round-count"><span id="move-count">0</span><small>/ 225 lượt</small></div>
+						</div>
+
+						<div id="game-message" class="game-message" role="status" aria-live="polite">X đi trước. Chọn một ô trên bàn cờ nhé!</div>
+						<div class="board-wrap">
+							<div id="board" class="board" role="grid" aria-label="Bàn cờ Caro 15 nhân 15"></div>
+						</div>
+
+						<div class="game-actions">
+							<button id="undo-button" class="button button-soft" type="button" disabled>↶ Đi lại</button>
+							<button id="new-game-button" class="button button-primary" type="button">Ván mới <span aria-hidden="true">↻</span></button>
+						</div>
+					</section>
+
+					<aside class="side-column">
+						<section class="side-card score-card">
+							<div class="side-heading"><span class="heading-icon">🏆</span><div><p class="eyebrow">TỈ SỐ TRẬN NÀY</p><h2>Bảng thắng</h2></div></div>
+							<div class="score-row score-row-x"><span class="score-token">X</span><label class="player-name"><span>Tên người chơi</span><input id="name-x" maxlength="18" value="Bạn X" aria-label="Tên người chơi X" /></label><strong id="score-x">0</strong></div>
+							<div class="score-row score-row-o"><span class="score-token">O</span><label class="player-name"><span>Tên người chơi</span><input id="name-o" maxlength="18" value="Bạn O" aria-label="Tên người chơi O" /></label><strong id="score-o">0</strong></div>
+							<div class="score-footer"><span>🤝 Hòa</span><strong id="score-draw">0</strong></div>
+							<button id="reset-score-button" class="text-button" type="button">Đặt lại tỉ số</button>
+						</section>
+
+						<section class="side-card rules-card">
+							<div class="side-heading"><span class="heading-icon">💡</span><div><p class="eyebrow">LUẬT CHƠI</p><h2>Dễ hiểu, vui nhanh</h2></div></div>
+							<ul class="rules-list">
+								<li><span>01</span> Hai người thay phiên đánh X và O.</li>
+								<li><span>02</span> Nối liền 5 quân theo hàng ngang, dọc hoặc chéo để thắng.</li>
+								<li><span>03</span> Bấm “Đi lại” nếu vừa đánh nhầm một nước.</li>
+							</ul>
+						</section>
+
+						<div class="sticker-note"><span>🍀</span><p>Chơi vui thôi,<br /><strong>đừng quên ôn bài nha!</strong></p></div>
+					</aside>
+				</div>
+				<footer class="page-footer">Bản thử độc lập · Không ảnh hưởng đến website chính</footer>
+			</main>
+		</div>
+	</body>
+</html>

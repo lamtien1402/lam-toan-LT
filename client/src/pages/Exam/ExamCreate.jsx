@@ -242,7 +242,7 @@ const ExamCreate = () => {
 	}));
 	const [duration, setDuration] = useState(90);
 	const [maxAttempts, setMaxAttempts] = useState(0);
-	const [allowAnswersWithoutMinScore, setAllowAnswersWithoutMinScore] = useState(false);
+	const [answerMinScore, setAnswerMinScore] = useState("");
 	const [shuffleQuestions, setShuffleQuestions] = useState(false);
 	const [examType, setExamType] = useState("bank");
 	const [scoringMode, setScoringMode] = useState("auto10");
@@ -279,7 +279,7 @@ const ExamCreate = () => {
 				setFolder({ chapterId: data.chapterId || "", lessonId: data.lessonId || "" });
 				setDuration(data.duration || 90);
 				setMaxAttempts(data.maxAttempts ?? 0);
-				setAllowAnswersWithoutMinScore(data.allowAnswersWithoutMinScore === true);
+				setAnswerMinScore(String(data.answerMinScore ?? (data.allowAnswersWithoutMinScore ? 0 : "")));
 				setShuffleQuestions(data.shuffleQuestions === true);
 				setExamType(data.examType || "bank");
 				setScoringMode(data.scoringMode === "manual" ? "manual" : "auto10");
@@ -612,7 +612,7 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
-					...(user?.role === "admin" && { allowAnswersWithoutMinScore }),
+					...(user?.role === "admin" && { answerMinScore }),
 				};
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
@@ -648,7 +648,7 @@ const ExamCreate = () => {
 				formData.append("duration", Number(duration));
 				formData.append("maxAttempts", Number(maxAttempts) || 0);
 				if (user?.role === "admin") {
-					formData.append("allowAnswersWithoutMinScore", String(allowAnswersWithoutMinScore));
+					formData.append("answerMinScore", answerMinScore);
 				}
 				formData.append("examType", "pdf");
 				formData.append("file", pdfFile);
@@ -667,7 +667,7 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
-					...(user?.role === "admin" && { allowAnswersWithoutMinScore, shuffleQuestions }),
+					...(user?.role === "admin" && { answerMinScore, shuffleQuestions }),
 					examType: "bank",
 					scoringMode: bankScoringMode,
 					essayQuestions: essays,
@@ -809,16 +809,15 @@ const ExamCreate = () => {
 					</div>
 
 					{user?.role === "admin" && (
-						<div className="tm-stack">
-							<label className="tm-check">
-								<input type="checkbox" checked={allowAnswersWithoutMinScore}
-									onChange={(event) => setAllowAnswersWithoutMinScore(event.target.checked)} />
-								<strong>Cho xem đáp án sau khi nộp, không cần điểm tối thiểu</strong>
-							</label>
+						<label className="tm-field">
+							<span className="tm-label">Điểm tối thiểu để xem đáp án</span>
+							<input type="number" className="tm-input" min={0} step="any"
+								placeholder={String(MIN_SCORE_FOR_ANSWERS)} value={answerMinScore}
+								onChange={(event) => setAnswerMinScore(event.target.value)} />
 							<small className="tm-meta">
-								Bỏ chọn để giữ điều kiện từ {MIN_SCORE_FOR_ANSWERS} điểm trở lên cho đề này.
+								Để trống dùng mức mặc định {MIN_SCORE_FOR_ANSWERS} điểm. Nhập 0 để cho xem đáp án sau khi nộp, không cần điểm tối thiểu.
 							</small>
-						</div>
+						</label>
 					)}
 
 					{user?.role === "admin" && examType === "bank" && (

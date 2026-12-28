@@ -50,12 +50,25 @@ const findOwnedExam = async (id, user) => {
 };
 
 const readAnswerAccessSetting = (req) => {
+	const minimum = req.body.answerMinScore;
 	const value = req.body.allowAnswersWithoutMinScore;
-	if (value === undefined) return undefined;
+	if (minimum === undefined && value === undefined) return {};
 	if (req.user.role !== "admin")
 		throw new HttpError(403, "Chỉ admin được thiết lập điều kiện xem đáp án.");
-	if (value === true || value === "true") return true;
-	if (value === false || value === "false") return false;
+	if (minimum !== undefined) {
+		if (minimum === null || (typeof minimum === "string" && minimum.trim() === "")) {
+			return { answerMinScore: null, allowAnswersWithoutMinScore: false };
+		}
+		if (typeof minimum === "number" || typeof minimum === "string") {
+			const score = Number(minimum);
+			if (Number.isFinite(score) && score >= 0) {
+				return { answerMinScore: score, allowAnswersWithoutMinScore: score === 0 };
+			}
+		}
+		throw new HttpError(400, "Điểm tối thiểu để xem đáp án phải là số từ 0 trở lên.");
+	}
+	if (value === true || value === "true") return { answerMinScore: null, allowAnswersWithoutMinScore: true };
+	if (value === false || value === "false") return { answerMinScore: null, allowAnswersWithoutMinScore: false };
 	throw new HttpError(400, "Điều kiện xem đáp án không hợp lệ.");
 };
 
@@ -655,7 +668,7 @@ const clearExamResultsAndRevertElo = async (examId) => {
 };
 
 exports.createExam = async (req, res) => {
-	const allowAnswersWithoutMinScore = readAnswerAccessSetting(req);
+	const answerAccess = readAnswerAccessSetting(req);
 	const shuffleQuestions = readShuffleSetting(req);
 	const {
 		title,
@@ -695,7 +708,7 @@ exports.createExam = async (req, res) => {
 			...folder,
 			duration,
 			maxAttempts: maxAttempts || 0,
-			allowAnswersWithoutMinScore,
+			...answerAccess,
 			examType: "pdf",
 			pdfUrl,
 			answerKey: normalizedAnswers,
@@ -720,7 +733,7 @@ exports.createExam = async (req, res) => {
 		...folder,
 		duration,
 		maxAttempts,
-		allowAnswersWithoutMinScore,
+		...answerAccess,
 		examType: "bank",
 		shuffleQuestions,
 		scoringMode: normalizedScoringMode,
@@ -1429,7 +1442,7 @@ exports.updateExamContent = async (req, res) => {
 
 exports.updateExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
-	const allowAnswersWithoutMinScore = readAnswerAccessSetting(req);
+	const answerAccess = readAnswerAccessSetting(req);
 	const shuffleQuestions = exam.examType === "pdf" ? undefined : readShuffleSetting(req);
 	const {
 		title,
@@ -1553,7 +1566,7 @@ exports.updateExam = async (req, res) => {
 			...folder,
 			duration,
 			maxAttempts,
-			allowAnswersWithoutMinScore,
+			...answerAccess,
 			shuffleQuestions,
 			scoringMode: nextScoringMode,
 		}),

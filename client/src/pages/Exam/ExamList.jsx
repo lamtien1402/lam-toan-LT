@@ -462,9 +462,9 @@ const ExamList = () => {
 	};
 
 	return (
-		<div className="tm-page">
+		<div className={isLearner ? "tm-page tm-exam-room" : "tm-page"}>
 			<header className="tm-pagehead">
-				<h1 className="tm-title">Hệ thống đề kiểm tra</h1>
+				<h1 className="tm-title">{isLearner ? "Phòng thi thử" : "Hệ thống đề kiểm tra"}</h1>
 				{!isLearner && (
 					<Link
 						to="/exams/create"
@@ -491,6 +491,7 @@ const ExamList = () => {
 			<details className={`exam-folder-filters${folder.chapterId ? " is-in-folder" : ""}`}
 				open={!folder.chapterId || Boolean(filters.search || filters.category || filters.mine)}>
 			<summary>Bộ lọc đề trong thư mục</summary>
+			<div className="tm-exam-filter-controls">
 			<div className="tm-exam-filters tm-exam-filters--categories" role="group" aria-label="Chọn đề theo thể loại">
 				{CATEGORY_BUTTONS.map(({ value, label, isAll }) => {
 					const count = isAll ? displayCounts.total : (displayCounts.byCategory[value] ?? 0);
@@ -539,6 +540,7 @@ const ExamList = () => {
 						<option value="true">Đề của tôi</option>
 					</select>
 				)}
+			</div>
 			</div>
 			</details>
 
@@ -602,9 +604,14 @@ const ExamList = () => {
 									{hasAttempt && (
 										<p className="tm-exam-card__history">Đã làm {exam.attemptCount} lần, cao nhất <strong>{exam.bestScore}</strong> điểm</p>
 									)}
+									{isPerfect && <span className="tm-exam-card__perfect">Bạn đạt điểm tuyệt đối đề này</span>}
 								</div>
 								<div className="tm-exam-card__actions">
-									{isPerfect && <span className="tm-exam-card__perfect">Bạn đạt điểm tuyệt đối đề này</span>}
+									{hasAttempt && (
+										<Link className="tm-btn tm-exam-card__history-link" to={`/my-results?exam=${encodeURIComponent(exam._id)}`}>
+											Xem lịch sử điểm
+										</Link>
+									)}
 									{isGuest
 										? renderGuestAction(exam)
 										: isStudent

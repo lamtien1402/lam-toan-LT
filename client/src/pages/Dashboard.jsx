@@ -164,18 +164,13 @@ const Dashboard = () => {
 				<section
 					role="region"
 					aria-label="Thông báo từ Admin"
-					className="tm-sheet"
-					style={{
-						marginBottom: "1rem",
-						borderLeft: "4px solid #047857",
-						background: "#ecfdf5",
-					}}>
-					<h2 className="tm-heading" style={{ marginTop: 0 }}>
+					className="tm-sheet tm-announcement-panel">
+					<h2 className="tm-heading tm-announcement-heading">
 						Thông báo từ Admin
 					</h2>
-					<ul className="tm-rows" style={{ marginTop: "0.5rem" }}>
+					<ul className="tm-rows tm-announcement-list">
 						{announcements.map((item, idx) => (
-							<li key={item._id || idx} className="tm-row">
+							<li key={item._id || idx} className="tm-row tm-announcement-bubble">
 								<div className="tm-row__main">
 									<div
 										style={{
@@ -261,8 +256,8 @@ const Dashboard = () => {
 
 			{/* Khung ghi & quản lý thông báo dành riêng cho Admin */}
 			{isAdmin && (
-				<section className="tm-sheet" style={{ marginBottom: "1rem" }}>
-					<h2 className="tm-heading">Ghi thông báo cho học sinh</h2>
+				<section className="tm-sheet tm-announcement-admin">
+					<h2 className="tm-heading tm-announcement-heading">Ghi thông báo cho học sinh</h2>
 					<form onSubmit={handleCreateAnnouncement} className="tm-form">
 						<div className="tm-field">
 							<label className="tm-label" htmlFor="notice-title">
@@ -305,9 +300,9 @@ const Dashboard = () => {
 					</form>
 
 					{announcements.length > 0 && (
-						<ul className="tm-rows" style={{ marginTop: "1rem" }}>
+						<ul className="tm-rows tm-announcement-list tm-announcement-list--admin">
 							{announcements.map((item, idx) => (
-								<li key={item._id || idx} className="tm-row">
+								<li key={item._id || idx} className="tm-row tm-announcement-bubble">
 									<div className="tm-row__main">
 										<div
 											style={{

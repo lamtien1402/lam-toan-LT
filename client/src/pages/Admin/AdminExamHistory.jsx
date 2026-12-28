@@ -36,6 +36,7 @@ export default function AdminExamHistory() {
 	const [params, setParams] = useSearchParams();
 	const page = Math.max(1, Number.parseInt(params.get("page"), 10) || 1);
 	const nameQuery = params.get("name") || "";
+	const grade = params.get("grade") || "";
 	const period = historyPeriods.find(({ value }) => value === params.get("period"))?.value ?? "all";
 	const showUnsubmitted = period === "not-submitted";
 	const [result, setResult] = useState(null);
@@ -46,25 +47,26 @@ export default function AdminExamHistory() {
 
 	useEffect(() => {
 		let current = true;
-		axiosClient.get("/results/admin-history", { params: { page, name: nameQuery, period } })
-			.then(({ data }) => { if (current) setResult({ ...data, page, name: nameQuery, period, retryKey }); })
+		axiosClient.get("/results/admin-history", { params: { page, name: nameQuery, grade, period } })
+			.then(({ data }) => { if (current) setResult({ ...data, page, name: nameQuery, grade, period, retryKey }); })
 			.catch((error) => {
-				if (current) setResult({ page, name: nameQuery, period, retryKey, error: getErrorMessage(error, "Chưa tải được lịch sử làm bài") });
+				if (current) setResult({ page, name: nameQuery, grade, period, retryKey, error: getErrorMessage(error, "Chưa tải được lịch sử làm bài") });
 			});
 		return () => { current = false; };
-	}, [page, nameQuery, period, retryKey]);
+	}, [page, nameQuery, grade, period, retryKey]);
 
-	const updateFilters = (nextPage, nextName, nextPeriod) => setParams({
+	const updateFilters = (nextPage, nextName, nextPeriod, nextGrade = grade) => setParams({
 		page: String(nextPage),
 		...(nextName && { name: nextName }),
+		...(nextGrade && { grade: nextGrade }),
 		...(nextPeriod !== "all" && { period: nextPeriod }),
 	});
 	const submitFilter = (event) => {
 		event.preventDefault();
-		updateFilters(1, nameInput.trim(), period);
+		updateFilters(1, nameInput.trim(), period, grade);
 	};
-	const changePage = (nextPage) => updateFilters(nextPage, nameQuery, period);
-	const loading = result?.page !== page || result.name !== nameQuery || result.period !== period || result.retryKey !== retryKey;
+	const changePage = (nextPage) => updateFilters(nextPage, nameQuery, period, grade);
+	const loading = result?.page !== page || result.name !== nameQuery || result.grade !== grade || result.period !== period || result.retryKey !== retryKey;
 	const students = result?.students ?? [];
 	const submissions = result?.results ?? [];
 
@@ -86,16 +88,25 @@ export default function AdminExamHistory() {
 					<input className="tm-input" type="search" value={nameInput} onChange={(event) => setNameInput(event.target.value)} placeholder="Nhập tên học sinh..." />
 				</label>
 				<label className="tm-field">
+					<span className="tm-label">Khối lớp</span>
+					<select className="tm-input" value={grade}
+						onChange={(event) => updateFilters(1, nameInput.trim(), period, event.target.value)}>
+						<option value="">Tất cả khối lớp</option>
+						{[12, 11, 10, 9, 8, 7, 6].map((value) => <option key={value} value={String(value)}>Lớp {value}</option>)}
+						<option value="unassigned">Chưa xếp lớp</option>
+					</select>
+				</label>
+				<label className="tm-field">
 					<span className="tm-label">Thời gian nộp bài</span>
 					<select className="tm-input" value={period}
-						onChange={(event) => updateFilters(1, nameInput.trim(), event.target.value)}>
+						onChange={(event) => updateFilters(1, nameInput.trim(), event.target.value, grade)}>
 						{historyPeriods.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
 					</select>
 				</label>
 				<button className="tm-btn tm-btn--primary" type="submit">Áp dụng bộ lọc</button>
-				{(nameQuery || period !== "all") && <button className="tm-btn tm-btn--ghost" type="button" onClick={() => {
+				{(nameQuery || grade || period !== "all") && <button className="tm-btn tm-btn--ghost" type="button" onClick={() => {
 					setNameInput("");
-					updateFilters(1, "", "all");
+					updateFilters(1, "", "all", "");
 				}}>Xóa lọc</button>}
 			</form>
 
@@ -114,8 +125,8 @@ export default function AdminExamHistory() {
 											<thead><tr><th>Học sinh</th><th>Khối lớp</th><th>Ngày tạo tài khoản</th></tr></thead>
 											<tbody>{students.map((student) => (
 												<tr key={student._id}>
-													<td><strong>{student.name}</strong></td>
-													<td>{student.grade ? `Lớp ${student.grade}` : "Chưa xếp lớp"}</td>
+											<td><strong>{student.name}</strong>{student.role === "vsat" && <span className="tm-admin-history-grade">VSAT</span>}</td>
+											<td><span className="tm-admin-history-grade">{student.role === "vsat" ? "Lớp 12" : student.grade ? `Lớp ${student.grade}` : "Chưa xếp lớp"}</span></td>
 													<td>{student.createdAt ? vietnamDate.format(new Date(student.createdAt)) : "—"}</td>
 												</tr>
 											))}</tbody>
@@ -129,7 +140,10 @@ export default function AdminExamHistory() {
 									<thead><tr><th>Học sinh</th><th>Đề thi</th><th>Lần làm</th><th>Điểm</th><th>Thời gian nộp</th><th>Chi tiết</th></tr></thead>
 									<tbody>{submissions.map((item) => (
 										<tr key={item._id}>
-											<td><strong>{item.studentName}</strong></td>
+										<td>
+											<strong>{item.studentName}</strong>
+											<span className="tm-admin-history-grade">{item.studentRole === "vsat" ? "Lớp 12 · VSAT" : item.studentGrade ? `Lớp ${item.studentGrade}` : "Chưa xếp lớp"}</span>
+										</td>
 											<td>{item.examTitle}</td>
 											<td style={{ whiteSpace: "nowrap" }}>{item.attemptNumber ? `Lần ${item.attemptNumber}` : "—"}</td>
 											<td>

@@ -15,6 +15,7 @@ const { countVSATExams } = require("../utils/studentExamProgress");
 const {
 	LEARNER_ROLES,
 	STUDENT_ROLES,
+	GRADES,
 	MIN_SCORE_FOR_ANSWERS,
 	TF_SUB_LABELS,
 } = require("../constants");
@@ -250,8 +251,8 @@ const getWrongQuestionsForResult = (exam, result) => {
 	return wrongNums;
 };
 
-const mayRevealAnswers = (result, exam) =>
-	exam.allowAnswersWithoutMinScore === true || getAutomaticScore(result) >= MIN_SCORE_FOR_ANSWERS;
+const getAnswerMinScore = (exam) =>
+	exam.answerMinScore ?? (exam.allowAnswersWithoutMinScore === true ? 0 : MIN_SCORE_FOR_ANSWERS);
 
 exports.lockEloByRevealingAnswers = async (req, res) => {
 	const result = await Result.findById(req.params.id).select(
@@ -261,12 +262,13 @@ exports.lockEloByRevealingAnswers = async (req, res) => {
 	if (String(result.student) !== String(req.user._id)) {
 		throw new HttpError(403, "Bạn không có quyền xem bài làm này");
 	}
-	const exam = await Exam.findById(result.exam).select("allowAnswersWithoutMinScore").lean();
+	const exam = await Exam.findById(result.exam).select("answerMinScore allowAnswersWithoutMinScore").lean();
 	if (!exam) throw new HttpError(404, "Đề thi đã bị xóa");
-	if (!mayRevealAnswers(result, exam)) {
+	const answerMinScore = getAnswerMinScore(exam);
+	if (answerMinScore > 0 && getAutomaticScore(result) < answerMinScore) {
 		throw new HttpError(
 			403,
-			`Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm mới được mở đáp án`,
+			`Cần đạt từ ${answerMinScore} điểm mới được mở đáp án`,
 		);
 	}
 	return res.json(await lockEloForAttempt(result, req.user));
@@ -447,7 +449,7 @@ function getSubmissionDateRange(days, now = Date.now()) {
 	return { $gte: new Date(midnight - (days - 1) * DAY_MS), $lt: new Date(midnight + DAY_MS) };
 }
 
-async function getStudentsWithoutSubmissions(nameFilter, skip, limit) {
+async function getStudentsWithoutSubmissions(studentFilter, skip, limit) {
 	const lookupSubmission = (model, as, match = {}) => ({
 		$lookup: {
 			from: model.collection.name,
@@ -462,12 +464,12 @@ async function getStudentsWithoutSubmissions(nameFilter, skip, limit) {
 		},
 	});
 	const [data] = await User.aggregate([
-		{ $match: { role: { $in: STUDENT_ROLES }, deletedAt: null, ...nameFilter } },
+		{ $match: { role: { $in: STUDENT_ROLES }, deletedAt: null, ...studentFilter } },
 		lookupSubmission(Result, "regularSubmission"),
 		{ $match: { "regularSubmission.0": { $exists: false } } },
 		lookupSubmission(VSATAttempt, "vsatSubmission", { submittedAt: { $ne: null } }),
 		{ $match: { "vsatSubmission.0": { $exists: false } } },
-		{ $project: { name: 1, grade: 1, createdAt: 1 } },
+		{ $project: { name: 1, grade: 1, role: 1, createdAt: 1 } },
 		{ $facet: {
 			students: [{ $sort: { name: 1, _id: 1 } }, { $skip: skip }, { $limit: limit }],
 			count: [{ $count: "total" }],
@@ -494,10 +496,22 @@ async function getHistoryAttemptNumber(result) {
 exports.getAdminRecentResults = async (req, res) => {
 	const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
 	const name = String(req.query.name || "").trim().slice(0, 100);
+	const grade = String(req.query.grade || "").trim();
 	const period = String(req.query.period || "all");
 	const nameFilter = name ? { name: { $regex: escapeRegex(name), $options: "i" } } : {};
+	let gradeFilter = {};
+	if (grade === "unassigned") {
+		gradeFilter = { role: "student", grade: null };
+	} else if (grade) {
+		const numericGrade = Number(grade);
+		if (!GRADES.includes(numericGrade)) throw new HttpError(400, "Khối lớp không hợp lệ.");
+		gradeFilter = numericGrade === 12
+			? { $or: [{ role: "student", grade: 12 }, { role: "vsat" }] }
+			: { role: "student", grade: numericGrade };
+	}
+	const studentFilter = { ...nameFilter, ...gradeFilter };
 	if (period === "not-submitted") {
-		const { students, total } = await getStudentsWithoutSubmissions(nameFilter, skip, limit);
+		const { students, total } = await getStudentsWithoutSubmissions(studentFilter, skip, limit);
 		return res.json({ page, total, totalPages: Math.ceil(total / limit), students });
 	}
 
@@ -507,14 +521,14 @@ exports.getAdminRecentResults = async (req, res) => {
 	} else if (period !== "all") {
 		throw new HttpError(400, "Bộ lọc thời gian nộp không hợp lệ.");
 	}
-	if (name) {
-		const students = await User.distinct("_id", nameFilter);
+	if (name || grade) {
+		const students = await User.distinct("_id", studentFilter);
 		filter.student = { $in: students };
 	}
 	const [results, total] = await Promise.all([
 		Result.find(filter)
 			.select("student exam attemptNumber score essayScore essayMaxScore createdAt")
-			.populate("student", "name")
+			.populate("student", "name grade role")
 			.populate({
 				path: "exam",
 				select: "title examType scoringMode answerKey.type answerKey.points answerKey.correctAnswer questions questionConfigs questionOverrides",
@@ -541,6 +555,8 @@ exports.getAdminRecentResults = async (req, res) => {
 		results: await Promise.all(results.map(async (result) => ({
 			_id: result._id,
 			studentName: result.student?.name || "Tài khoản đã xóa",
+			studentGrade: result.student?.grade ?? null,
+			studentRole: result.student?.role ?? null,
 			examTitle: result.exam?.title || "Đề thi đã xóa",
 			attemptNumber: await getHistoryAttemptNumber(result),
 			score: result.score,
@@ -741,7 +757,7 @@ exports.getResultDetail = async (req, res) => {
 		.populate({
 			path: "exam",
 			select:
-				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions questionOverrides createdBy allowAnswersWithoutMinScore",
+				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions questionOverrides createdBy answerMinScore allowAnswersWithoutMinScore",
 			populate: {
 				path: "questions",
 				select:
@@ -764,7 +780,9 @@ exports.getResultDetail = async (req, res) => {
 	});
 
 	const isPdf = result.exam.examType === "pdf";
-	const canRevealAnswers = !LEARNER_ROLES.includes(req.user.role) || mayRevealAnswers(result, result.exam);
+	const answerMinScore = getAnswerMinScore(result.exam);
+	const canRevealAnswers = !LEARNER_ROLES.includes(req.user.role) ||
+		answerMinScore === 0 || getAutomaticScore(result) >= answerMinScore;
 	applyQuestionOverrides(result.exam);
 	sortBankExamQuestions(result.exam);
 
@@ -901,6 +919,7 @@ exports.getResultDetail = async (req, res) => {
 			_id: result._id,
 			score: result.score,
 			canRevealAnswers,
+			answerMinScore,
 			correctCount: result.correctCount,
 			totalQuestions: result.totalQuestions,
 			timeTaken: result.timeTaken,
@@ -946,6 +965,7 @@ exports.getResultDetail = async (req, res) => {
 		_id: result._id,
 		score: result.score,
 		canRevealAnswers,
+		answerMinScore,
 		...(result.essayQuestions?.length && {
 			essay: {
 				questions: result.essayQuestions,

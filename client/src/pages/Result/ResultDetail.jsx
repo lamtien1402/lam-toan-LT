@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 import MathText from "../../components/MathText";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -38,11 +39,16 @@ const countTrueFalse = (item) => {
 	return { correct: statements.filter((statement) => statement.isCorrect).length, total: statements.length };
 };
 
+const needsReview = (item) => !item.isCorrect;
+
 const statusOf = (item) => {
 	if (item.type === "tf") {
 		const { correct, total } = countTrueFalse(item);
 		if (total) {
-			const key = correct === total ? "right" : correct > 0 ? "partial" : hasSelectedValue(item.selectedOption) ? "wrong" : "blank";
+			if (!item.subResults.some((sub) => hasSelectedValue(sub.selected))) {
+				return { key: "blank", label: "Bỏ trống" };
+			}
+			const key = correct === total ? "right" : correct > 0 ? "partial" : "wrong";
 			return { key, label: `Đúng ${correct}/${total} ý` };
 		}
 	}
@@ -73,13 +79,13 @@ function summarizeBankSections(items) {
 	return [...totals.values()].filter(({ total }) => total > 0);
 }
 
-const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled }) => {
+const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled, id }) => {
 	const [solution, setSolution] = useState(null);
 	const [loading, setLoading] = useState(false);
 	const content = solution || item;
 	if (!item?.showExplanation) return null;
 	if (onReveal && !solution) return (
-		<button type="button" className="tm-btn tm-result-solution-button" disabled={disabled || loading}
+		<button id={id} type="button" className="tm-btn tm-result-solution-button" disabled={disabled || loading}
 			onClick={async () => {
 				setLoading(true);
 				try {
@@ -96,7 +102,7 @@ const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled }
 	);
 	if (!content.explanation && !content.explanationImageUrl) return null;
 	return (
-		<details className="tm-solution-disclosure tm-result-solution" open={solution ? true : undefined}>
+		<details id={id} className="tm-solution-disclosure tm-result-solution" open={solution ? true : undefined}>
 			<summary>
 				<span className="tm-solution-disclosure__closed">
 					Xem chi tiết lời giải
@@ -275,6 +281,9 @@ const ResultDetail = () => {
 	const [result, setResult] = useState(null);
 	const [revealingAnswers, setRevealingAnswers] = useState(false);
 	const [solutionResultId, setSolutionResultId] = useState(null);
+	const [reviewMode, setReviewMode] = useState(() =>
+		LEARNER_ROLES.includes(user?.role) ? null : "all",
+	);
 	const [hideAnswers, setHideAnswers] = useState(
 		[...STUDENT_ROLES, "guest"].includes(user?.role),
 	);
@@ -301,7 +310,8 @@ const ResultDetail = () => {
 	const isLearner = LEARNER_ROLES.includes(user.role);
 	const score = Number(result.score ?? 0);
 	const automaticScore = result.essay?.automaticScore ?? score;
-	const canRevealAnswers = !isLearner || (result.canRevealAnswers ?? automaticScore >= MIN_SCORE_FOR_ANSWERS);
+	const answerMinScore = result.answerMinScore ?? MIN_SCORE_FOR_ANSWERS;
+	const canRevealAnswers = !isLearner || (result.canRevealAnswers ?? (answerMinScore === 0 || automaticScore >= answerMinScore));
 	// effectiveHideAnswers === true nghĩa là đang ẩn đáp án và KHÔNG tô đỏ/xanh đúng sai
 	const effectiveHideAnswers = !canRevealAnswers ? true : hideAnswers;
 
@@ -343,10 +353,70 @@ const ResultDetail = () => {
 		}
 	};
 
+	const openAnswerReview = async (mode) => {
+		if (!canRevealAnswers) {
+			toast.info(`Em đạt ${automaticScore} điểm. Cần đạt từ ${answerMinScore} điểm trở lên mới được xem đáp án nhé!`);
+			return;
+		}
+		if (isStudent) {
+			const { isConfirmed, isDenied } = await Swal.fire({
+				icon: "warning",
+				title: "Xem đáp án có thể chốt Elo",
+				text: "Elo có thể được chốt theo lượt làm này khi em xem đáp án. Nếu muốn thử cải thiện điểm, em nên làm lại đề trước khi xem.",
+				showDenyButton: true,
+				showCancelButton: true,
+				confirmButtonText: "Làm lại đề",
+				denyButtonText: "Vẫn xem đáp án",
+				cancelButtonText: "Quay lại",
+				focusCancel: true,
+				buttonsStyling: false,
+				customClass: {
+					popup: "tm-swal-popup",
+					title: "tm-swal-title",
+					confirmButton: "tm-swal-confirm",
+					denyButton: "tm-swal-cancel",
+					cancelButton: "tm-swal-cancel",
+				},
+			});
+
+			if (isConfirmed) {
+				navigate(retakePath);
+				return;
+			}
+			if (!isDenied) return;
+
+			setRevealingAnswers(true);
+			try {
+				const { data } = await axiosClient.post(`/results/${id}/reveal-answers`);
+				applyEloChange(data);
+				setSolutionResultId(id);
+			} catch (error) {
+				toast.error(getErrorMessage(error, "Không thể mở phần đáp án"));
+				return;
+			} finally {
+				setRevealingAnswers(false);
+			}
+		}
+
+		setHideAnswers(false);
+		setReviewMode(mode);
+	};
+
+	const renderAnswerReviewActions = () => (
+		<div className="tm-result-review-actions">
+			<button type="button" className={`tm-btn tm-btn--${reviewMode === "all" ? "ghost" : "primary"}`} aria-pressed={reviewMode === "wrong"} disabled={!canRevealAnswers || revealingAnswers} onClick={() => openAnswerReview("wrong")}>
+				{revealingAnswers ? "Đang chốt Elo..." : "XEM CÁC CÂU SAI"}
+			</button>
+			<button type="button" className={`tm-btn tm-btn--${reviewMode === "all" ? "primary" : "ghost"}`} aria-pressed={reviewMode === "all"} disabled={!canRevealAnswers || revealingAnswers} onClick={() => openAnswerReview("all")}>
+				XEM TẤT CẢ
+			</button>
+		</div>
+	);
+
 	const handleToggleAnswers = async () => {
 		if (!canRevealAnswers) {
 			toast.info(
-				`Em đạt ${automaticScore} điểm. Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm trở lên mới được mở xem đáp án nhé!`,
+				`Em đạt ${automaticScore} điểm. Cần đạt từ ${answerMinScore} điểm trở lên mới được mở xem đáp án nhé!`,
 			);
 			return;
 		}
@@ -379,14 +449,7 @@ const ResultDetail = () => {
 	};
 
 	const renderToolbar = () => (
-		<div
-			className="tm-result-toolbar"
-			style={{
-				display: "flex",
-				flexWrap: "wrap",
-				gap: "0.5rem",
-				alignItems: "center",
-			}}>
+		<div className="tm-result-toolbar">
 			{examId && (
 				<Link to={retakePath} className="tm-btn tm-btn--primary">
 					🔁 Làm đề thi lại
@@ -400,7 +463,7 @@ const ResultDetail = () => {
 				title={
 					canRevealAnswers
 						? "Bật hoặc tắt hiển thị đáp án đúng và các câu sai"
-						: `Cần đạt từ ${MIN_SCORE_FOR_ANSWERS} điểm trở lên mới được hiện đáp án`
+						: `Cần đạt từ ${answerMinScore} điểm trở lên mới được hiện đáp án`
 				}
 				className="tm-btn tm-btn--ghost"
 				style={{
@@ -427,7 +490,7 @@ const ResultDetail = () => {
 				{revealingAnswers
 					? "Đang chốt Elo..."
 					: !canRevealAnswers
-						? `🔒 Hiện đáp án (cần ≥ ${MIN_SCORE_FOR_ANSWERS}đ)`
+						? `🔒 Hiện đáp án (cần ≥ ${answerMinScore}đ)`
 						: effectiveHideAnswers
 							? "👁️ Hiện đáp án đúng"
 							: "🙈 Ẩn đáp án đúng"}
@@ -455,37 +518,14 @@ const ResultDetail = () => {
 				<div
 					style={{
 						padding: "0.7rem 1rem",
-						marginBottom: "1rem",
 						borderRadius: "10px",
 						background: "#fff7ed",
 						border: "1px solid #fdba74",
 						color: "#9a3412",
 						fontSize: "0.92rem",
 					}}>
-					🔒 <strong>Chưa đủ điều kiện mở đáp án:</strong> Điểm của em hiện tại là{" "}
-					<strong>{automaticScore}</strong> điểm. Cần đạt từ{" "}
-					<strong>{MIN_SCORE_FOR_ANSWERS} điểm</strong> trở lên mới được mở khóa
-					toàn bộ đáp án. Em vẫn có thể mở lời giải ở các câu có lời giải.
-				</div>
-			);
-		}
-
-		if (effectiveHideAnswers) {
-			return (
-				<div
-					style={{
-						padding: "0.65rem 1rem",
-						marginBottom: "1rem",
-						borderRadius: "10px",
-						background: "#fefce8",
-						border: "1px solid #fde047",
-						color: "#854d0e",
-						fontSize: "0.92rem",
-					}}>
-					🙈 <strong>Đang bật chế độ ẩn đáp án:</strong> Hệ thống chưa tô đỏ câu
-					sai cũng như chưa hiện đáp án đúng. Khi bấm{" "}
-					<strong>"👁️ Hiện đáp án đúng"</strong>, hệ thống sẽ hiện đáp án và tô màu
-					các câu làm sai để em đối chiếu.
+					🔒 Cần đạt từ <strong>{answerMinScore} điểm</strong> để xem đáp án.
+					Em vẫn có thể mở lời giải ở từng câu nếu có.
 				</div>
 			);
 		}
@@ -493,39 +533,42 @@ const ResultDetail = () => {
 		return null;
 	};
 
-	const renderScoreBadgeTile = (label = "Tổng điểm") => (
-		<div
-			className="tm-tile"
-			style={{
-				border: "2px solid #dc2626",
-				background: "linear-gradient(160deg, #fff5f5 0%, #fee2e2 100%)",
-				boxShadow: "0 8px 20px -6px rgba(220, 38, 38, 0.25)",
-			}}>
-			<span
-				className="tm-tile__label"
-				style={{ color: "#991b1b", fontWeight: 700 }}>
-				{label}
-			</span>
-			<span
-				className="tm-tile__value"
-				style={{
-					width: "76px",
-					height: "76px",
-					margin: "0.35rem auto 0",
-					borderRadius: "50%",
-					border: "3px solid #dc2626",
-					background: "#ffffff",
-					color: "#dc2626",
-					fontSize: "1.65rem",
-					fontWeight: 800,
-					display: "inline-flex",
-					alignItems: "center",
-					justifyContent: "center",
-					boxShadow: "0 0 0 4px rgba(220, 38, 38, 0.14)",
-				}}>
-				{result.score}
-			</span>
-		</div>
+	const renderOverview = (stats, scoreLabel = "ĐIỂM") => (
+		<header className="tm-sheet tm-result-overview">
+			<div className="tm-result-overview__main">
+				<div>
+					<h1 className="tm-title">{result.exam.title}</h1>
+					<p className="tm-meta">
+						{!isLearner && <span>{result.student?.name}</span>}
+						<span>Nộp ngày {formatDate(result.createdAt)}</span>
+						<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
+					</p>
+				</div>
+				<div className="tm-result-stats">{stats}</div>
+				{renderToolbar()}
+			</div>
+			<div className="tm-result-score">
+				<span className="tm-tile__label">{scoreLabel}</span>
+				<strong className="tm-tile__value">{result.score}</strong>
+			</div>
+		</header>
+	);
+
+	const renderWrongQuestionLinks = (items, targetPrefix) => (
+		items.length > 0 ? (
+			<nav className="tm-result-wrong-links" aria-label="Các câu sai hoặc bỏ trống">
+				{items.map((item, index) => {
+					const number = item.number ?? index + 1;
+					const isBlank = statusOf(item).key === "blank";
+					return (
+						<a key={item._id || number} className={`tm-result-jump${isBlank ? " tm-result-jump--blank" : ""}`} href={`#${targetPrefix}${number}`}>
+							Câu {number}
+							{isBlank && <span className="tm-verdict tm-verdict--blank">Bỏ trống</span>}
+						</a>
+					);
+				})}
+			</nav>
+		) : <p className="tm-result-review-empty">Không có câu sai hoặc bỏ trống.</p>
 	);
 
 	const isPdf = result.exam.examType === "pdf";
@@ -534,6 +577,7 @@ const ResultDetail = () => {
 	// GIAO DIỆN KẾT QUẢ ĐỀ PDF
 	// =========================================================
 	if (isPdf) {
+		const wrongItems = result.review.filter(needsReview);
 		const mcqItems = result.review.filter((r) => r.type === "mcq");
 		const tfItems = result.review.filter((r) => r.type === "tf");
 		const shortItems = result.review.filter((r) => r.type === "short");
@@ -563,6 +607,12 @@ const ResultDetail = () => {
 			(mcqItems.length > 0 ? 1 : 0) +
 			(tfItems.length > 0 ? 1 : 0) +
 			(shortItems.length > 0 ? 1 : 0);
+		const visibleMcqItems = reviewMode === "wrong" ? mcqItems.filter(needsReview) : mcqItems;
+		const visibleTfItems = reviewMode === "wrong" ? tfItems.filter(needsReview) : tfItems;
+		const visibleShortItems = reviewMode === "wrong" ? shortItems.filter(needsReview) : shortItems;
+		const visibleSolutionItems = reviewMode ? result.review.filter((item) =>
+			item.showExplanation && (item.explanation || item.explanationImageUrl) &&
+			(reviewMode !== "wrong" || needsReview(item))) : [];
 
 		return (
 			<div className="tm-page tm-result-detail">
@@ -575,23 +625,7 @@ const ResultDetail = () => {
 					/>
 				)}
 
-				<header className="tm-pagehead">
-					<div>
-						<h1 className="tm-title">{result.exam.title}</h1>
-						<p className="tm-meta">
-							{!isLearner && <span>{result.student?.name}</span>}
-							<span>Nộp ngày {formatDate(result.createdAt)}</span>
-							<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
-						</p>
-					</div>
-					{renderToolbar()}
-				</header>
-
-				{renderAnswerNotice()}
-
-				<section className="tm-tiles">
-					{renderScoreBadgeTile("Tổng điểm")}
-
+				{renderOverview(<>
 					{mcqStats.total > 0 && (
 						<div className="tm-tile">
 							<span className="tm-tile__label">Trắc nghiệm (A/B/C/D)</span>
@@ -627,10 +661,14 @@ const ResultDetail = () => {
 							</span>
 						</div>
 					)}
-				</section>
+				</>)}
+				{renderAnswerNotice()}
 
-				<details className="tm-sheet tm-result-compare" open={!isLearner || undefined}>
-					<summary>Xem đáp án nhanh</summary>
+				<div className="tm-sheet tm-result-review-bar">
+					{renderAnswerReviewActions()}
+					{reviewMode === "wrong" && renderWrongQuestionLinks(wrongItems, "result-q-summary-")}
+				</div>
+				{reviewMode && (reviewMode === "all" || wrongItems.length > 0) && (
 					<div
 					style={{
 						display: "grid",
@@ -641,7 +679,7 @@ const ResultDetail = () => {
 						gap: "1.25rem",
 						alignItems: "start",
 					}}>
-					{mcqItems.length > 0 && (
+					{visibleMcqItems.length > 0 && (
 						<section className="tm-sheet tm-stack">
 							<div
 								style={{
@@ -665,12 +703,14 @@ const ResultDetail = () => {
 									gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))",
 									gap: "0.65rem",
 								}}>
-								{mcqItems.map((item) => {
+								{visibleMcqItems.map((item, index) => {
 									const status = statusOf(item);
 									const showWrong = !effectiveHideAnswers && !item.isCorrect;
 									return (
 										<div
 											key={item._id}
+											id={`result-q-summary-${item.number ?? index + 1}`}
+											tabIndex={-1}
 											style={{
 												padding: "0.6rem 0.75rem",
 												border: "1px solid #d7e3dc",
@@ -789,7 +829,7 @@ const ResultDetail = () => {
 						</section>
 					)}
 
-					{tfItems.length > 0 && (
+					{visibleTfItems.length > 0 && (
 						<section className="tm-sheet tm-stack">
 							<div
 								style={{
@@ -813,11 +853,13 @@ const ResultDetail = () => {
 									gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
 									gap: "0.75rem",
 								}}>
-								{tfItems.map((item) => {
+								{visibleTfItems.map((item, index) => {
 									const status = statusOf(item);
 									return (
 										<div
 											key={item._id}
+											id={`result-q-summary-${item.number ?? index + 1}`}
+											tabIndex={-1}
 											style={{
 												padding: "0.7rem 0.85rem",
 												border: "1px solid #d7e3dc",
@@ -914,7 +956,7 @@ const ResultDetail = () => {
 						</section>
 					)}
 
-					{shortItems.length > 0 && (
+					{visibleShortItems.length > 0 && (
 						<section className="tm-sheet tm-stack">
 							<div
 								style={{
@@ -938,7 +980,7 @@ const ResultDetail = () => {
 									gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
 									gap: "0.75rem",
 								}}>
-								{shortItems.map((item) => {
+								{visibleShortItems.map((item, index) => {
 									const status = statusOf(item);
 									const userChars = parseShortChars(item.selectedOption || "");
 									const correctChars = parseShortChars(item.correctAnswer || "");
@@ -962,6 +1004,8 @@ const ResultDetail = () => {
 									return (
 										<div
 											key={item._id}
+											id={`result-q-summary-${item.number ?? index + 1}`}
+											tabIndex={-1}
 											style={{
 												padding: "0.7rem 0.85rem",
 												border: "1px solid #d7e3dc",
@@ -1084,12 +1128,8 @@ const ResultDetail = () => {
 					)}
 
 					</div>
-				</details>
-				{result.review?.some(
-					(item) =>
-						item.showExplanation &&
-						(item.explanation || item.explanationImageUrl),
-				) && (
+				)}
+				{visibleSolutionItems.length > 0 && (
 					<section className="tm-sheet tm-stack tm-solution-section">
 						<div>
 							<h2 className="tm-heading">Lời giải chi tiết</h2>
@@ -1097,17 +1137,12 @@ const ResultDetail = () => {
 								Mở từng câu để xem nội dung và hình ảnh lời giải.
 							</p>
 						</div>
-						{result.review
-							.filter(
-								(item) =>
-									item.showExplanation &&
-									(item.explanation || item.explanationImageUrl),
-							)
-							.map((item) => (
+						{visibleSolutionItems.map((item, index) => (
 								<QuestionSolutionDisclosure
 									key={item._id}
 									item={item}
 									questionNumber={item.number}
+									id={`result-q-${item.number ?? index + 1}`}
 								/>
 							))}
 					</section>
@@ -1120,6 +1155,9 @@ const ResultDetail = () => {
 	// GIAO DIỆN KẾT QUẢ ĐỀ NGÂN HÀNG CÂU HỎI (4 DẠNG + ĐIỂM CẤU HÌNH)
 	// =========================================================
 	const bankReview = result.review || [];
+	const visibleBankReview = reviewMode
+		? reviewMode === "wrong" ? bankReview.filter(needsReview) : bankReview
+		: [];
 	const sectionStats = summarizeBankSections(bankReview);
 
 	const renderBankPointsBadge = (item) => {
@@ -1364,30 +1402,16 @@ const ResultDetail = () => {
 				/>
 			)}
 
-			<header className="tm-pagehead">
-				<div>
-					<h1 className="tm-title">{result.exam.title}</h1>
-					<p className="tm-meta">
-						{!isLearner && <span>{result.student?.name}</span>}
-						<span>Nộp ngày {formatDate(result.createdAt)}</span>
-						<span>Thời gian làm: {formatDuration(result.timeTaken)}</span>
-					</p>
-				</div>
-				{renderToolbar()}
-			</header>
-
+			{renderOverview(
+					sectionStats.map(({ type, label, correct, total, unit }) => (
+						<div className="tm-tile" key={type}>
+							<span className="tm-tile__label">{label}</span>
+							<span className="tm-tile__value">{correct}/{total} {unit} đúng</span>
+						</div>
+					)),
+					result.essay && result.essay.score == null ? "Điểm tạm tính" : "ĐIỂM",
+			)}
 			{bankReview.length > 0 && renderAnswerNotice()}
-
-			<section className="tm-tiles">
-				{renderScoreBadgeTile(result.essay && result.essay.score == null ? "Điểm tạm tính" : "Tổng điểm")}
-
-				{sectionStats.map(({ type, label, correct, total, unit }) => (
-					<div className="tm-tile" key={type}>
-						<span className="tm-tile__label">{label}</span>
-						<span className="tm-tile__value">{correct}/{total} {unit} đúng</span>
-					</div>
-				))}
-			</section>
 
 			{result.essay && (
 				<EssayReview key={result._id} resultId={result._id} essay={result.essay} canGrade={isLearner}
@@ -1396,20 +1420,22 @@ const ResultDetail = () => {
 					}))} />
 			)}
 
-			{bankReview.length > 0 && <details className="tm-sheet tm-stack tm-result-compare" open={!isLearner || undefined}>
-				<summary className="tm-result-compare__summary">
-					<h2 className="tm-heading" style={{ margin: 0 }}>
-						Xem đáp án nhanh
-					</h2>
-				</summary>
+			{bankReview.length > 0 && (
+				<section className="tm-sheet tm-result-review-bar">
+					{renderAnswerReviewActions()}
+					{reviewMode === "wrong" && renderWrongQuestionLinks(visibleBankReview, "result-q-")}
+				</section>
+			)}
 
+			{reviewMode === "all" && bankReview.length > 0 && (
 				<div
+					className="tm-sheet tm-result-answer-grid"
 					style={{
 						display: "grid",
 						gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))",
 						gap: "0.65rem",
 					}}>
-					{bankReview.map((item, index) => {
+					{visibleBankReview.map((item, index) => {
 						const questionNum = item.number ?? index + 1;
 						const qType = item.type || "mcq";
 						const status = statusOf(item);
@@ -1419,6 +1445,7 @@ const ResultDetail = () => {
 							<a
 								key={item._id || questionNum}
 								href={`#result-q-${questionNum}`}
+								className="tm-result-question-link"
 								style={{
 									textDecoration: "none",
 									color: "inherit",
@@ -1449,28 +1476,6 @@ const ResultDetail = () => {
 											</span>
 										)}
 										{renderBankPointsBadge(item)}
-										{isStudent && (
-											<button
-												type="button"
-												title={`Báo lỗi Câu ${questionNum}`}
-												onClick={(e) => {
-													e.preventDefault();
-													e.stopPropagation();
-													setReportModal({
-														open: true,
-														questionNumber: questionNum,
-													});
-												}}
-												style={{
-													border: "none",
-													background: "transparent",
-													cursor: "pointer",
-													fontSize: "0.85rem",
-													padding: "0 2px",
-												}}>
-												🚩
-											</button>
-										)}
 									</div>
 								</div>
 
@@ -1549,10 +1554,10 @@ const ResultDetail = () => {
 						);
 					})}
 				</div>
-			</details>}
+			)}
 
-			<section className="tm-stack">
-				{bankReview.map((item, index) => {
+			{reviewMode && <section className="tm-stack">
+				{visibleBankReview.map((item, index) => {
 					const questionNum = item.number ?? index + 1;
 					const status = statusOf(item);
 					const questionImage = item.image || item.imageUrl || item.img;
@@ -1561,6 +1566,7 @@ const ResultDetail = () => {
 						<article
 							key={item._id || questionNum}
 							id={`result-q-${questionNum}`}
+							tabIndex={-1}
 							className="tm-q">
 							<div className="tm-q__head">
 								<div className="tm-q__content tm-math-scroll">
@@ -1625,7 +1631,7 @@ const ResultDetail = () => {
 						</article>
 					);
 				})}
-			</section>
+			</section>}
 		</div>
 	);
 };
