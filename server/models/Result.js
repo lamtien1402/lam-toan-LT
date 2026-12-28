@@ -48,5 +48,7 @@ resultSchema.index(
 );
 resultSchema.index({ student: 1, exam: 1, createdAt: 1 });
 resultSchema.index({ createdAt: -1, _id: -1 });
+// Supports the teacher gradebook query and its score/time ordering per exam.
+resultSchema.index({ exam: 1, score: -1, timeTaken: 1 });
 
 module.exports = mongoose.model("Result", resultSchema);

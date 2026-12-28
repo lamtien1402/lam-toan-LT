@@ -84,4 +84,7 @@ const examSchema = new mongoose.Schema(
 	{ timestamps: true },
 );
 
+// The exam list defaults to newest first.
+examSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model("Exam", examSchema);

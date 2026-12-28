@@ -160,11 +160,6 @@ const ExamList = () => {
 	}, []);
 
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		loadFixedCounts();
-	}, [loadFixedCounts]);
-
-	useEffect(() => {
 		let current = true;
 		axiosClient.get("/vsat")
 			.then(({ data }) => { if (current) setVsatCount(Array.isArray(data) ? data.length : 0); })
@@ -184,10 +179,10 @@ const ExamList = () => {
 			const list = Array.isArray(data) ? data : data.exams || [];
 			setExams(list);
 
-			const hasFilter =
+			const hasServerFilter =
 				appliedFilters.grade || appliedFilters.search || appliedFilters.mine;
-			if (!hasFilter) {
-				setFixedCounts((prev) => prev ?? computeCountsFromList(list));
+			if (!hasServerFilter) {
+				setFixedCounts(computeCountsFromList(list));
 			}
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Lỗi tải danh sách đề thi"));
@@ -228,7 +223,7 @@ const ExamList = () => {
 		try {
 			const { data } = await axiosClient.put(`/exams/${exam._id}/toggle-status`);
 			toast.success(data.message);
-			await Promise.all([fetchExams(), loadFixedCounts()]);
+			await fetchExams();
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Không thể đổi trạng thái"));
 		}
@@ -283,7 +278,10 @@ const ExamList = () => {
 		try {
 			await axiosClient.delete(`/exams/${exam._id}`);
 			toast.success("Đã xóa đề thi");
-			await Promise.all([fetchExams(), loadFixedCounts()]);
+			await fetchExams();
+			if (appliedFilters.grade || appliedFilters.search || appliedFilters.mine) {
+				await loadFixedCounts();
+			}
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Không thể xóa đề thi"));
 		}

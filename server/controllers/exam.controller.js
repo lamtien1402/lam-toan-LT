@@ -1216,7 +1216,9 @@ exports.getExams = async (req, res) => {
 
 	const [exams, progress] = await Promise.all([
 		Exam.find(query)
-			.select("-questionOverrides")
+			.select(
+				"-questionOverrides -questionSolutions -pdfUrl -answerKey.correctAnswer -answerKey.explanation -answerKey.explanationImageUrl -essayQuestions.content -essayQuestions.image -essayQuestions.steps",
+			)
 			.populate("createdBy", "name")
 			.sort(safeSort(sort, SORT_FIELDS))
 			.lean(),
