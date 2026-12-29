@@ -111,16 +111,16 @@ export default function VSATTopicManager() {
 						<legend>Nội dung lớp (không bắt buộc)</legend>
 						<div className="vsat-topic-grade-options">
 							{GRADES.map((grade) => (
-								<label className="tm-check" key={grade}>
-									<input type="checkbox" checked={form.grades.includes(grade)} onChange={(event) => {
-										const checked = event.target.checked;
-										setForm((current) => ({
+								<button className="vsat-topic-grade-chip" type="button" key={grade} disabled={busy}
+									aria-pressed={form.grades.includes(grade)} onClick={() => setForm((current) => {
+										const selected = current.grades.includes(grade);
+										return {
 											...current,
-											grades: checked ? [...current.grades, grade] : current.grades.filter((item) => item !== grade),
-										}));
-									}} />
+											grades: selected ? current.grades.filter((item) => item !== grade) : [...current.grades, grade],
+										};
+									})}>
 									Lớp {grade}
-								</label>
+								</button>
 							))}
 						</div>
 					</fieldset>

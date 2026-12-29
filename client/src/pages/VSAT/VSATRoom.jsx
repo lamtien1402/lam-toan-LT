@@ -63,21 +63,18 @@ function Navigation({ rows, active, goTo, flags, mobile, completed, submit, disa
 		<nav className="vsat-nav" aria-label="Điều hướng câu hỏi">
 			<div className="vsat-nav-head">
 				<strong>{mobile ? `Câu ${active}/${rows.length}` : "Danh sách câu hỏi"}</strong>
-				<span>Đã làm {completed}/{rows.length}</span>
+				<span>{flags.length > 0 && `★ Làm sau ${flags.length} · `}Đã làm {completed}/{rows.length}</span>
 			</div>
 			<div className="vsat-nav-list">
 				{rows.map(({ number, label, progress }) => {
 					const marked = flags.includes(number);
-					const state = progress.complete ? "done" : progress.empty ? "empty" : "partial";
-					const badge = progress.empty ? "—" : progress.badge;
+					const status = progress.complete ? "đã trả lời đủ" : progress.empty ? "chưa làm" : "chưa trả lời đủ";
 					return (
 						<button key={number} type="button" onClick={() => goTo(number)}
 							aria-current={active === number ? "step" : undefined}
-							ref={active === number ? current : null} data-state={state} data-flag={marked}
-							aria-label={`Câu ${number}, ${label}, ${progress.empty ? "chưa làm" : badge}${marked ? ", làm sau" : ""}`}>
+							ref={active === number ? current : null} data-complete={progress.complete} data-flag={marked}
+							aria-label={`Câu ${number}, ${label}, ${status}${marked ? ", làm sau" : ""}`}>
 							<b>{marked && "★ "}{number}</b>
-							{!mobile && <span>{label}</span>}
-							<small title={badge}>{badge}</small>
 						</button>
 					);
 				})}
@@ -90,7 +87,7 @@ function Navigation({ rows, active, goTo, flags, mobile, completed, submit, disa
 						? <button type="button" className="tm-btn tm-btn--primary" onClick={() => goTo(active + 1)}>Câu kế →</button>
 						: <button type="button" className="tm-btn tm-btn--primary" disabled={disabled} onClick={submit}>Nộp bài</button>}
 				</div>
-			) : <div className="vsat-nav-total"><span>Còn {rows.length - completed} câu chưa xong</span><span>★ Làm sau {flags.length}</span></div>}
+			) : null}
 		</nav>
 	);
 }
@@ -105,7 +102,6 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 	const [active, setActive] = useState(session.active || 1);
 	const [auto, setAuto] = useState(session.auto ?? true);
 	const scrollTarget = useRef(session.active || 1);
-	const [showNav, setShowNav] = useState(true);
 	const [mobile, setMobile] = useState(() => window.matchMedia(mobileQuery).matches);
 	const [saving, setSaving] = useState(session.pending ? "saving" : "saved");
 	const [submitting, setSubmitting] = useState(false);
@@ -200,6 +196,38 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 	async function confirmSubmit() {
 		if (submittingRef.current || confirmingRef.current) return;
 		clearTimeout(advance.current);
+		const duplicateMatches = rows.flatMap((row) => {
+			if (row.type !== "matching") return [];
+			const value = readAnswer(row, answers) || {};
+			const byChoice = new Map();
+			Object.entries(value).forEach(([index, choice]) => {
+				if (!choice) return;
+				const items = byChoice.get(choice) || [];
+				items.push(Number(index));
+				byChoice.set(choice, items);
+			});
+			const repeated = [...byChoice.entries()].filter(([, items]) => items.length > 1);
+			return repeated.length ? [{ number: row.number, repeated }] : [];
+		});
+		if (duplicateMatches.length) {
+			const details = duplicateMatches.map(({ number, repeated }) =>
+				`Câu ${number}: ${repeated.map(([choice, items]) =>
+					`đáp án ${choice} đang được chọn cho ý ${items.map((index) => index + 1).join(" và ý ")}`
+				).join("; ")}`
+			).join("\n");
+			confirmingRef.current = true;
+			try {
+				const confirmed = await confirmDialog({
+					title: "Có đáp án nối bị trùng",
+					text: `${details}\n\nBạn muốn kiểm tra lại hay vẫn nộp bài?`,
+					confirmText: "Vẫn nộp bài",
+					icon: "warning",
+				});
+				if (!confirmed) return;
+			} finally {
+				confirmingRef.current = false;
+			}
+		}
 		const pending = rows.length - completed;
 		if (!remaining() || pending === 0) {
 			submit();
@@ -249,7 +277,7 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 		return (
 			<div id={`vsat-item-${number}`} key={number} className="vsat-room-item" data-type={row.type} data-current={number === active}>
 				{mobile && <ExamSectionLabel as="h2" type={row.type} part={`Phần ${row.roman}`} title={row.label} compact />}
-				<VSATQuestion row={row} value={readAnswer(row, answers)} single={mobile}
+				<VSATQuestion row={row} value={readAnswer(row, answers)} single={mobile} roundTrueFalse
 					onFocus={() => { clearTimeout(advance.current); setActive(number); }}
 					onAnswer={(value, item) => choose(row, value, item)}
 					onNext={auto && number < rows.length ? () => goTo(number + 1) : undefined}
@@ -272,9 +300,6 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 					onClick={() => { clearTimeout(advance.current); setAuto(!auto); }}>
 					Tự qua câu {auto ? "✓" : ""}
 				</button>
-				{!mobile && <button type="button" aria-expanded={showNav} onClick={() => setShowNav(!showNav)}>
-					{showNav ? "Ẩn" : "Hiện"} danh sách
-				</button>}
 				<Countdown remaining={remaining} onExpire={expire} />
 				<button type="button" className="tm-btn tm-btn--primary" disabled={submitting}
 					onClick={confirmSubmit}>{submitting ? "Đang nộp…" : "Nộp bài"}</button>
@@ -288,8 +313,8 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 						</section>
 					))}
 				</main>
-				{(showNav || mobile) && <Navigation {...{ rows, active, flags, mobile, completed, goTo }}
-					disabled={submitting} submit={confirmSubmit} />}
+				<Navigation {...{ rows, active, flags, mobile, completed, goTo }}
+					disabled={submitting} submit={confirmSubmit} />
 			</div>
 		</div>, document.body,
 	);

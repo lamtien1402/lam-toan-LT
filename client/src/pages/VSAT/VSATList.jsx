@@ -40,22 +40,48 @@ function TopicList({ topicId }) {
 	const canTake = [...VSAT_ROLES, ...ADMIN_ROLES].includes(user?.role);
 	const canFilter = LEARNER_ROLES.includes(user?.role);
 	const [params, setParams] = useSearchParams();
+	const viewTopics = !topicId && params.get("view") === "topics";
 	const underHalf = canFilter && params.get("progress") === "under-50";
 	const [data, setData] = useState(null);
-	const [loading, setLoading] = useState(true);
+	const [loading, setLoading] = useState(() => Boolean(topicId || viewTopics));
 	const [error, setError] = useState("");
+	const [retryCount, setRetryCount] = useState(0);
 
 	useEffect(() => {
-		let current = true;
+		if (!topicId && !viewTopics) {
+			setData(null);
+			setError("");
+			setLoading(false);
+			return undefined;
+		}
+		setLoading(true);
+		setError("");
+		const request = new AbortController();
 		axiosClient
-			.get(topicId ? `/vsat/topics/${encodeURIComponent(topicId)}` : "/vsat/topics")
-			.then((response) => { if (current) setData(response.data); })
-			.catch((requestError) => {
-				if (current) setError(getErrorMessage(requestError, "Chưa tải được chủ đề V-SAT"));
+			.get(topicId ? `/vsat/topics/${encodeURIComponent(topicId)}` : "/vsat/topics", {
+				signal: request.signal,
+				timeout: 15000,
 			})
-			.finally(() => { if (current) setLoading(false); });
-		return () => { current = false; };
-	}, [topicId]);
+			.then(({ data }) => {
+				if (request.signal.aborted) return;
+				const list = topicId ? data?.exams : data;
+				if (Array.isArray(list)) setData(data);
+				else setError("Máy chủ chưa trả về danh sách V-SAT hợp lệ.");
+			})
+			.catch((requestError) => {
+				if (!request.signal.aborted) {
+					setError(getErrorMessage(requestError, "Chưa kết nối được máy chủ để tải danh sách V-SAT."));
+				}
+			})
+			.finally(() => { if (!request.signal.aborted) setLoading(false); });
+		return () => request.abort();
+	}, [topicId, retryCount, viewTopics]);
+
+	const retry = () => {
+		setError("");
+		setLoading(true);
+		setRetryCount((count) => count + 1);
+	};
 
 	const topics = !topicId && Array.isArray(data) ? data.filter(({ _id }) => _id !== "general") : [];
 	const visibleTopics = topics.filter(({ examCount, completedCount = 0 }) =>
@@ -69,7 +95,36 @@ function TopicList({ topicId }) {
 		setParams(next, { preventScrollReset: true });
 	};
 
-	if (loading)
+	if (!topicId && !viewTopics && !error) return (
+		<div className="tm-page tm-exam-room vsat-mode-picker">
+			<div className="vsat-mode-picker__glow" aria-hidden="true" />
+			<header className="vsat-mode-picker__intro">
+				<span className="vsat-mode-picker__eyebrow">PHÒNG THI THỬ V-SAT</span>
+				<h1 className="tm-title">Hôm nay bạn muốn luyện theo cách nào?</h1>
+				<p>Chọn một phòng để bắt đầu hành trình ôn luyện.</p>
+			</header>
+			<div className="vsat-mode-picker__cards">
+				<Link className="vsat-mode-card vsat-mode-card--topics" to="/vsat?view=topics">
+					<div className="vsat-mode-card__drops" aria-hidden="true"><i /><i /><i /><i /></div>
+					<span className="vsat-mode-card__icon" aria-hidden="true">🍀</span>
+					<span className="vsat-mode-card__kicker">ÔN THEO TỪNG PHẦN</span>
+					<h2>Rèn luyện theo chủ đề</h2>
+					<p>Chọn chủ đề muốn củng cố, làm từng đề và theo dõi tiến độ hoàn thành.</p>
+					<strong className="vsat-mode-card__cta">Chọn chủ đề <span aria-hidden="true">→</span></strong>
+				</Link>
+				<Link className="vsat-mode-card vsat-mode-card--general" to="/vsat/topics/general">
+					<div className="vsat-mode-card__drops" aria-hidden="true"><i /><i /><i /><i /></div>
+					<span className="vsat-mode-card__icon" aria-hidden="true">🍀</span>
+					<span className="vsat-mode-card__kicker">THỬ SỨC TOÀN DIỆN</span>
+					<h2>Làm đề thi thử tổng hợp</h2>
+					<p>Vào phòng đề tổng hợp để luyện tập theo cấu trúc bài thi V-SAT.</p>
+					<strong className="vsat-mode-card__cta">Vào phòng thi <span aria-hidden="true">→</span></strong>
+				</Link>
+			</div>
+		</div>
+	);
+
+	if (loading || (viewTopics && !data && !error))
 		return (
 			<div className="tm-page">
 				<LoadingState message={topicId ? "Đang tải đề thi V-SAT..." : "Đang tải chủ đề V-SAT..."} />
@@ -80,7 +135,7 @@ function TopicList({ topicId }) {
 		<div className="tm-page tm-exam-room">
 			<header className="tm-pagehead">
 				<div>
-					{topicId && <Link className="tm-textlink" to="/vsat">← Phòng thi thử V-SAT</Link>}
+					{(topicId || viewTopics) && <Link className="tm-textlink" to="/vsat">← Chọn chế độ thi thử V-SAT</Link>}
 					<h1 className="tm-title">{topicId ? data?.title || "Chủ đề V-SAT" : "Phòng thi thử V-SAT"}</h1>
 					{topicId && <VSATTopicGradeLabel grades={data?.grades} />}
 				</div>
@@ -99,7 +154,10 @@ function TopicList({ topicId }) {
 					</>}
 				</div>
 			</header>
-			{error ? <div className="tower-error" role="alert">{error}</div> : !topicId ? (
+			{error ? <div className="tm-state">
+				<p role="alert">{error}</p>
+				<button type="button" className="tm-btn tm-btn--primary" onClick={retry}>Thử lại</button>
+			</div> : !topicId && viewTopics ? (
 				<section className="tm-stack vsat-topics">
 					<div className="tm-pagehead">
 						<div className="tm-actions">

@@ -25,17 +25,13 @@ export function answerProgress(row, value) {
 	const { type, question } = row;
 	const items = question.statements || question.leftItems;
 	if (!items) {
-		const badge = String(value ?? "").trim();
-		return { complete: Boolean(badge), empty: !badge, badge };
+		const answered = Boolean(String(value ?? "").trim());
+		return { complete: answered, empty: !answered };
 	}
-	const choices = items.map((_, i) => type === "trueFalse"
-		? value?.[i] === true ? "Đ" : value?.[i] === false ? "S" : ""
-		: value?.[i] || "");
-	const count = choices.filter(Boolean).length;
-	return {
-		complete: count === items.length, empty: count === 0,
-		badge: choices.map((v) => v || "·").join(" "),
-	};
+	const count = items.filter((_, i) => type === "trueFalse"
+		? typeof value?.[i] === "boolean"
+		: Boolean(value?.[i])).length;
+	return { complete: count === items.length, empty: count === 0 };
 }
 
 export function reviewRows(parts, result) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { confirmDialog } from "../../services/dialogs";
@@ -126,6 +126,8 @@ const ExamList = () => {
 	const [fixedCounts, setFixedCounts] = useState(null);
 	const [vsatCount, setVsatCount] = useState(null);
 	const [loading, setLoading] = useState(true);
+	const [listError, setListError] = useState("");
+	const listRequest = useRef(null);
 	const [resettingId, setResettingId] = useState(null);
 	const folders = useExamFolders();
 	const [folder, setFolder] = useState(emptyFolder);
@@ -168,15 +170,27 @@ const ExamList = () => {
 	}, []);
 
 	const fetchExams = useCallback(async () => {
+		listRequest.current?.abort();
+		const request = new AbortController();
+		listRequest.current = request;
 		setLoading(true);
+		setListError("");
 		try {
 			const params = new URLSearchParams();
 			Object.entries(appliedFilters).forEach(([key, value]) => {
 				if (value && key !== "category") params.append(key, value);
 			});
 			const query = params.toString();
-			const { data } = await axiosClient.get(query ? `/exams?${query}` : "/exams");
-			const list = Array.isArray(data) ? data : data.exams || [];
+			const { data } = await axiosClient.get(query ? `/exams?${query}` : "/exams", {
+				signal: request.signal,
+				timeout: 15000,
+			});
+			if (request.signal.aborted) return;
+			const list = Array.isArray(data) ? data : data?.exams;
+			if (!Array.isArray(list)) {
+				setListError("Máy chủ chưa trả về danh sách đề thi hợp lệ.");
+				return;
+			}
 			setExams(list);
 
 			const hasServerFilter =
@@ -185,15 +199,18 @@ const ExamList = () => {
 				setFixedCounts(computeCountsFromList(list));
 			}
 		} catch (error) {
-			toast.error(getErrorMessage(error, "Lỗi tải danh sách đề thi"));
+			if (!request.signal.aborted) {
+				setListError(getErrorMessage(error, "Chưa kết nối được máy chủ để tải danh sách đề thi."));
+			}
 		} finally {
-			setLoading(false);
+			if (!request.signal.aborted) setLoading(false);
 		}
 	}, [appliedFilters]);
 
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
 		fetchExams();
+		return () => listRequest.current?.abort();
 	}, [fetchExams]);
 
 	const baseExams = exams.filter((exam) => {
@@ -544,13 +561,18 @@ const ExamList = () => {
 			</div>
 			</details>
 
-			{filters.grade && !loading && <h2 className="tm-heading">
+			{filters.grade && !loading && !listError && <h2 className="tm-heading">
 				{folder.chapterId ? (folderLabel(folders.chapters, folder) || "Đề trong thư mục") : `Đề thi lớp ${filters.grade}`}
 				{" "}({visibleExams.length} đề)
 			</h2>}
 
 			{loading ? (
 				<LoadingState message="Đang tải danh sách đề thi..." />
+			) : listError ? (
+				<div className="tm-state">
+					<p role="alert">{listError}</p>
+					<button type="button" className="tm-btn tm-btn--primary" onClick={fetchExams}>Thử lại</button>
+				</div>
 			) : visibleExams.length === 0 ? (
 				<p className="tm-state">
 					Chưa có đề thi nào trong danh mục này.

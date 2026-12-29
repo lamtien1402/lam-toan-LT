@@ -187,6 +187,10 @@ const ExamResults = () => {
 	const { id } = useParams();
 	const navigate = useNavigate();
 	const [report, setReport] = useState(null);
+	const [wrongQuestionStudent, setWrongQuestionStudent] = useState("");
+	const [wrongQuestionType, setWrongQuestionType] = useState("all");
+	const [wrongQuestionSort, setWrongQuestionSort] = useState("most-wrong");
+	const [onlyWrongQuestions, setOnlyWrongQuestions] = useState(false);
 	const [hiddenStudentKeys, setHiddenStudentKeys] = useState(() => {
 		try {
 			const saved = localStorage.getItem(`hidden-students-${id}`);
@@ -344,6 +348,25 @@ const ExamResults = () => {
 			(a, b) => a.questionNumber - b.questionNumber,
 		);
 	}, [report, activeBestStudents, questionTypeByNumber]);
+
+	const visibleWrongSummary = useMemo(() => {
+		const studentSearch = wrongQuestionStudent.trim().toLocaleLowerCase("vi-VN");
+		const filtered = wrongSummaryByQuestion
+			.filter((question) => wrongQuestionType === "all" || question.type === wrongQuestionType)
+			.map((question) => ({
+				...question,
+				wrongStudents: !studentSearch
+					? question.wrongStudents
+					: question.wrongStudents.filter((student) => student.name.toLocaleLowerCase("vi-VN").includes(studentSearch)),
+			}))
+			.filter((question) => (
+				(!onlyWrongQuestions && !studentSearch) || question.wrongStudents.length > 0
+			));
+
+		return filtered.sort((a, b) => wrongQuestionSort === "most-wrong"
+			? b.wrongStudents.length - a.wrongStudents.length || a.questionNumber - b.questionNumber
+			: a.questionNumber - b.questionNumber);
+	}, [wrongSummaryByQuestion, wrongQuestionStudent, wrongQuestionType, wrongQuestionSort, onlyWrongQuestions]);
 
 	if (!report) return <LoadingState message="Đang tải bảng điểm..." />;
 
@@ -508,7 +531,31 @@ const ExamResults = () => {
 									gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
 									gap: "0.6rem",
 								}}>
-								{wrongSummaryByQuestion.map((q) => (
+								<div className="tm-results-filters" style={{ gridColumn: "1 / -1" }} aria-label="Bộ lọc thống kê câu hỏi">
+									<label>
+										<span>Lọc câu sai theo tên học sinh</span>
+										<input className="tm-input" type="search" value={wrongQuestionStudent} onChange={(event) => setWrongQuestionStudent(event.target.value)} placeholder="Nhập tên học sinh..." />
+									</label>
+									<label>
+										<span>Dạng câu</span>
+										<select className="tm-input" value={wrongQuestionType} onChange={(event) => setWrongQuestionType(event.target.value)}>
+											<option value="all">Tất cả dạng</option>
+											{typeSummary.map((type) => <option key={type.type} value={type.type}>{getQuestionTypeMeta(type.type).label}</option>)}
+										</select>
+									</label>
+									<label>
+										<span>Sắp xếp</span>
+										<select className="tm-input" value={wrongQuestionSort} onChange={(event) => setWrongQuestionSort(event.target.value)}>
+											<option value="most-wrong">Nhiều bạn sai nhất</option>
+											<option value="question-number">Theo số câu</option>
+										</select>
+									</label>
+									<label className="tm-results-filter-check">
+										<input type="checkbox" checked={onlyWrongQuestions} onChange={(event) => setOnlyWrongQuestions(event.target.checked)} />
+										<span>Chỉ hiện câu có học sinh sai</span>
+									</label>
+								</div>
+								{visibleWrongSummary.map((q) => (
 									<div
 										key={q.questionNumber}
 										style={{
@@ -570,7 +617,7 @@ const ExamResults = () => {
 						role="region"
 						aria-label="Bảng điểm học sinh"
 						style={{ marginTop: "1.25rem" }}>
-						<table className="tm-table">
+						<table className="tm-table tm-results-table">
 							<thead>
 								<tr>
 									<th>Họ tên</th>
@@ -639,7 +686,7 @@ const ExamResults = () => {
 													</div>
 												)}
 											</td>
-											<td>
+							<td>
 												<span className="tm-score">
 													{scoringMeta.maxScore != null
 														? `${entry.bestScore} / ${scoringMeta.maxScore}`
@@ -647,9 +694,9 @@ const ExamResults = () => {
 												</span>
 												{r.essayMaxScore > 0 && r.essayScore == null && <small className="tm-table__sub">Chờ tự chấm</small>}
 											</td>
-											<td>{entry.attemptCount} lần</td>
+							<td><span className="tm-results-nowrap">{entry.attemptCount} lần</span></td>
 											<td>
-												{correctCount} / {totalQuestions}
+								<span className="tm-results-nowrap">{correctCount} / {totalQuestions}</span>
 											</td>
 											<td>{formatDuration(r.timeTaken)}</td>
 											<td>{formatDate(r.createdAt)}</td>

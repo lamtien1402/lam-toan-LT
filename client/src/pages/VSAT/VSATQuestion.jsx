@@ -5,10 +5,15 @@ import { TF_SUB_LABELS } from "../../constants";
 import { answerPatch, answerValue } from "./vsatAnswerKey";
 
 export const ExamImage = ({ src, alt }) => src ? (
-	<img className="vsat-question-image" src={src} alt={alt || "Hình minh họa câu hỏi"} loading="lazy" />
+	<img className="vsat-question-image" src={src} alt={alt || "Hình minh họa câu hỏi"} loading="lazy"
+		onLoad={({ currentTarget: image }) => {
+			const { naturalWidth, naturalHeight } = image;
+			const ratio = naturalWidth / naturalHeight;
+			image.dataset.shape = ratio >= 2 ? "wide" : ratio <= 0.5 ? "tall" : "standard";
+		}} />
 ) : null;
 
-export default function VSATQuestion({ row, value: studentValue, onAnswer, onFocus, onEditKey, bankMode, actions, single, onNext, review }) {
+export default function VSATQuestion({ row, value: studentValue, onAnswer, onFocus, onEditKey, bankMode, actions, single, onNext, review, roundTrueFalse = false }) {
 	const { question, group, subIndex, label, number, type } = row;
 	const radioGroup = useId();
 	const preview = !onAnswer;
@@ -22,6 +27,17 @@ export default function VSATQuestion({ row, value: studentValue, onAnswer, onFoc
 		const selected = index == null ? value : value?.[index];
 		if (choice === expected) return "right";
 		if (choice === selected && choice != null) return "wrong";
+	}
+	function renderMatchingSelect(index, placeholder) {
+		return (
+			<select aria-label={`Câu ${number}, ý ${index + 1} nối với chữ nào ở cột 2?`} disabled={!choose}
+				data-selected={Boolean(value?.[index])}
+				data-check={checkChoice(value?.[index], index)}
+				value={value?.[index] || ""} onChange={(event) => choose(event.target.value || null, index)}>
+				<option value="">{placeholder}</option>
+				{question.rightOptions.map(({ label }) => <option key={label}>{label}</option>)}
+			</select>
+		);
 	}
 	return (
 		<>
@@ -42,38 +58,44 @@ export default function VSATQuestion({ row, value: studentValue, onAnswer, onFoc
 					<ExamImage src={question.imageUrl} />
 				</div>
 				{type === "trueFalse" && (
-					<div className="vsat-truefalse-table">
-						{question.statements.map((statement, i) => (
-							<div className="vsat-truefalse-row" key={i}>
-								<span>{TF_SUB_LABELS[i]})</span><div><MathText>{statement.content}</MathText></div>
-								{[true, false].map((choice) => (
-									<label className={value?.[i] === choice ? "is-selected" : ""} key={String(choice)} data-tf-value={String(choice)}
-										data-check={checkChoice(choice, i)}>
-										<input type="radio" name={`${radioGroup}-${i}`} disabled={!choose}
-											aria-label={`Câu ${number}, ý ${TF_SUB_LABELS[i]}, ${choice ? "Đúng" : "Sai"}`}
-											checked={value?.[i] === choice} onChange={() => choose(choice, i)} />
-										<span>{choice ? "Đúng" : "Sai"}</span>
-									</label>
-								))}
-							</div>
-						))}
+					<div className={`vsat-truefalse-table${roundTrueFalse ? " vsat-truefalse-table--round" : ""}`}>
+						{roundTrueFalse && <div className="vsat-truefalse-round-head" aria-hidden="true">
+							<span>Đúng</span><span>Sai</span><span>Mệnh đề</span>
+						</div>}
+						{question.statements.map((statement, i) => {
+							const choices = [true, false].map((choice) => (
+								<label className={value?.[i] === choice ? "is-selected" : ""} key={String(choice)} data-tf-value={String(choice)}
+									data-check={checkChoice(choice, i)}>
+									<input type="radio" name={`${radioGroup}-${i}`} disabled={!choose}
+										aria-label={`Câu ${number}, ý ${TF_SUB_LABELS[i]}, ${choice ? "Đúng" : "Sai"}`}
+										checked={value?.[i] === choice} onChange={() => choose(choice, i)} />
+									{roundTrueFalse ? <span className="vsat-truefalse-circle" aria-hidden="true" /> : <span>{choice ? "Đúng" : "Sai"}</span>}
+								</label>
+							));
+							return (
+								<div className="vsat-truefalse-row" key={i}>
+									{roundTrueFalse ? <>
+										{choices}
+										<div><strong>{TF_SUB_LABELS[i]}) </strong><MathText>{statement.content}</MathText></div>
+									</> : <>
+										<span>{TF_SUB_LABELS[i]})</span><div><MathText>{statement.content}</MathText></div>
+										{choices}
+									</>}
+								</div>
+							);
+						})}
 					</div>
 				)}
 				{type === "matching" && (
-					<div className="vsat-match-table">
+					<>
+					<div className={`vsat-match-table${preview ? "" : " vsat-match-table--reference"}`}>
 						<div className="vsat-match-table__column">
 							<strong className="vsat-match-table__head">Cột 1</strong>
 							{question.leftItems.map((item, i) => (
 								<div className="vsat-match-live-row" key={i}>
 									<b>{i + 1}.</b>
 									<MathText>{item.content}</MathText>
-									<select aria-label={`Câu ${number}, ý ${i + 1} nối với chữ nào ở cột 2?`} disabled={!choose}
-										data-selected={Boolean(value?.[i])}
-										data-check={checkChoice(value?.[i], i)}
-										value={value?.[i] || ""} onChange={(event) => choose(event.target.value || null, i)}>
-										<option value="">—</option>
-										{question.rightOptions.map(({ label }) => <option key={label}>{label}</option>)}
-									</select>
+									{preview && renderMatchingSelect(i, "—")}
 								</div>
 							))}
 						</div>
@@ -87,6 +109,20 @@ export default function VSATQuestion({ row, value: studentValue, onAnswer, onFoc
 							))}
 						</div>
 					</div>
+					{!preview && (
+						<fieldset className="vsat-match-answer-list">
+							<legend>Đáp án</legend>
+							<div className="vsat-match-answer-options">
+								{question.leftItems.map((_, index) => (
+									<label className="vsat-match-answer-row" key={index}>
+										<span>Ý {index + 1}:</span>
+										{renderMatchingSelect(index, "Chọn đáp án")}
+									</label>
+								))}
+							</div>
+						</fieldset>
+					)}
+					</>
 				)}
 				{type === "mcq" && (
 					<div className="vsat-mcq-options">
