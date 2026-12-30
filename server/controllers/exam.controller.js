@@ -758,25 +758,34 @@ exports.createExam = async (req, res) => {
 	res.status(201).json(exam);
 };
 
-exports.getExamForStudent = async (req, res) => {
-	const exam = await Exam.findById(req.params.id).populate({
-		path: "questions",
-		select:
-			"type content image options statements.key statements.text matching.leftItems matching.rightItems chapter grade difficulty",
-	});
-	if (!exam)
-		return res.status(404).json({ message: "Không tìm thấy đề thi" });
-	if (req.user.role === "guest" && exam.isPublic !== true)
+const canUsePaperMode = (exam) => exam.grade === 12;
+function assertExamTakeAccess(exam, user) {
+	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
+	if (user.role === "guest" && exam.isPublic !== true)
 		throw new HttpError(403, "Đề thi này chỉ dành cho học sinh được cấp quyền");
-	assertGradeAccess(req.user, exam.grade, {
+	assertGradeAccess(user, exam.grade, {
 		resourceName: "Đề thi này",
 		action: "làm bài thi",
 		requireGrade: true,
 	});
-	if (!exam.isActive)
-		return res
-			.status(404)
-			.json({ message: "Bài thi không tồn tại hoặc đã đóng" });
+	if (!exam.isActive) throw new HttpError(404, "Bài thi không tồn tại hoặc đã đóng");
+}
+
+exports.getExamTakeOptions = async (req, res) => {
+	const exam = await Exam.findById(req.params.id).select("grade isPublic isActive").lean();
+	assertExamTakeAccess(exam, req.user);
+	res.json({ paperAllowed: canUsePaperMode(exam) });
+};
+
+exports.getExamForStudent = async (req, res) => {
+	const exam = await Exam.findById(req.params.id).populate({
+		path: "questions",
+		select: "type content image options statements.key statements.text matching.leftItems matching.rightItems chapter grade difficulty",
+	});
+	assertExamTakeAccess(exam, req.user);
+	const displayMode = req.query.displayMode === "paper" ? "paper" : "computer";
+	if (displayMode === "paper" && !canUsePaperMode(exam))
+		throw new HttpError(403, "Chế độ tô phiếu chỉ dành cho đề lớp 12.");
 
 	const isPdf = exam.examType === "pdf";
 	const totalItems = isPdf ? exam.answerKey.length : exam.questions.length + (exam.essayQuestions?.length ?? 0);
@@ -800,7 +809,6 @@ exports.getExamForStudent = async (req, res) => {
 	const nextShuffle = !isPdf && exam.shuffleQuestions
 		? createExamShuffle(exam.questions, exam.essayQuestions?.length ?? 0)
 		: undefined;
-	const displayMode = req.query.displayMode === "paper" ? "paper" : "computer";
 	let attempt = await getOrStartAttempt(
 		req.user._id,
 		exam._id,
@@ -874,6 +882,14 @@ exports.getExamForStudent = async (req, res) => {
 		if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
 	}
 
+	if (attempt.displayMode === "paper" && !canUsePaperMode(exam)) {
+		const snapshot = { _id: attempt._id, startedAt: attempt.startedAt };
+		attempt = await ExamAttempt.findOneAndUpdate(snapshot, {
+			$set: { displayMode: "computer" },
+			$unset: { candidateNumber: "", paperExamCode: "" },
+		}, { returnDocument: "after" });
+		if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
+	}
 	if (attempt.displayMode === "paper" && !attempt.paperExamCode) {
 		const snapshot = { _id: attempt._id, startedAt: attempt.startedAt };
 		attempt = await ExamAttempt.findOneAndUpdate(

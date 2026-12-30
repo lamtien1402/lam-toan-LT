@@ -252,9 +252,9 @@ const exitExamFullscreen = async () => {
 	}
 };
 
-const LuckyStartModal = ({ onStart, onWait, isTest }) => {
+const LuckyStartModal = ({ onStart, onWait, isTest, paperAllowed }) => {
 	const [closing, setClosing] = useState(false);
-	const [mode, setMode] = useState("");
+	const [mode, setMode] = useState(paperAllowed ? "" : "computer");
 	const [showPaperGuide, setShowPaperGuide] = useState(false);
 	const starting = useRef(false);
 
@@ -481,13 +481,13 @@ const LuckyStartModal = ({ onStart, onWait, isTest }) => {
 					</div>
 				</div>
 
-				<fieldset className="tm-paper-start-modes" disabled={closing}>
+				{paperAllowed && <fieldset className="tm-paper-start-modes" disabled={closing}>
 					<legend>Chọn cách làm bài</legend>
 					<label><input type="radio" name="exam-display-mode" value="computer"
 						checked={mode === "computer"} onChange={() => setMode("computer")} /> Trên máy tính</label>
 					<label><input type="radio" name="exam-display-mode" value="paper"
 						checked={mode === "paper"} onChange={() => setMode("paper")} /> Giả lập trên giấy</label>
-				</fieldset>
+				</fieldset>}
 
 				<div
 					className="tm-exam-start-actions"
@@ -555,6 +555,8 @@ const ExamTake = () => {
 	const [examRetryKey, setExamRetryKey] = useState(0);
 	const [loadedExamRequest, setLoadedExamRequest] = useState(null);
 	const examRequestKey = `${id}:${examRetryKey}`;
+	const [takeOptions, setTakeOptions] = useState(null);
+	const currentTakeOptions = takeOptions?.key === examRequestKey ? takeOptions : null;
 	const isExamRequestLoaded = loadedExamRequest === examRequestKey;
 	const [startRequest, setStartRequest] = useState(null);
 	const requestedMode = startRequest?.key === examRequestKey ? startRequest.mode : null;
@@ -627,6 +629,16 @@ const ExamTake = () => {
 		window.addEventListener("keydown", blockShortcuts);
 		return () => window.removeEventListener("keydown", blockShortcuts);
 	}, [isExamRequestLoaded, isExamActive, user?.role]);
+
+	useEffect(() => {
+		const request = new AbortController();
+		axiosClient.get(`/exams/${id}/take-options`, { signal: request.signal }).then(({ data }) => {
+			if (!request.signal.aborted) setTakeOptions({ key: examRequestKey, paperAllowed: data.paperAllowed === true });
+		}).catch((error) => {
+			if (!request.signal.aborted) setTakeOptions({ key: examRequestKey, error: getErrorMessage(error, "Không thể mở thông báo chuẩn bị") });
+		});
+		return () => request.abort();
+	}, [id, examRequestKey]);
 
 	useEffect(() => {
 		if (!requestedMode) return undefined;
@@ -1202,6 +1214,7 @@ const ExamTake = () => {
 	};
 
 	const handleStartExam = (mode) => {
+		if (mode === "paper" && !currentTakeOptions?.paperAllowed) return;
 		setStartRequest({ key: examRequestKey, mode });
 	};
 
@@ -1266,12 +1279,11 @@ const ExamTake = () => {
 		if (field === "marked") changePaperAnswer(row, cells.join(""));
 	}
 
-	if (!requestedMode) return <LuckyStartModal key={examRequestKey} onStart={handleStartExam} onWait={handleWaitExit} isTest={user?.role === "test"} />;
-
-	if (isExamRequestLoaded && examLoadError)
+	const openingError = currentTakeOptions?.error || (isExamRequestLoaded ? examLoadError : "");
+	if (openingError)
 		return (
 			<div className="tm-state" role="alert">
-				<p>{examLoadError}</p>
+				<p>{openingError}</p>
 				<div className="tm-actions">
 					<button
 						type="button"
@@ -1288,6 +1300,10 @@ const ExamTake = () => {
 				</div>
 			</div>
 		);
+
+	if (!currentTakeOptions) return <LoadingState message="Đang mở thông báo chuẩn bị..." />;
+	if (!requestedMode) return <LuckyStartModal key={examRequestKey} onStart={handleStartExam} onWait={handleWaitExit}
+		isTest={user?.role === "test"} paperAllowed={currentTakeOptions.paperAllowed} />;
 
 	if (!isExamRequestLoaded || !exam)
 		return <LoadingState message="Đang tải đề thi..." />;

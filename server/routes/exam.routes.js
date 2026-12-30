@@ -2,6 +2,7 @@ const express = require("express");
 const {
 	createExam,
 	getExamForStudent,
+	getExamTakeOptions,
 	getExamPdfForStudent,
 	cancelAttempt,
 	recordExamTabSwitch,
@@ -55,6 +56,7 @@ router.get("/", protect, getExams);
 router.post("/submit", protect, authorize(...LEARNER_ROLES), submitRules, validate, submitExam);
 router.get("/:id/pdf", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamPdfForStudent);
 router.get("/:id/take", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamForStudent);
+router.get("/:id/take-options", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamTakeOptions);
 router.post("/:id/attempt/tab-switch", protect, authorize(...LEARNER_ROLES), idParam(), examTabSwitchRules, validate, recordExamTabSwitch);
 router.delete("/:id/attempt", protect, authorize(...LEARNER_ROLES), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);
