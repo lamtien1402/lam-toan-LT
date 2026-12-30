@@ -13,6 +13,7 @@ const { getEloAward, getResultEloAward } = require("../utils/elo");
 const { normalizeEssayQuestions, essayMax, roundPoints } = require("../utils/essayQuestions");
 const assertGradeAccess = require("../utils/gradeAccess");
 const escapeRegex = require("../utils/escapeRegex");
+const { generateCandidateNumber, generatePaperExamCode, matchesPaperExamCode, validatePaperIdentity, validatePaperShortAnswers } = require("../utils/paperExam");
 const { LEARNER_ROLES, STUDENT_ROLES, MCQ_OPTIONS, TF_OPTIONS } = require("../constants");
 const {
 	HttpError,
@@ -26,12 +27,15 @@ const GUEST_TRIAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const SORT_FIELDS = ["createdAt", "-createdAt", "duration", "-duration", "title"];
 const TF_STATEMENT_KEYS = ["a", "b", "c", "d"];
 
-const getOrStartAttempt = async (student, exam, mode, questionShuffle) => {
+const getOrStartAttempt = async (student, exam, mode, questionShuffle, displayMode) => {
 	const filter = { student, exam };
+	const layout = { displayMode, ...(displayMode === "paper" && {
+		candidateNumber: generateCandidateNumber(), paperExamCode: generatePaperExamCode(),
+	}) };
 	try {
 		return await ExamAttempt.findOneAndUpdate(
 			filter,
-			{ $setOnInsert: { startedAt: new Date(), mode, ...(questionShuffle && { questionShuffle }) } },
+			{ $setOnInsert: { startedAt: new Date(), mode, ...layout, ...(questionShuffle && { questionShuffle }) } },
 			{ upsert: true, returnDocument: "after" },
 		);
 	} catch (error) {
@@ -539,7 +543,7 @@ const regradeAllResultsForExam = async (examId) => {
 
 	const results = await Result.find({ exam: exam._id })
 		.select(
-			"_id student answers score essayScore correctCount totalQuestions isTrial eloAward eloLocked createdAt",
+			"_id student answers score essayScore correctCount totalQuestions isTrial eloAward eloLocked createdAt paperWrongExamCode",
 		)
 		.sort({ createdAt: 1, _id: 1 });
 
@@ -548,9 +552,13 @@ const regradeAllResultsForExam = async (examId) => {
 	const answerReviewSnapshot = createAnswerReviewSnapshot(exam);
 	const rescoredList = results.map((res) => {
 		const updated = recalculateResultForExam(exam, res);
+		if (res.paperWrongExamCode) {
+			updated.score = 0;
+			updated.correctCount = 0;
+		}
 		return {
 			...res.toObject(),
-			score: roundPoints(updated.score + (res.essayScore ?? 0)),
+			score: res.paperWrongExamCode ? 0 : roundPoints(updated.score + (res.essayScore ?? 0)),
 			automaticScore: updated.score,
 			correctCount: updated.correctCount,
 			totalQuestions: updated.totalQuestions,
@@ -589,7 +597,7 @@ const regradeAllResultsForExam = async (examId) => {
 			update: [{
 				$set: {
 					answerReviewSnapshot: { $literal: answerReviewSnapshot },
-					score: { $round: [{ $add: [item.automaticScore, { $ifNull: ["$essayScore", 0] }] }, 2] },
+					score: item.paperWrongExamCode ? 0 : { $round: [{ $add: [item.automaticScore, { $ifNull: ["$essayScore", 0] }] }, 2] },
 					correctCount: item.correctCount,
 					totalQuestions: item.totalQuestions,
 					eloAward: nextAwardByResultId.get(String(item._id)) ?? 0,
@@ -672,6 +680,7 @@ exports.createExam = async (req, res) => {
 	const shuffleQuestions = readShuffleSetting(req);
 	const {
 		title,
+		examCode,
 		description,
 		grade,
 		duration,
@@ -702,6 +711,7 @@ exports.createExam = async (req, res) => {
 
 		const exam = await Exam.create({
 			title,
+			examCode,
 			description,
 			grade,
 			category,
@@ -727,6 +737,7 @@ exports.createExam = async (req, res) => {
 	const normalizedScoringMode = essayQuestions.length || scoringMode === "manual" ? "manual" : "auto10";
 	exam.set({
 		title,
+		examCode,
 		description,
 		grade,
 		category,
@@ -789,11 +800,13 @@ exports.getExamForStudent = async (req, res) => {
 	const nextShuffle = !isPdf && exam.shuffleQuestions
 		? createExamShuffle(exam.questions, exam.essayQuestions?.length ?? 0)
 		: undefined;
+	const displayMode = req.query.displayMode === "paper" ? "paper" : "computer";
 	let attempt = await getOrStartAttempt(
 		req.user._id,
 		exam._id,
 		isPractice ? "practice" : "normal",
 		nextShuffle,
+		displayMode,
 	);
 	if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
 	if (isGuest) {
@@ -842,16 +855,34 @@ exports.getExamForStudent = async (req, res) => {
 	}
 	if (secondsSince(attempt.startedAt) >= durationSeconds) {
 		const { _id, startedAt } = attempt;
+		const nextAttempt = { startedAt: new Date(), displayMode };
+		const unset = { firstTabSwitchEventId: "" };
+		if (displayMode === "paper") {
+			nextAttempt.candidateNumber = generateCandidateNumber();
+			nextAttempt.paperExamCode = generatePaperExamCode();
+		} else {
+			unset.candidateNumber = "";
+			unset.paperExamCode = "";
+		}
+		if (nextShuffle) nextAttempt.questionShuffle = nextShuffle;
+		else unset.questionShuffle = "";
 		attempt = await ExamAttempt.findOneAndUpdate(
 			{ _id, startedAt },
-			nextShuffle
-				? { $set: { startedAt: new Date(), questionShuffle: nextShuffle }, $unset: { firstTabSwitchEventId: "" } }
-				: { $set: { startedAt: new Date() }, $unset: { questionShuffle: "", firstTabSwitchEventId: "" } },
+			{ $set: nextAttempt, $unset: unset },
 			{ returnDocument: "after" },
 		) || await ExamAttempt.findById(_id);
 		if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
 	}
 
+	if (attempt.displayMode === "paper" && !attempt.paperExamCode) {
+		const snapshot = { _id: attempt._id, startedAt: attempt.startedAt };
+		attempt = await ExamAttempt.findOneAndUpdate(
+			{ ...snapshot, paperExamCode: { $exists: false } },
+			{ $set: { paperExamCode: generatePaperExamCode() } },
+			{ returnDocument: "after" },
+		) || await ExamAttempt.findOne(snapshot);
+		if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
+	}
 	const examData = exam.toObject();
 	if (attempt.questionShuffle) {
 		examData.questions = orderBankQuestions(examData.questions, attempt.questionShuffle)
@@ -876,6 +907,9 @@ exports.getExamForStudent = async (req, res) => {
 	res.json({
 		...examData,
 		attemptId: attempt._id,
+		displayMode: attempt.displayMode || "computer",
+		candidateNumber: attempt.candidateNumber,
+		paperExamCode: attempt.paperExamCode,
 		startedAt: attempt.startedAt,
 		remainingSeconds: durationSeconds - secondsSince(attempt.startedAt),
 		tabSwitchWarned: Boolean(attempt.firstTabSwitchEventId),
@@ -1024,11 +1058,12 @@ exports.submitExam = async (req, res) => {
 		return res.status(400).json({ message: "Dữ liệu bài làm không hợp lệ" });
 
 	const attemptFilter = { student: req.user._id, exam: examId };
-	const attempt = await ExamAttempt.findOneAndDelete({
+	const attemptLookup = {
 		...attemptFilter,
 		...(attemptId && { _id: attemptId }),
 		...(startedAt && { startedAt: new Date(startedAt) }),
-	});
+	};
+	const attempt = await ExamAttempt.findOne(attemptLookup);
 	if (!attempt)
 		return res
 			.status(409)
@@ -1039,13 +1074,38 @@ exports.submitExam = async (req, res) => {
 	if (elapsed > durationSeconds + SUBMIT_GRACE_SECONDS)
 		return res.status(409).json({ message: "Đã quá thời gian làm bài" });
 
+	let incomingAnswers = req.body.answers;
+	let paperInvalidShort;
+	let paperWrongExamCode;
+	if (attempt.displayMode === "paper") {
+		const isTest = req.user.role === "test";
+		validatePaperIdentity(req.body.paperSheet, attempt.candidateNumber, { requireCandidateNumber: !isTest });
+		const shortQuestions = isPdf
+			? exam.answerKey.filter(({ type }) => type === "short").map(({ number }) => number)
+			: orderBankQuestions(exam.questions, attempt.questionShuffle)
+				.filter(({ type }) => type === "short").map(({ _id }) => String(_id));
+		const verified = validatePaperShortAnswers({
+			paper: req.body.paperSheet,
+			answers: incomingAnswers,
+			shortQuestions,
+			idField: isPdf ? "questionNumber" : "questionId",
+		});
+		incomingAnswers = verified.answers;
+		paperInvalidShort = verified.invalidShort;
+		paperWrongExamCode = !isTest && Boolean(attempt.paperExamCode) &&
+			!matchesPaperExamCode(req.body.paperSheet.markedExamCode, attempt.paperExamCode);
+		if (paperWrongExamCode) incomingAnswers = [];
+	}
+	const consumed = await ExamAttempt.findOneAndDelete({ ...attemptLookup, _id: attempt._id, startedAt: attempt.startedAt });
+	if (!consumed) throw new HttpError(409, "Bài làm này đã được nộp hoặc đã bắt đầu lại");
+
 	let answers = [];
 	let correctCount = 0;
 	let score = 0;
 
 	if (isPdf) {
 		const studentMap = new Map();
-		for (const ans of req.body.answers || []) {
+		for (const ans of incomingAnswers) {
 			if (typeof ans?.questionNumber === "number" && ans?.selectedOption) {
 				studentMap.set(ans.questionNumber, String(ans.selectedOption).trim());
 			}
@@ -1096,8 +1156,8 @@ exports.submitExam = async (req, res) => {
 		score = parseFloat(rawScore.toFixed(2));
 	} else {
 		const submittedAnswers = attempt.questionShuffle
-			? req.body.answers.map((answer) => originalAnswer(answer, attempt.questionShuffle))
-			: req.body.answers;
+			? incomingAnswers.map((answer) => originalAnswer(answer, attempt.questionShuffle))
+			: incomingAnswers;
 		const normalizedAnswers = normalizeAnswers(exam.questions, submittedAnswers);
 		const gradedExam = computeBankExamScore(exam, normalizedAnswers);
 		answers = normalizedAnswers;
@@ -1105,6 +1165,10 @@ exports.submitExam = async (req, res) => {
 		score = gradedExam.score;
 	}
 
+	if (paperWrongExamCode) {
+		score = 0;
+		correctCount = 0;
+	}
 	const isTrial = ["guest", "test"].includes(req.user.role) || attempt.mode === "practice";
 	const previousResults = isTrial
 		? []
@@ -1143,6 +1207,9 @@ exports.submitExam = async (req, res) => {
 		mode: attempt.mode || "normal",
 		questionShuffle: attempt.questionShuffle,
 		firstTabSwitchEventId: attempt.firstTabSwitchEventId,
+		displayMode: attempt.displayMode,
+		candidateNumber: attempt.candidateNumber,
+		paperExamCode: attempt.paperExamCode,
 	});
 	let result;
 	try {
@@ -1154,6 +1221,9 @@ exports.submitExam = async (req, res) => {
 			essayMaxScore: essayQuestions.length ? essayMax(essayQuestions) : undefined,
 			answerReviewSnapshot: createAnswerReviewSnapshot(exam),
 			questionShuffle: attempt.questionShuffle,
+			paperInvalidShort,
+			paperWrongExamCode,
+			...(paperWrongExamCode && essayQuestions.length ? { essayScore: 0 } : {}),
 			score,
 			correctCount,
 			totalQuestions,
@@ -1195,6 +1265,7 @@ exports.submitExam = async (req, res) => {
 		message: "Nộp bài thành công",
 		resultId: result._id,
 		score: result.score,
+		paperWrongExamCode,
 		correctCount,
 		totalQuestions,
 		attemptNumber,
@@ -1446,6 +1517,7 @@ exports.updateExam = async (req, res) => {
 	const shuffleQuestions = exam.examType === "pdf" ? undefined : readShuffleSetting(req);
 	const {
 		title,
+		examCode,
 		description,
 		grade,
 		duration,
@@ -1560,6 +1632,7 @@ exports.updateExam = async (req, res) => {
 	exam.set(
 		definedOnly({
 			title,
+			examCode,
 			description,
 			grade,
 			category,

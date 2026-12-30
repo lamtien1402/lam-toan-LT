@@ -235,6 +235,8 @@ exports.questionRules = [
 ];
 
 const examFieldRules = [
+	body("examCode", "Mã đề phải là văn bản tối đa 16 ký tự")
+		.optional().isString().bail().trim().isLength({ max: 16 }),
 	check("title", "Tên đề thi không được để trống")
 		.isString()
 		.trim()

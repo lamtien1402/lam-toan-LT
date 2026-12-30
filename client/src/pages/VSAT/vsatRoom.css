@@ -255,3 +255,11 @@ body:has(> .vsat-room) .tm-shell { display: none; }
 }
 
 .vsat-room .vsat-question-image[data-shape="wide"] { width: 100%; }
+
+@media (min-width: 769px) {
+	.vsat-room .vsat-question-image:not([data-shape="wide"], [data-shape="tall"]) {
+		min-width: min(100%, 24rem);
+		max-width: min(100%, 55rem);
+		max-height: 32.5rem;
+	}
+}

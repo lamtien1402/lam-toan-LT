@@ -6,6 +6,8 @@ import { parseVSAT } from "./parseVSAT.js";
 import { answerSummary } from "./vsatAnswerKey";
 import { questionTypes } from "./vsatSections";
 import VSATQuestion from "./VSATQuestion";
+import axiosClient from "../../services/axiosClient";
+import { MAX_UPLOAD_SIZE_BYTES } from "../../constants";
 import "./vsatImport.css";
 
 const aiPrompt = `Hãy chép nguyên văn đề Toán trong ảnh thành văn bản trong một khối mã để tôi sao chép. Giữ nguyên dấu tiếng Việt, dùng $...$ cho công thức LaTeX cùng dòng và $$...$$ cho công thức riêng dòng. Không giải bài, không tự suy đoán đáp án, không thêm nhận xét, tiêu đề phần hay bảng Markdown.
@@ -15,6 +17,42 @@ Chép toàn bộ các câu trong ảnh theo đúng thứ tự, kể cả khi có
 - Trắc nghiệm: A. B. C. D. viết hoa.
 - Trả lời ngắn: ghi [TLN] ngay sau số câu, ví dụ “Câu 3. [TLN] Tính ...”.
 Chỉ khi đề cung cấp đáp án, ghi ngay dưới từng câu một dòng “Đáp án:” theo đúng thứ tự. Ví dụ theo từng dạng: Đ S Đ S, B F A C, C hoặc 0,5. Nếu ảnh có lời giải, đặt dòng “Lời giải:” và phần giải của chính câu đó ngay sau đáp án, trước câu kế tiếp.`;
+
+const wordPrompt = `Hãy đọc đề Toán trong PDF đính kèm, giải từng câu và tạo một file Word .docx tải xuống được, đúng định dạng nhập đề của Lâm Toán LT.
+
+1. Giữ nguyên nội dung đề, số liệu và phương án. Mỗi câu bắt đầu trên đoạn mới bằng “Câu 1.”, “Câu 2.”… Đánh số liên tục qua các phần, không lặp số. Giữ tiêu đề từng phần nếu đề có nhiều dạng.
+
+2. Ngay dưới mỗi câu, trước khi sang câu tiếp theo, ghi đáp án trên một dòng riêng theo đúng mẫu:
+   - Trắc nghiệm: các phương án ghi A. B. C. D. trên các dòng riêng.
+     Đáp án: B
+   - Đúng/Sai: các mệnh đề ghi a) b) c) d) trên các dòng riêng.
+     Đáp án: Đ S Đ S
+     Bốn ký hiệu lần lượt tương ứng với a), b), c), d).
+   - Nối cột: trình bày cột 1 theo 1) 2) 3) 4) và cột 2 theo A) B) C) D) E) F).
+     Đáp án: B F A C
+     Bốn chữ cái lần lượt là đáp án của ý 1, 2, 3, 4.
+   - Trả lời ngắn: ghi [TLN] ngay sau số câu, ví dụ “Câu 17. [TLN] Tính…”.
+     Đáp án: 0,5
+     Ghi đúng giá trị cần nhập, làm tròn theo yêu cầu đề. Không ghi đơn vị ở dòng đáp án nếu ô trả lời chỉ cần số.
+
+3. Ngay sau dòng đáp án, ghi “Lời giải:” trên đoạn riêng rồi trình bày cách làm. Với Đúng/Sai, giải từng ý a), b), c), d) trên các đoạn riêng và kết luận rõ Đúng hoặc Sai. Với Nối cột, giải thích lần lượt từng cặp. Kiểm tra kết quả cuối lời giải khớp với dòng đáp án.
+
+4. Dùng LaTeX dạng văn bản $...$ cho công thức cùng dòng và $$...$$ cho công thức riêng dòng. Không dùng Equation của Word. Nhúng đồ thị, hình vẽ và bảng số liệu từ PDF dưới dạng ảnh PNG hoặc JPG ở chế độ Cùng dòng với văn bản. Đặt ảnh đề dưới phần dẫn và ảnh lời giải sau dòng “Lời giải:”. Mỗi câu tối đa một ảnh đề và một ảnh lời giải. Nếu cần, ghép nhiều hình cùng loại thành một ảnh rõ nét.
+
+5. Nếu có tự luận, giữ dưới tiêu đề “PHẦN … TỰ LUẬN”. Trình bày lời giải theo từng bước cho từng câu, tách riêng các ý. Chỉ ghi điểm từng bước nếu đề gốc có hướng dẫn chấm hoặc tôi cung cấp thang điểm.
+
+6. Nếu PDF có đáp án chính thức, đối chiếu với lời giải của bạn. Nếu phát hiện mâu thuẫn, đề thiếu dữ kiện hoặc ảnh không đủ rõ, báo số câu trong tin nhắn. Với câu chưa xác định chắc đáp án, để trống sau “Đáp án:” để tôi kiểm tra.
+
+Trả về file .docx có ảnh nhúng. Kiểm tra số câu và bảo đảm mỗi đáp án, lời giải nằm dưới đúng câu trước khi gửi.`;
+
+const wordQuestionsOnlyPrompt = `Hãy chuyển đề Toán trong PDF đính kèm thành file Word .docx tải xuống được để nhập vào Lâm Toán LT. Chỉ chép đề bài, các lựa chọn và hình minh họa. Không giải bài, không ghi đáp án hoặc lời giải, kể cả khi PDF có sẵn.
+
+1. Giữ nguyên nội dung và số liệu. Giữ tiêu đề các phần. Mỗi câu bắt đầu trên đoạn mới bằng “Câu 1.”, “Câu 2.”… Gõ số trực tiếp, đánh số liên tục qua các phần và không lặp số.
+2. Mỗi lựa chọn hoặc mệnh đề nằm trên một đoạn riêng: Trắc nghiệm dùng A. B. C. D.; Đúng/Sai dùng a) b) c) d); Nối cột dùng 1) 2) 3) 4) cho cột 1 và A) B) C) D) E) F) cho cột 2. Với Trả lời ngắn, ghi [TLN] ngay sau số câu. Giữ câu tự luận dưới tiêu đề “PHẦN … TỰ LUẬN”.
+3. Cắt đúng hình vẽ, đồ thị và bảng số liệu cần đọc trong PDF. Nhúng ảnh PNG hoặc JPG vào Word ở chế độ Cùng dòng với văn bản, ngay sau phần dẫn và trước các lựa chọn. Nếu một câu có nhiều hình, ghép thành một ảnh rõ nét. Không dùng đường dẫn, chữ giữ chỗ hoặc ảnh nguyên trang thay cho văn bản.
+4. Gõ công thức bằng LaTeX dạng văn bản, dùng $...$ cùng dòng hoặc $$...$$ riêng dòng. Không dùng Equation của Word. Nếu nội dung hoặc hình không rõ, báo riêng số câu trong tin nhắn.
+
+Trả về file .docx có văn bản và ảnh nhúng. Kiểm tra mỗi hình nằm đúng câu trước khi gửi.`;
 
 const example = `Câu 1. Xét tính đơn điệu của các dãy số sau.
 a) Dãy $u_n=n$ tăng.
@@ -54,6 +92,8 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 	const dialog = useRef(null);
 	const textArea = useRef(null);
 	const guide = useRef(null);
+	const wordGuide = useRef(null);
+	const wordQuestionsOnlyGuide = useRef(null);
 	const preview = useRef(null);
 	const indexPanel = useRef(null);
 	const [source, setSource] = useState("");
@@ -63,15 +103,28 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 	const [mode, setMode] = useState("");
 	const [autoNext, setAutoNext] = useState(true);
 	const [uploading, setUploading] = useState(() => new Set());
-	const pendingImages = uploading.size > 0;
+	const [readingWord, setReadingWord] = useState(false);
+	const [wordImages, setWordImages] = useState(null);
+	const [wordEssay, setWordEssay] = useState("");
+	const pendingImages = uploading.size > 0 || readingWord;
 	const { rows: parsed, errors, rejected, warnings } = useMemo(() => {
 		const result = parseVSAT(source, mode);
+		if (wordImages) {
+			const counts = new Map();
+			for (const { number } of result.rows) counts.set(number, (counts.get(number) || 0) + 1);
+			for (const row of result.rows) {
+				const saved = wordImages.get(row.number);
+				if (counts.get(row.number) === 1 && saved?.prompt === row.question.prompt) {
+					Object.assign(row.question, saved.images);
+				}
+			}
+		}
 		if (bankMode) {
 			for (const { type, question } of result.rows)
 				question.points = type === "shortAnswer" ? 0.5 : question.statements || question.leftItems ? 1 : 0.25;
 		}
 		return result;
-	}, [source, bankMode, mode]);
+	}, [source, bankMode, mode, wordImages]);
 	// Không gán đáp án đã chọn cho câu khác khi dán lại đề có cùng số câu.
 	const keys = useMemo(() => parsed.map((item) =>
 		JSON.stringify([item.sourceIndex, item.number, item.question])), [parsed]);
@@ -108,6 +161,19 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 		}
 	}
 
+	async function copyWordGuide(prompt, details) {
+		try {
+			await navigator.clipboard.writeText(prompt);
+			setCopyStatus("Đã sao chép hướng dẫn tạo Word. Dán vào ChatGPT cùng đề và ảnh gốc.");
+		} catch {
+			details.current.open = true;
+			const input = details.current.querySelector("textarea");
+			input.focus();
+			input.select();
+			setCopyStatus("Hãy sao chép phần hướng dẫn tạo Word đã chọn.");
+		}
+	}
+
 	function editKey(patch) {
 		const key = keys[selected];
 		const question = { ...row.question, ...patch };
@@ -131,8 +197,70 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 
 	function changeSource(text) {
 		setSource(text);
-		if (!text.trim()) setEdits({});
+		if (!text.trim()) {
+			setEdits({});
+			setWordImages(null);
+		}
 		setSelected(0);
+	}
+
+	async function importWord(event) {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (!file || pendingImages) return;
+		setReadingWord(true);
+		setCopyStatus("Đang đọc đề và tải ảnh từ Word…");
+		try {
+			const { readWordExam } = await import("./readWordExam");
+			const word = await readWordExam(file);
+			if (!word.source && !word.essaySource) throw new Error("Không tìm thấy câu hỏi có số trong file Word.");
+			const parsedWord = parseVSAT(word.source, mode);
+			const recognized = new Map();
+			for (const row of parsedWord.rows) {
+				recognized.set(row.number, recognized.has(row.number) ? null : row);
+			}
+			const byNumber = new Map();
+			let attached = 0;
+			const skipped = [];
+			const failedUploads = [];
+			const uploadUrl = bankMode ? "/exams/upload-solution-image" : "/vsat/upload-image";
+
+			for (const { number, field, image, essay } of word.images) {
+				if (essay) continue;
+				const row = recognized.get(number);
+				const patch = byNumber.get(number)?.images || {};
+				if (!image || image.size > MAX_UPLOAD_SIZE_BYTES || !row ||
+					word.counts.get(number) !== 1 || patch[field]) {
+					skipped.push(number);
+					continue;
+				}
+				const data = new FormData();
+				data.append("file", image);
+				try {
+					const result = await axiosClient.post(uploadUrl, data, {
+						headers: { "Content-Type": "multipart/form-data" },
+					});
+					if (!result.data?.imageUrl) throw new Error("Thiếu đường dẫn ảnh.");
+					patch[field] = result.data.imageUrl;
+					if (field === "explanationImageUrl") patch.showExplanation = true;
+					byNumber.set(number, { prompt: row.question.prompt, images: patch });
+					attached += 1;
+				} catch {
+					failedUploads.push(number);
+				}
+			}
+			setEdits({});
+			changeSource(word.source);
+			setWordImages(byNumber);
+			setWordEssay(word.essaySource);
+			const missed = [...new Set(skipped.map((number) => number ? `Câu ${number}` : "chưa rõ câu"))];
+			const failed = [...new Set(failedUploads)].map((number) => `Câu ${number}`);
+			setCopyStatus(`Đã đọc Word và gắn ${attached} ảnh vào phần trắc nghiệm. ${skipped.length ? `Còn ${skipped.length} ảnh cần chèn tay (${missed.join(", ")}). ` : ""}${failed.length ? `Chưa tải được ảnh lên máy chủ ở ${failed.join(", ")}. ` : ""}Kiểm tra bản xem trước trước khi thêm vào đề.`);
+		} catch (error) {
+			setCopyStatus(error.message || "Chưa đọc được file Word.");
+		} finally {
+			setReadingWord(false);
+		}
 	}
 
 	function confirmImport() {
@@ -174,6 +302,30 @@ export default function VSATImport({ count, onImport, disabled, bankMode, valida
 					</details>
 					<div className="vsat-import-body">
 						<div>
+							<label className="tm-label">
+								Nhập đề từ Word (.docx)
+								<input className="tm-file" type="file" accept=".docx" disabled={pendingImages} onChange={importWord} />
+							</label>
+							<p>Để ghép ảnh JPG hoặc PNG, dùng số câu không trùng và đặt ảnh cùng dòng với văn bản. Nếu sửa trực tiếp văn bản đã nhập, hãy kiểm tra lại ảnh trong bản xem trước.</p>
+							<button type="button" className="tm-btn tm-btn--ghost" onClick={() => copyWordGuide(wordPrompt, wordGuide)}>
+								Sao chép hướng dẫn tạo Word cho AI
+							</button>
+							<details ref={wordGuide}>
+								<summary>Xem hướng dẫn tạo Word</summary>
+								<textarea readOnly rows={8} className="tm-input" aria-label="Hướng dẫn tạo Word cho AI" value={wordPrompt} />
+							</details>
+							<button type="button" className="tm-btn tm-btn--ghost" onClick={() => copyWordGuide(wordQuestionsOnlyPrompt, wordQuestionsOnlyGuide)}>
+								Sao chép hướng dẫn tạo Word chỉ gồm đề
+							</button>
+							<details ref={wordQuestionsOnlyGuide}>
+								<summary>Xem hướng dẫn tạo Word chỉ gồm đề</summary>
+								<textarea readOnly rows={8} className="tm-input" aria-label="Hướng dẫn tạo Word chỉ gồm đề" value={wordQuestionsOnlyPrompt} />
+							</details>
+							{wordEssay && <details open>
+								<summary>Phần tự luận tách riêng</summary>
+								<p>Dùng phần Tự luận trong trình tạo đề thường để nhập các câu dưới đây, đặt điểm và thêm ảnh riêng.</p>
+								<textarea readOnly rows={6} className="tm-input" aria-label="Văn bản phần tự luận từ Word" value={wordEssay} />
+							</details>}
 							<label htmlFor="vsat-import-mode">Dạng câu hỏi</label>
 							<select id="vsat-import-mode" className="tm-input" value={mode} disabled={pendingImages} onChange={(event) => {
 								setMode(event.target.value);

@@ -275,6 +275,17 @@ const ReportIssueModal = ({ examId, resultId, initialQuestionNumber, onClose }) 
 	);
 };
 
+function PaperMarkNotice({ questions, wrongCode }) {
+	if (wrongCode) return <p className="tm-sheet" role="status"><strong>0 điểm do tô sai hoặc thiếu mã đề.</strong> Mã tô trên phiếu không khớp với mã đã cấp cho lượt thi.</p>;
+	if (!questions?.length) return null;
+	return (
+		<p className="tm-sheet" role="status">
+			<strong>Phiếu tô sai ở Phần III:</strong>{" "}
+			{questions.map((number) => `Câu ${number}`).join(", ")}. Các câu này không được tính điểm vì phần viết và phần tô không khớp theo từng cột hoặc ô tô không hợp lệ.
+		</p>
+	);
+}
+
 const ResultDetail = () => {
 	const { id } = useParams();
 	const navigate = useNavigate();
@@ -615,6 +626,7 @@ const ResultDetail = () => {
 					/>
 				)}
 
+				<PaperMarkNotice questions={result.paperInvalidShort} wrongCode={result.paperWrongExamCode} />
 				{renderOverview(<>
 					{mcqStats.total > 0 && (
 						<div className="tm-tile">
@@ -1392,6 +1404,7 @@ const ResultDetail = () => {
 				/>
 			)}
 
+			<PaperMarkNotice questions={result.paperInvalidShort} wrongCode={result.paperWrongExamCode} />
 			{renderOverview(
 					sectionStats.map(({ type, label, correct, total, unit }) => (
 						<div className="tm-tile" key={type}>

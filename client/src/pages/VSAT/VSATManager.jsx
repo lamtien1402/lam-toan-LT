@@ -183,6 +183,11 @@ const VSATManager = () => {
 				}}>← Danh sách đề</button>
 			</header>
 			<form className="vsat-admin-form" onSubmit={saveExam}>
+				{!form._id && <div className="tm-actions">
+					<button type="submit" className="tm-btn tm-btn--primary" disabled={saving || !rows.length}>
+						{saving ? "Đang lưu…" : form.isActive ? "Tạo và mở đề" : "Lưu nháp"}
+					</button>
+				</div>}
 				<section className="tm-sheet vsat-setup">
 					<label className="tm-label">Tên đề thi
 						<input id="vsat-title" className="tm-input" required maxLength={120} value={form.title}

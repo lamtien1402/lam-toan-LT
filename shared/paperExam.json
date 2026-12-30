@@ -1,0 +1,15 @@
+{
+	"candidateFields": {
+		"session": "Kỳ thi",
+		"subject": "Bài thi",
+		"examDate": "Ngày thi",
+		"council": "Hội đồng thi",
+		"site": "Điểm thi",
+		"room": "Phòng thi số",
+		"name": "Họ và tên thí sinh",
+		"birthDate": "Ngày sinh",
+		"signature": "Chữ ký của thí sinh"
+	},
+	"candidateNumberLength": 8,
+	"shortColumns": 4
+}

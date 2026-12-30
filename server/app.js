@@ -16,6 +16,19 @@ const { notFound, errorHandler } = require("./middlewares/error.middleware");
 const escapeRegex = require("./utils/escapeRegex");
 
 const app = express();
+app.disable("x-powered-by");
+
+// Set only when the deployment has a known, trusted proxy topology.
+const proxyHops = process.env.TRUST_PROXY_HOPS;
+if (proxyHops !== undefined) {
+	if (!/^[0-9]$/.test(proxyHops)) throw new Error("TRUST_PROXY_HOPS must be an integer from 0 to 9");
+	app.set("trust proxy", Number(proxyHops));
+}
+
+app.use((_req, res, next) => {
+	res.set("X-Content-Type-Options", "nosniff");
+	next();
+});
 
 if (!process.env.CLIENT_URL)
 	throw new Error("Thiếu biến môi trường CLIENT_URL");
@@ -43,7 +56,10 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", (_req, res, next) => {
+	res.set("Cache-Control", "no-store");
+	next();
+}, authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/questions", questionRoutes);
 app.use("/api/exams", examRoutes);

@@ -925,6 +925,8 @@ exports.getResultDetail = async (req, res) => {
 			timeTaken: result.timeTaken,
 			createdAt: result.createdAt,
 			attemptNumber: result.attemptNumber,
+			paperInvalidShort: result.paperInvalidShort,
+			paperWrongExamCode: result.paperWrongExamCode,
 			eloAward: result.eloAward,
 			student: result.student,
 			exam: {
@@ -979,6 +981,8 @@ exports.getResultDetail = async (req, res) => {
 		timeTaken: result.timeTaken,
 		createdAt: result.createdAt,
 		attemptNumber: result.attemptNumber,
+		paperInvalidShort: result.paperInvalidShort,
+		paperWrongExamCode: result.paperWrongExamCode,
 		eloAward: result.eloAward,
 		student: result.student,
 		exam: {

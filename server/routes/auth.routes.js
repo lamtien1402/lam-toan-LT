@@ -8,6 +8,7 @@ const {
 } = require("../controllers/auth.controller");
 const { protect } = require("../middlewares/auth.middleware");
 const validate = require("../middlewares/validator.middleware");
+const authThrottle = require("../middlewares/authThrottle.middleware");
 const {
 	authRules,
 	loginRules,
@@ -18,10 +19,10 @@ const {
 const router = express.Router();
 
 // [POST] /api/auth/register - Đăng ký tài khoản khách vãng lai
-router.post("/register", authRules, validate, register);
+router.post("/register", authThrottle(40), authRules, validate, register);
 
 // [POST] /api/auth/login - Đăng nhập hệ thống (Trả về JWT Token)
-router.post("/login", loginRules, validate, login);
+router.post("/login", authThrottle(120), loginRules, validate, login);
 
 // [GET] /api/auth/me - Lấy thông tin của user đang đăng nhập (Yêu cầu có token)
 router.get("/me", protect, getMe);

@@ -386,7 +386,7 @@ body.tm-math-open {
 	}
 }
 
-/* Màn hình chờ: dấu căn được viết dần như nét phấn */
+/* Màn hình chờ khi kiểm tra phiên đăng nhập */
 .tm-loader {
 	display: flex;
 	flex-direction: column;
@@ -398,10 +398,15 @@ body.tm-math-open {
 }
 
 .tm-loader__mark {
-	width: 5rem;
-	color: var(--tm-board);
-	stroke-dasharray: 1;
-	animation: tm-write 1.4s ease-in-out infinite;
+	display: grid;
+	width: 4.5rem;
+	height: 4.5rem;
+	place-items: center;
+}
+
+.tm-loader__mark .tm-loading__clover {
+	transform: scale(1.6);
+	animation: tm-loader-clover-turn 3.3s linear infinite;
 }
 
 .tm-loader__text {
@@ -411,14 +416,8 @@ body.tm-math-open {
 	color: var(--tm-board);
 }
 
-@keyframes tm-write {
-	0% {
-		stroke-dashoffset: 1;
-	}
-	60%,
-	100% {
-		stroke-dashoffset: 0;
-	}
+@keyframes tm-loader-clover-turn {
+	to { transform: rotate(360deg) scale(1.6); }
 }
 
 /* Thông báo toast. Chọn theo container vì file CSS của toastify được nạp sau */
@@ -436,9 +435,8 @@ body.tm-math-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.tm-loader__mark {
+	.tm-loader__mark .tm-loading__clover {
 		animation: none;
-		stroke-dashoffset: 0;
 	}
 }
 
@@ -6052,31 +6050,46 @@ textarea.tm-input {
 }
 
 .vsat-image-field {
-	padding: 0.55rem 0.65rem;
-	background: #fafbfa;
-	border: 1px dashed #d9e3db;
+	padding: 0.7rem 0.8rem;
+	background: #eefaf3;
+	border: 2px dashed #609e7d;
 	border-radius: 0.6rem;
+}
+
+.vsat-image-field:focus-within {
+	background: #e0f5e9;
+	border-color: #176b55;
+	box-shadow: 0 0 0 2px #176b5526;
 }
 
 .vsat-image-field__top {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem;
 }
 
 .vsat-image-field__top > strong {
-	color: #66766d;
-	font-size: 0.66rem;
-	font-weight: 600;
+	color: #17463c;
+	font-size: 0.9rem;
+	font-weight: 700;
 }
 
 .vsat-image-field__button {
 	position: relative;
-	min-height: 2rem;
-	padding: 0.3rem 0.55rem;
-	font-size: 0.65rem;
+	min-height: 2.75rem;
+	padding: 0.35rem 0.75rem;
+	font-size: 0.875rem;
+	background: #176b55;
+	color: #fff;
 	overflow: hidden;
+}
+
+.vsat-image-field__button:hover,
+.vsat-image-field__button:focus-within {
+	background: #103f34;
+	color: #fff;
 }
 
 .vsat-image-field__button input {
@@ -6090,8 +6103,8 @@ textarea.tm-input {
 
 .vsat-image-field > p {
 	margin: 0.3rem 0 0;
-	color: #929d96;
-	font-size: 0.61rem;
+	color: #39574d;
+	font-size: 0.8rem;
 }
 
 .vsat-image-field__preview {
@@ -6110,14 +6123,27 @@ textarea.tm-input {
 	border-radius: 0.35rem;
 }
 
-.vsat-image-field__preview button {
-	padding: 0.3rem;
-	color: #a24d45;
-	font: inherit;
-	font-size: 0.64rem;
-	background: transparent;
-	border: 0;
-	cursor: pointer;
+.vsat-image-field__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem;
+}
+
+.vsat-image-field__remove {
+	padding: 0.35rem 0.75rem;
+	font-size: 0.875rem;
+	border-color: #e89690;
+	background: #ffe5e2;
+	color: #941f1a;
+}
+
+.vsat-image-field__remove:hover:not(:disabled) {
+	background: #fbc9c5;
+}
+
+.vsat-image-field__remove:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
 }
 
 .vsat-admin-group {

@@ -233,6 +233,7 @@ const ExamCreate = () => {
 
 	// Thông tin chung
 	const [title, setTitle] = useState("");
+	const [examCode, setExamCode] = useState("");
 	const [description, setDescription] = useState("");
 	const [grade, setGrade] = useState(() => GRADES.includes(Number(params.get("grade"))) ? Number(params.get("grade")) : 12);
 	const [category, setCategory] = useState(() => params.get("chapterId") ? "chapter" : "");
@@ -273,6 +274,7 @@ const ExamCreate = () => {
 					return;
 				}
 				setTitle(data.title || "");
+				setExamCode(data.examCode || "");
 				setDescription(data.description || "");
 				setGrade(data.grade || 12);
 				setCategory(data.category || "");
@@ -606,6 +608,7 @@ const ExamCreate = () => {
 			if (isEdit) {
 				const payload = {
 					title: title.trim(),
+					examCode: examCode.trim(),
 					description: description.trim(),
 					grade: Number(grade),
 					category: category || "",
@@ -640,6 +643,7 @@ const ExamCreate = () => {
 				}
 				const formData = new FormData();
 				formData.append("title", title.trim());
+				formData.append("examCode", examCode.trim());
 				formData.append("description", description.trim());
 				formData.append("grade", Number(grade));
 				formData.append("category", category || "");
@@ -661,6 +665,7 @@ const ExamCreate = () => {
 			} else {
 				await axiosClient.post("/exams", {
 					title: title.trim(),
+					examCode: examCode.trim(),
 					description: description.trim(),
 					grade: Number(grade),
 					category: category || "",
@@ -716,6 +721,11 @@ const ExamCreate = () => {
 					<h2 className="tm-heading" style={{ marginTop: 0 }}>
 						1. Thông tin chung
 					</h2>
+					{!isEdit && <div className="tm-actions">
+						<button type="submit" disabled={submitting} className="tm-btn tm-btn--primary">
+							{submitting ? "Đang lưu..." : "Tạo đề thi"}
+						</button>
+					</div>}
 					<div className="tm-filters tm-filters--four">
 						<label className="tm-field" style={{ gridColumn: "span 2" }}>
 							<span className="tm-label">Tên đề thi *</span>
@@ -727,6 +737,11 @@ const ExamCreate = () => {
 								onChange={(e) => setTitle(e.target.value)}
 								placeholder="Ví dụ: Đề thi thử THPT Quốc gia môn Toán"
 							/>
+						</label>
+						<label className="tm-field">
+							<span className="tm-label">Mã đề (tùy chọn)</span>
+							<input className="tm-input" type="text" maxLength={16} value={examCode}
+								onChange={(event) => setExamCode(event.target.value)} placeholder="Ví dụ: 0122" />
 						</label>
 						<label className="tm-field">
 							<span className="tm-label">Khối lớp</span>

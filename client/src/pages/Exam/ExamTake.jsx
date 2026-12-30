@@ -12,10 +12,18 @@ import LoadingState from "../../components/LoadingState";
 import axiosClient from "../../services/axiosClient";
 import { useAuth } from "../../context/AuthContext";
 import { MCQ_OPTIONS, TF_OPTIONS, TF_SUB_LABELS } from "../../constants";
+import PaperAnswerSheet from "./PaperAnswerSheet";
+import PaperQuestionBook from "./PaperQuestionBook";
+import PaperExamGuide from "./PaperExamGuide";
+import ExamCountdown from "./ExamCountdown";
+import paperConfig from "../../../../shared/paperExam.json";
 
 const ExamPdfViewer = lazy(() => import("../../components/ExamPdfViewer"));
 
 const TF_KEYS = ["a", "b", "c", "d"];
+const paperSinglePaneQuery = "(max-width: 768px), (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 600px)";
+const bubbleOptions = (values) => values.map((value) => ({ value, label: value }));
+const bankTfBubbles = [{ value: "true", label: "Đ" }, { value: "false", label: "S" }];
 const QUESTION_CARD_ACCENTS = {
 	mcq: { border: "#2563eb", background: "#f5f9ff", text: "#1e40af", shadow: "rgba(37, 99, 235, 0.12)" },
 	tf: { border: "#7c3aed", background: "#faf7ff", text: "#5b21b6", shadow: "rgba(124, 58, 237, 0.12)" },
@@ -197,9 +205,7 @@ const overwriteClipboardWithExamWarning = () => {
 
 const draftPrefix = (examId) => `exam-draft-${examId}-`;
 const flagPrefix = (examId) => `exam-flags-${examId}-`;
-const attemptPath = (exam) =>
-	`/exams/${exam._id}/attempt${exam.attemptId ? `?attemptId=${encodeURIComponent(exam.attemptId)}` : ""}`;
-
+const paperStorageKey = (draftKey) => `paper-sheet:${draftKey}`;
 const loadDraft = (exam) => {
 	const key = `${draftPrefix(exam._id)}${exam.startedAt}`;
 	try {
@@ -246,22 +252,37 @@ const exitExamFullscreen = async () => {
 	}
 };
 
-const LuckyStartModal = ({ onStart, onWait }) => {
+const LuckyStartModal = ({ onStart, onWait, isTest }) => {
 	const [closing, setClosing] = useState(false);
+	const [mode, setMode] = useState("");
+	const [showPaperGuide, setShowPaperGuide] = useState(false);
+	const starting = useRef(false);
 
-	const handleConfident = async () => {
+	const enterExam = async () => {
+		if (!mode || starting.current) return;
+		starting.current = true;
 		await requestExamFullscreen();
-		setClosing(true);
-		setTimeout(() => {
-			onStart();
-		}, 280);
+		onStart(mode);
+	};
+
+	const handleConfident = () => {
+		if (!mode) return;
+		if (mode === "paper") setShowPaperGuide(true);
+		else void enterExam();
 	};
 
 	const handleExit = (e) => {
 		e.stopPropagation();
+		if (starting.current) return;
 		setClosing(true);
 		onWait();
 	};
+
+	if (showPaperGuide) {
+		return <div className="tm-paper-guide-overlay" data-closing={closing}>
+			<PaperExamGuide onBack={() => setShowPaperGuide(false)} onStart={enterExam} closing={closing} isTest={isTest} />
+		</div>;
+	}
 
 	return (
 		<div
@@ -307,7 +328,8 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 				aria-label="Chuẩn bị làm bài"
 				style={{
 					position: "relative",
-					overflow: "hidden",
+					overflowY: "auto",
+					maxHeight: "calc(100dvh - 2rem)",
 					background: "linear-gradient(160deg, #ffffff 0%, #f0fdf4 100%)",
 					border: "2px solid #86efac",
 					borderRadius: "24px",
@@ -459,6 +481,14 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 					</div>
 				</div>
 
+				<fieldset className="tm-paper-start-modes" disabled={closing}>
+					<legend>Chọn cách làm bài</legend>
+					<label><input type="radio" name="exam-display-mode" value="computer"
+						checked={mode === "computer"} onChange={() => setMode("computer")} /> Trên máy tính</label>
+					<label><input type="radio" name="exam-display-mode" value="paper"
+						checked={mode === "paper"} onChange={() => setMode("paper")} /> Giả lập trên giấy</label>
+				</fieldset>
+
 				<div
 					className="tm-exam-start-actions"
 					style={{
@@ -485,6 +515,7 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 					<button
 						type="button"
 						onClick={handleConfident}
+						disabled={!mode || closing}
 						className="tm-btn tm-btn--primary"
 						style={{
 							background: "linear-gradient(135deg, #166534 0%, #15803d 100%)",
@@ -494,9 +525,10 @@ const LuckyStartModal = ({ onStart, onWait }) => {
 							fontWeight: 700,
 							borderRadius: "12px",
 							color: "#ffffff",
-							cursor: "pointer",
+							cursor: mode ? "pointer" : "not-allowed",
+							opacity: mode ? 1 : 0.5,
 						}}>
-						💪 Em tự tin
+						{mode === "paper" ? "Xem hướng dẫn tô phiếu" : "Em sẵn sàng"}
 					</button>
 				</div>
 			</div>
@@ -518,15 +550,20 @@ const ExamTake = () => {
 			? window.matchMedia("(max-width: 768px)").matches
 			: false,
 	);
+	const [paperSinglePane, setPaperSinglePane] = useState(() => window.matchMedia(paperSinglePaneQuery).matches);
 	const [examLoadError, setExamLoadError] = useState("");
 	const [examRetryKey, setExamRetryKey] = useState(0);
 	const [loadedExamRequest, setLoadedExamRequest] = useState(null);
 	const examRequestKey = `${id}:${examRetryKey}`;
 	const isExamRequestLoaded = loadedExamRequest === examRequestKey;
-	const [timeLeft, setTimeLeft] = useState(-1);
+	const [startRequest, setStartRequest] = useState(null);
+	const requestedMode = startRequest?.key === examRequestKey ? startRequest.mode : null;
 	const [submitting, setSubmitting] = useState(false);
-	const [showLuckyModal, setShowLuckyModal] = useState(true);
 	const [showAnswerSheet, setShowAnswerSheet] = useState(true);
+	const [paperSheetOpened, setPaperSheetOpened] = useState(false);
+	const paperMode = (isExamRequestLoaded ? exam?.displayMode : requestedMode) === "paper";
+	const [paperSheet, setPaperSheet] = useState({});
+	const paperSheetRef = useRef({});
 	const [isExamActive, setIsExamActive] = useState(false);
 	const [tabSwitchWarned, setTabSwitchWarned] = useState(false);
 	const [captureAttemptDetected, setCaptureAttemptDetected] = useState(false);
@@ -537,6 +574,7 @@ const ExamTake = () => {
 	const draftKeyRef = useRef(null);
 	const flagKeyRef = useRef(null);
 	const submitRef = useRef(null);
+	const onTimeExpired = useCallback(() => submitRef.current?.(), []);
 	const answersRef = useRef(answers);
 	const shortInputRefs = useRef({});
 	const bankMainRef = useRef(null);
@@ -558,13 +596,22 @@ const ExamTake = () => {
 	useEffect(() => {
 		if (typeof window === "undefined") return undefined;
 		const mediaQuery = window.matchMedia("(max-width: 768px)");
-		const syncViewport = () => setIsMobile(mediaQuery.matches);
+		const paperQuery = window.matchMedia(paperSinglePaneQuery);
+		const syncViewport = () => {
+			setIsMobile(mediaQuery.matches);
+			setPaperSinglePane(paperQuery.matches);
+		};
 		syncViewport();
 		mediaQuery.addEventListener("change", syncViewport);
-		return () => mediaQuery.removeEventListener("change", syncViewport);
+		paperQuery.addEventListener("change", syncViewport);
+		return () => {
+			mediaQuery.removeEventListener("change", syncViewport);
+			paperQuery.removeEventListener("change", syncViewport);
+		};
 	}, []);
 
 	useEffect(() => {
+		if (!isExamRequestLoaded || !isExamActive) return undefined;
 		const blockShortcuts = (e) => {
 			if (user?.role === "test") return;
 			if (
@@ -579,15 +626,18 @@ const ExamTake = () => {
 		};
 		window.addEventListener("keydown", blockShortcuts);
 		return () => window.removeEventListener("keydown", blockShortcuts);
-	}, [user?.role]);
+	}, [isExamRequestLoaded, isExamActive, user?.role]);
 
 	useEffect(() => {
-		let cancelled = false;
+		if (!requestedMode) return undefined;
+		const request = new AbortController();
 
 		const fetchExamDetails = async () => {
 			try {
-				const { data } = await axiosClient.get(`/exams/${id}/take`);
-				if (cancelled) return;
+				const { data } = await axiosClient.get(`/exams/${id}/take`, {
+					signal: request.signal, params: { displayMode: requestedMode },
+				});
+				if (request.signal.aborted) return;
 				if (data.essayQuestions?.length) {
 					data.questions = [...(data.questions || []), ...data.essayQuestions.map((question, index) => ({
 						...question, _id: `essay-${index + 1}`, type: "essay",
@@ -597,34 +647,44 @@ const ExamTake = () => {
 				const flagDraft = loadFlags(data);
 				draftKeyRef.current = draft.key;
 				flagKeyRef.current = flagDraft.key;
+				let savedPaper = {};
+				if (data.displayMode === "paper") {
+					try { savedPaper = JSON.parse(sessionStorage.getItem(paperStorageKey(draft.key))) || {}; } catch { /* Phiếu trống. */ }
+				}
+				paperSheetRef.current = savedPaper;
+				setPaperSheet(savedPaper);
+				if (data.displayMode && data.displayMode !== requestedMode)
+					toast.info("Đã mở lượt thi đang dở bằng chế độ em chọn khi bắt đầu lượt đó.");
 				kickedRef.current = false;
 				submittingRef.current = false;
 				setAnswers(draft.answers);
 				setFlaggedIds(flagDraft.flags);
 				setCurrentQuestionIndex(0);
 				setAutoAdvance(true);
-				setExam(data);
+				setExam({ ...data, deadline: Date.now() + data.remainingSeconds * 1000 });
 				setTabSwitchWarned(data.tabSwitchWarned === true);
 				setExamLoadError("");
-				setIsExamActive(false);
+				setIsExamActive(true);
 				setSubmitting(false);
-				setShowLuckyModal(true);
-				setTimeLeft(data.remainingSeconds);
+				const showSheet = data.displayMode !== "paper" || !window.matchMedia(paperSinglePaneQuery).matches;
+				setShowAnswerSheet(showSheet);
+				setPaperSheetOpened(data.displayMode === "paper" && showSheet);
 				setLoadedExamRequest(examRequestKey);
 			} catch (error) {
-				if (!cancelled) {
+				if (!request.signal.aborted) {
+					setExam(null);
+					setIsExamActive(false);
 					setExamLoadError(
 						getErrorMessage(error, "Không thể tải thông tin đề thi"),
 					);
 					setLoadedExamRequest(examRequestKey);
+					void exitExamFullscreen();
 				}
 			}
 		};
 		fetchExamDetails();
-		return () => {
-			cancelled = true;
-		};
-	}, [id, examRetryKey, examRequestKey]);
+		return () => request.abort();
+	}, [id, examRequestKey, requestedMode]);
 
 	useEffect(() => {
 		if (!isMobile) return;
@@ -642,18 +702,14 @@ const ExamTake = () => {
 	};
 
 	const clearDraft = useCallback(() => {
-		if (draftKeyRef.current) localStorage.removeItem(draftKeyRef.current);
+		if (draftKeyRef.current) {
+			localStorage.removeItem(draftKeyRef.current);
+			try { sessionStorage.removeItem(paperStorageKey(draftKeyRef.current)); } catch { /* Bộ nhớ phiên không khả dụng. */ }
+		}
 		if (flagKeyRef.current) localStorage.removeItem(flagKeyRef.current);
 	}, []);
 
-	const handleWaitExit = async () => {
-		clearDraft();
-		await exitExamFullscreen();
-		try {
-			await axiosClient.delete(attemptPath(exam));
-		} catch {
-			// Bỏ qua nếu phiên tạm đã được xóa
-		}
+	const handleWaitExit = () => {
 		toast.info(
 			"Chuẩn bị nháp và ngồi thẳng lưng nhé, sẵn sàng thì vào thi lại!",
 		);
@@ -662,6 +718,8 @@ const ExamTake = () => {
 
 	const submit = async () => {
 		if (submittingRef.current || kickedRef.current || !exam) return;
+		const verifiedSheet = paperMode ? checkPaperBeforeSubmit() : null;
+		if (paperMode && !verifiedSheet) return;
 		if (autoAdvanceTimerRef.current) {
 			clearTimeout(autoAdvanceTimerRef.current);
 			autoAdvanceTimerRef.current = null;
@@ -684,6 +742,7 @@ const ExamTake = () => {
 				attemptId: exam.attemptId,
 				startedAt: exam.startedAt,
 				answers: answersRef.current,
+				...(verifiedSheet && { paperSheet: verifiedSheet }),
 			});
 			clearDraft();
 			await exitExamFullscreen();
@@ -704,7 +763,8 @@ const ExamTake = () => {
 			const scoreMessage = exam.essayQuestions?.length
 				? `Điểm chấm tự động: ${data.score}. Hãy mở lời giải và nhập điểm tự luận.`
 				: `Bạn được ${data.score} điểm.`;
-			toast.success(`Nộp bài thành công! ${scoreMessage}${eloMessage}`);
+			if (data.paperWrongExamCode) toast.warning("Bài thi được 0 điểm do tô sai hoặc thiếu mã đề.");
+			else toast.success(`Nộp bài thành công! ${scoreMessage}${eloMessage}`);
 			navigate(`/results/${data.resultId}`, { replace: true });
 		} catch (error) {
 			await exitExamFullscreen();
@@ -861,26 +921,6 @@ const ExamTake = () => {
 		};
 	}, [isExamRequestLoaded, isExamActive, exam, user?.role]);
 
-	useEffect(() => {
-		if (!isExamRequestLoaded || !exam) return undefined;
-		const deadline = Date.now() + exam.remainingSeconds * 1000;
-		const updateClock = () => {
-			const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-			setTimeLeft(left);
-			if (left === 0) {
-				clearInterval(timerId);
-				submitRef.current?.();
-			}
-		};
-		const timerId = setInterval(updateClock, 1000);
-		const syncOnReturn = () => { if (!document.hidden) updateClock(); };
-		document.addEventListener("visibilitychange", syncOnReturn);
-		return () => {
-			clearInterval(timerId);
-			document.removeEventListener("visibilitychange", syncOnReturn);
-		};
-	}, [isExamRequestLoaded, exam]);
-
 	const saveAnswers = (next) => {
 		answersRef.current = next;
 		setAnswers(next);
@@ -936,6 +976,7 @@ const ExamTake = () => {
 	};
 
 	const handleSubmitClick = async () => {
+		if (paperMode && !checkPaperBeforeSubmit()) return;
 		const isPdf = exam.examType === "pdf";
 		const bankQuestions = exam.questions || [];
 		const totalCount = isPdf
@@ -1160,9 +1201,8 @@ const ExamTake = () => {
 		}
 	};
 
-	const handleStartExam = () => {
-		setShowLuckyModal(false);
-		setIsExamActive(true);
+	const handleStartExam = (mode) => {
+		setStartRequest({ key: examRequestKey, mode });
 	};
 
 	const answerSheetToggle = (
@@ -1171,8 +1211,11 @@ const ExamTake = () => {
 			className="tm-btn tm-btn--ghost tm-exam__toggle"
 			aria-expanded={showAnswerSheet}
 			aria-controls="exam-answer-sheet"
-			onClick={() => setShowAnswerSheet((visible) => !visible)}>
-			{showAnswerSheet ? "Ẩn phiếu" : "Hiện phiếu"}
+			onClick={() => {
+				if (!showAnswerSheet && paperMode) setPaperSheetOpened(true);
+				setShowAnswerSheet(!showAnswerSheet);
+			}}>
+			{showAnswerSheet ? (paperMode && paperSinglePane ? "Về đề" : "Ẩn phiếu") : "Hiện phiếu"}
 		</button>
 	);
 	const watermarkLabel =
@@ -1180,6 +1223,50 @@ const ExamTake = () => {
 		user?.name ||
 		user?.username ||
 		(user?._id ? `ID ${String(user._id).slice(-6)}` : "Học sinh");
+
+	function updatePaperSheet(update) {
+		if (submittingRef.current || kickedRef.current) return;
+		const next = update(paperSheetRef.current);
+		paperSheetRef.current = next;
+		setPaperSheet(next);
+		try {
+			if (draftKeyRef.current) sessionStorage.setItem(paperStorageKey(draftKeyRef.current), JSON.stringify(next));
+		} catch { /* Vẫn giữ phiếu trong tab hiện tại. */ }
+	}
+
+	function checkPaperBeforeSubmit() {
+		const current = paperSheetRef.current;
+		const details = { session: exam.title, subject: "Toán", name: watermarkLabel, ...current.details };
+		const missing = Object.entries(paperConfig.candidateFields)
+			.filter(([key]) => !details[key]?.trim()).map(([, label]) => label);
+		for (const [field, label] of [
+			["writtenNumber", "Ghi đủ số báo danh"],
+			["markedNumber", "Tô đúng số báo danh"],
+		]) {
+			if (user?.role === "test") break;
+			const digits = current[field] || [];
+			if (digits.length !== paperConfig.candidateNumberLength ||
+				Array.from({ length: paperConfig.candidateNumberLength }, (_, index) => digits[index] || "x").join("") !== exam.candidateNumber)
+				missing.push(label);
+		}
+		if (!missing.length) return { ...current, details };
+		setPaperSheetOpened(true);
+		setShowAnswerSheet(true);
+		requestAnimationFrame(() => document.getElementById("exam-answer-sheet")?.scrollTo({ top: 0 }));
+		toast.warning(`Chưa thể nộp bài. Kiểm tra phiếu: ${missing.join(", ")}.`, { toastId: "paper-required-fields" });
+		return null;
+	}
+
+	function changePaperShort(row, field, cells) {
+		if (Date.now() >= exam.deadline || submittingRef.current || kickedRef.current) return;
+		updatePaperSheet((previous) => ({
+			...previous,
+			short: { ...previous.short, [row.key]: { ...previous.short?.[row.key], [field]: cells } },
+		}));
+		if (field === "marked") changePaperAnswer(row, cells.join(""));
+	}
+
+	if (!requestedMode) return <LuckyStartModal key={examRequestKey} onStart={handleStartExam} onWait={handleWaitExit} isTest={user?.role === "test"} />;
 
 	if (isExamRequestLoaded && examLoadError)
 		return (
@@ -1205,6 +1292,29 @@ const ExamTake = () => {
 	if (!isExamRequestLoaded || !exam)
 		return <LoadingState message="Đang tải đề thi..." />;
 
+	function changePaperAnswer(row, value, groupKey) {
+		if (Date.now() >= exam.deadline || submittingRef.current || kickedRef.current) return;
+		const idField = exam.examType === "pdf" ? "questionNumber" : "questionId";
+		const previous = answersRef.current.find((answer) => answer[idField] === row.key)?.selectedOption;
+		let next = value;
+		let hasAnswer = Boolean(next);
+		if (row.type === "tf" && idField === "questionNumber") {
+			const parts = TF_KEYS.map((_, index) => String(previous || "").split(",")[index] || "");
+			parts[groupKey] = value;
+			next = parts.join(",");
+			hasAnswer = parts.some(Boolean);
+		} else if (row.type === "tf" || row.type === "matching") {
+			next = previous && typeof previous === "object" ? { ...previous } : {};
+			if (value) next[groupKey] = value;
+			else delete next[groupKey];
+			hasAnswer = Object.keys(next).length > 0;
+		}
+		saveAnswers([
+			...answersRef.current.filter((answer) => answer[idField] !== row.key),
+			...(hasAnswer ? [{ [idField]: row.key, selectedOption: next }] : []),
+		]);
+	}
+
 	if (exam.examType === "pdf") {
 		const sheet = exam.answerSheet || [];
 		const selectedPdfOf = (num) =>
@@ -1213,6 +1323,16 @@ const ExamTake = () => {
 		const mcqSheet = sheet.filter((q) => q.type === "mcq");
 		const tfSheet = sheet.filter((q) => q.type === "tf");
 		const shortSheet = sheet.filter((q) => q.type === "short");
+		const paperRows = paperMode && paperSheetOpened ? sheet.map(({ number, type }) => {
+			const value = selectedPdfOf(number);
+			const parts = type === "tf" ? value.split(",") : [];
+			return {
+				key: number, number, type, value,
+				groups: type === "tf" ? TF_KEYS.map((label, key) => ({
+					key, label, value: parts[key], options: bubbleOptions(TF_OPTIONS),
+				})) : [{ key: "answer", value, options: bubbleOptions(MCQ_OPTIONS) }],
+			};
+		}) : [];
 
 		const doneCount = sheet.filter((q) => {
 			const val = selectedPdfOf(q.number);
@@ -1239,9 +1359,6 @@ const ExamTake = () => {
 					flexDirection: "column",
 					userSelect: "none",
 				}}>
-				{showLuckyModal && (
-					<LuckyStartModal onStart={handleStartExam} onWait={handleWaitExit} />
-				)}
 				{captureAttemptDetected && (
 					<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
 				)}
@@ -1295,19 +1412,8 @@ const ExamTake = () => {
 					</div>
 
 					<div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
-						<div
-							className={`tm-timer${timeLeft <= 300 ? " tm-timer--urgent" : ""} tm-exam-pdf__timer`}
-							role="timer"
-							style={{
-								margin: 0,
-								padding: "0.2rem 0.65rem",
-								fontSize: "0.95rem",
-							}}>
-							<span className="tm-timer__value">
-								{Math.floor(timeLeft / 60)}:
-								{(timeLeft % 60).toString().padStart(2, "0")}
-							</span>
-						</div>
+						<ExamCountdown key={examRequestKey} deadline={exam.deadline} onExpire={onTimeExpired}
+							style={{ margin: 0, padding: "0.2rem 0.65rem", fontSize: "0.95rem" }} />
 						{answerSheetToggle}
 						<button
 							onClick={handleSubmitClick}
@@ -1318,10 +1424,15 @@ const ExamTake = () => {
 						</button>
 					</div>
 				</header>
+				{paperMode && <div className="tm-paper-pdf-identity">
+					<span>Họ, tên thí sinh: {watermarkLabel}</span>
+					<strong className="tm-paper-candidate-number">Số báo danh: {exam.candidateNumber}</strong>
+					<strong className="tm-paper-candidate-number">Mã đề: {exam.paperExamCode || exam.examCode}</strong>
+				</div>}
 				{tabSwitchWarned && user?.role !== "test" && <TabSwitchWarning />}
 
 				<div
-					className={`tm-exam-pdf__layout${showAnswerSheet ? "" : " tm-exam-pdf__layout--answer-hidden"}`}
+					className={`tm-exam-pdf__layout${paperMode ? " tm-paper-layout--pdf" : ""}${showAnswerSheet ? "" : " tm-exam-pdf__layout--answer-hidden"}`}
 					style={{
 						flex: 1,
 						minHeight: 0,
@@ -1349,7 +1460,11 @@ const ExamTake = () => {
 						</Suspense>
 					</div>
 
-					{showAnswerSheet && (
+					{paperMode ? paperSheetOpened && (
+						<PaperAnswerSheet rows={paperRows} student={watermarkLabel} title={exam.title}
+							hidden={!showAnswerSheet} disabled={submitting} onChange={changePaperAnswer}
+							sheet={paperSheet} onSheetChange={updatePaperSheet} onShortChange={changePaperShort} />
+					) : showAnswerSheet && (
 						<aside
 							id="exam-answer-sheet"
 							style={{
@@ -1609,7 +1724,10 @@ const ExamTake = () => {
 			Math.max(bankQuestions.length - 1, 0),
 		);
 		setCurrentQuestionIndex(clamped);
-		if (!isMobile) {
+		if (paperMode && paperSinglePane && showAnswerSheet) {
+			flushSync(() => setShowAnswerSheet(false));
+		}
+		if (!isMobile || paperMode) {
 			const el = document.getElementById(`question-${clamped + 1}`);
 			el?.scrollIntoView({ behavior: "smooth", block: "center" });
 		}
@@ -1781,8 +1899,11 @@ const ExamTake = () => {
 								alt={`Hình minh họa câu ${index + 1}`}
 								draggable={false}
 								style={{
+									display: "block",
+									marginInline: "auto",
+									minWidth: mobileSingle ? undefined : "min(100%, 24rem)",
 									maxWidth: "100%",
-									maxHeight: mobileSingle ? "240px" : "440px",
+									maxHeight: mobileSingle ? "240px" : "520px",
 									objectFit: "contain",
 									borderRadius: "12px",
 									border: "1px solid #e2e8f0",
@@ -2089,6 +2210,25 @@ const ExamTake = () => {
 	};
 
 	const activeMobileQuestion = bankQuestions[safeIndex];
+	const paperRows = paperMode && paperSheetOpened ? bankQuestions.map((question, index) => {
+		const key = question._id || index;
+		const type = question.type || "mcq";
+		const value = selectedAnswerOf(key);
+		let groups = [];
+		if (type === "mcq") {
+			groups = [{ key: "answer", value, options: bubbleOptions((question.options || []).map((option) => option.label)) }];
+		} else if (type === "tf") {
+			groups = (question.statements || []).map(({ key }) => ({
+				key, label: key, value: value?.[key], options: bankTfBubbles,
+			}));
+		} else if (type === "matching") {
+			const options = bubbleOptions((question.matching?.rightItems || []).map(({ key }) => key));
+			groups = (question.matching?.leftItems || []).map(({ key }) => ({
+				key, label: key, value: value?.[key], options,
+			}));
+		}
+		return { key, index, number: index + 1, type, value, groups };
+	}) : [];
 
 	return (
 		<div
@@ -2107,9 +2247,6 @@ const ExamTake = () => {
 				overflow: "hidden",
 				userSelect: "none",
 			}}>
-			{showLuckyModal && (
-				<LuckyStartModal onStart={handleStartExam} onWait={handleWaitExit} />
-			)}
 			{captureAttemptDetected && (
 				<ExamCaptureOverlay label={watermarkLabel} title={exam.title} />
 			)}
@@ -2200,7 +2337,7 @@ const ExamTake = () => {
 						gap: isMobile ? "0.35rem" : "0.75rem",
 						flexShrink: 0,
 					}}>
-					<button
+					{!paperMode && <button
 						type="button"
 						onClick={toggleAutoAdvance}
 						aria-pressed={autoAdvance}
@@ -2219,21 +2356,15 @@ const ExamTake = () => {
 							cursor: "pointer",
 						}}>
 						{autoAdvance ? "Tự qua câu: Bật" : "Tự qua câu"}
-					</button>
-					<div
-						className={`tm-timer${timeLeft <= 300 ? " tm-timer--urgent" : ""} tm-exam-pdf__timer`}
-						role="timer"
+					</button>}
+					<ExamCountdown key={examRequestKey} deadline={exam.deadline} onExpire={onTimeExpired}
 						style={{
 							margin: 0,
 							padding: isMobile ? "0.15rem 0.45rem" : "0.2rem 0.7rem",
 							fontSize: isMobile ? "0.84rem" : "0.98rem",
-						}}>
-						<span className="tm-timer__value">
-							{Math.floor(timeLeft / 60)}:
-							{(timeLeft % 60).toString().padStart(2, "0")}
-						</span>
-					</div>
-					{!isMobile && (
+						}} />
+					{paperMode && answerSheetToggle}
+					{!isMobile && !paperMode && (
 						<button
 							type="button"
 							className="tm-btn tm-btn--ghost tm-exam__toggle"
@@ -2258,7 +2389,15 @@ const ExamTake = () => {
 			</header>
 			{tabSwitchWarned && user?.role !== "test" && <TabSwitchWarning />}
 
-			{isMobile ? (
+			{paperMode ? (
+				<div className={`tm-paper-layout${showAnswerSheet ? "" : " tm-paper-layout--answer-hidden"}`}>
+					<PaperQuestionBook questions={bankQuestions} title={exam.title} duration={exam.duration} examCode={exam.paperExamCode || exam.examCode}
+						student={watermarkLabel} candidateNumber={exam.candidateNumber} />
+					{paperSheetOpened && <PaperAnswerSheet rows={paperRows} student={watermarkLabel} title={exam.title} onJump={goToQuestion}
+						hidden={!showAnswerSheet} disabled={submitting} onChange={changePaperAnswer}
+						sheet={paperSheet} onSheetChange={updatePaperSheet} onShortChange={changePaperShort} />}
+				</div>
+			) : isMobile ? (
 				<>
 					<main
 						ref={bankMainRef}

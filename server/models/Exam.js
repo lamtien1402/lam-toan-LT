@@ -47,6 +47,7 @@ const questionOverrideSchema = new mongoose.Schema(
 const examSchema = new mongoose.Schema(
 	{
 		title: { type: String, required: true },
+		examCode: { type: String, trim: true, maxlength: 16, default: "" },
 		description: { type: String },
 		grade: { type: Number, required: true },
 		category: { type: String, default: "", trim: true },

@@ -73,12 +73,15 @@ const VSATImageField = ({
 		<div className="vsat-image-field" role="group" aria-label={label} tabIndex={0} onPaste={handlePaste} onClick={(event) => { if (!event.target.closest("button, input")) event.currentTarget.focus(); }}>
 			<div className="vsat-image-field__top">
 				<strong>{label}</strong>
-				<label className="tm-btn tm-btn--ghost vsat-image-field__button">
-					{loading ? "Đang tải ảnh..." : value ? "Thay ảnh" : "＋ Thêm ảnh"}
-					<input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" disabled={loading} onChange={(event) => upload(event.target.files?.[0])} />
-				</label>
+				<div className="vsat-image-field__actions">
+					<label className="tm-btn tm-btn--ghost vsat-image-field__button">
+						{loading ? "Đang tải ảnh..." : value ? "Thay ảnh" : "＋ Thêm ảnh"}
+						<input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" disabled={loading} onChange={(event) => upload(event.target.files?.[0])} />
+					</label>
+					{value && <button className="tm-btn vsat-image-field__remove" type="button" disabled={loading} onClick={() => onChange("")}>Xóa ảnh</button>}
+				</div>
 			</div>
-			{value && <div className="vsat-image-field__preview">{showPreview && <img src={value} alt="Xem trước hình minh họa" />}<button type="button" disabled={loading} onClick={() => onChange("")}>Xóa ảnh</button></div>}
+			{value && showPreview && <div className="vsat-image-field__preview"><img src={value} alt="Xem trước hình minh họa" /></div>}
 			<p>{value ? "Chọn vùng này rồi nhấn Ctrl+V để thay ảnh bằng ảnh trong clipboard." : `Thêm ảnh JPG/PNG (tối đa ${MAX_UPLOAD_SIZE_MB} MB), hoặc chọn vùng này rồi nhấn Ctrl+V để dán ảnh.`}</p>
 		</div>
 	);
