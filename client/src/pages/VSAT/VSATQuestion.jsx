@@ -5,7 +5,7 @@ import { TF_SUB_LABELS } from "../../constants";
 import { answerPatch, answerValue } from "./vsatAnswerKey";
 
 export const ExamImage = ({ src, alt }) => src ? (
-	<img className="vsat-question-image" src={src} alt={alt || "Hình minh họa câu hỏi"} loading="lazy"
+	<img className="vsat-question-image" src={src} alt={alt || "Hình minh họa câu hỏi"} loading="lazy" decoding="async"
 		onLoad={({ currentTarget: image }) => {
 			const { naturalWidth, naturalHeight } = image;
 			const ratio = naturalWidth / naturalHeight;

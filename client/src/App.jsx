@@ -22,6 +22,7 @@ const ExamTake = lazy(() => import("./pages/Exam/ExamTake"));
 const MaterialDetail = lazy(() => import("./pages/Material/MaterialDetail"));
 const MaterialEditor = lazy(() => import("./pages/Material/MaterialEditor"));
 const MaterialList = lazy(() => import("./pages/Material/MaterialList"));
+const Enrollment = lazy(() => import("./pages/Enrollment"));
 const MaterialUpload = lazy(() => import("./pages/Material/MaterialUpload"));
 const QuestionManager = lazy(() => import("./pages/Question/QuestionManager"));
 const ExamResults = lazy(() => import("./pages/Result/ExamResults"));
@@ -29,6 +30,7 @@ const MyResults = lazy(() => import("./pages/Result/MyResults"));
 const ResultDetail = lazy(() => import("./pages/Result/ResultDetail"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const AdminUsers = lazy(() => import("./pages/Admin/AdminUsers"));
+const AdminAudit = lazy(() => import("./pages/Admin/AdminAudit"));
 const AdminExamHistory = lazy(() => import("./pages/Admin/AdminExamHistory"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
 const TowerList = lazy(() => import("./pages/Tower/TowerList"));
@@ -163,6 +165,7 @@ function App() {
 						path="admin/users"
 						element={adminOnly(<AdminUsers />)}
 					/>
+					<Route path="admin/audit" element={adminOnly(<AdminAudit />)} />
 					<Route
 						path="admin/exam-history"
 						element={adminOnly(<AdminExamHistory />)}
@@ -187,6 +190,7 @@ function App() {
 						path="materials"
 						element={<MaterialList />}
 					/>
+					<Route path="enrollment" element={<Enrollment />} />
 					<Route
 						path="materials/upload"
 						element={teacherOnly(<MaterialUpload />)}

@@ -92,7 +92,7 @@ function Navigation({ rows, active, goTo, flags, mobile, completed, submit, disa
 	);
 }
 
-export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
+export default function VSATRoom({ exam, attempt, listPath, topicQuery, isTest }) {
 	const navigate = useNavigate();
 	const path = `/vsat/${exam._id}`;
 	const cacheKey = `vsat:attempt:${attempt._id}`;
@@ -196,6 +196,7 @@ export default function VSATRoom({ exam, attempt, listPath, topicQuery }) {
 	async function confirmSubmit() {
 		if (submittingRef.current || confirmingRef.current) return;
 		clearTimeout(advance.current);
+		if (isTest) return submit();
 		const duplicateMatches = rows.flatMap((row) => {
 			if (row.type !== "matching") return [];
 			const value = readAnswer(row, answers) || {};

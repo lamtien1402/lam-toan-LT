@@ -1,4 +1,4 @@
-export default function ResultOverview({ title, metadata, stats, actions, score, scoreLabel = "ĐIỂM", scale }) {
+export default function ResultOverview({ title, metadata, stats, reviewActions, actions, score, scoreLabel = "ĐIỂM", scale }) {
 	return (
 		<header className="tm-sheet tm-result-overview">
 			<div className="tm-result-overview__main">
@@ -6,7 +6,8 @@ export default function ResultOverview({ title, metadata, stats, actions, score,
 					<h1 className="tm-title">{title}</h1>
 					<p className="tm-meta">{metadata}</p>
 				</div>
-				<div className="tm-result-stats">{stats}</div>
+				{stats && <div className="tm-result-stats">{stats}</div>}
+				{reviewActions}
 				{actions}
 			</div>
 			<div className={scale == null ? "tm-result-score" : "tm-result-score tm-result-score--scaled"}>

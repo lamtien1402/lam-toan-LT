@@ -139,6 +139,7 @@ const ExamList = () => {
 	const isTester = user?.role === "test";
 	const isGuest = user?.role === "guest";
 	const isLearner = isStudent || isGuest;
+	const [pausedExams, setPausedExams] = useState([]);
 	const isAdmin = user?.role === "admin";
 	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
 
@@ -150,6 +151,17 @@ const ExamList = () => {
 		mine: "",
 	});
 	const appliedFilters = useDebounced(filters);
+
+	useEffect(() => {
+		if (!isLearner) return undefined;
+		const controller = new AbortController();
+		axiosClient.get("/exams/paused", { signal: controller.signal })
+			.then(({ data }) => {
+				if (!controller.signal.aborted) setPausedExams(data);
+			})
+			.catch(() => {});
+		return () => controller.abort();
+	}, [isLearner, user?._id]);
 
 	const loadFixedCounts = useCallback(async () => {
 		try {
@@ -350,8 +362,15 @@ const ExamList = () => {
 	const matchesStudentGrade = (exam) =>
 		isTester || (studentGrade != null && Number(studentGrade) === Number(exam.grade));
 
-	const renderStudentAction = (exam, isPerfect) => {
-		if (!matchesStudentGrade(exam))
+	const renderLearnerAction = (exam, isPerfect) => {
+		if (isGuest && exam.isPublic !== true)
+			return (
+				<div className="tm-exam-card__restricted">
+					<span>Dành cho học sinh đăng ký</span>
+					<Link className="tm-btn tm-btn--primary" to="/enrollment">Thông tin đăng ký</Link>
+				</div>
+			);
+		if (isStudent && !matchesStudentGrade(exam))
 			return (
 				<button
 					type="button"
@@ -373,7 +392,7 @@ const ExamList = () => {
 				</button>
 			);
 		const exhausted =
-			!isTester && exam.maxAttempts > 0 && exam.attemptCount >= exam.maxAttempts;
+			!isGuest && !isTester && exam.maxAttempts > 0 && exam.attemptCount >= exam.maxAttempts;
 		if (exhausted) return <span className="tm-status">Đã hết lượt làm</span>;
 		const hasAttempt = exam.attemptCount > 0;
 		const text = isPerfect ? "Thi lại" : hasAttempt ? "Làm bài thi lại" : "Vào Thi Ngay";
@@ -384,48 +403,6 @@ const ExamList = () => {
 				className={`tm-btn tm-exam-card__${style}`}>
 				{text}
 			</Link>
-		);
-	};
-
-	const renderGuestAction = (exam) => {
-		if (!exam.isPublic)
-			return (
-				<button type="button" disabled className="tm-btn tm-btn--ghost">
-					Chỉ học sinh được cấp quyền
-				</button>
-			);
-		if (!exam.isActive)
-			return (
-				<button type="button" disabled className="tm-btn tm-btn--ghost">
-					Chưa mở
-				</button>
-			);
-		if (exam.guestTrialStatus === "available")
-			return (
-				<button
-					type="button"
-					onClick={() => navigate(`/exams/${exam._id}/take`)}
-					className="tm-btn tm-btn--primary">
-					Thi thử
-				</button>
-			);
-		if (exam.guestTrialStatus === "resume")
-			return (
-				<button
-					type="button"
-					onClick={() => navigate(`/exams/${exam._id}/take`)}
-					className="tm-btn tm-btn--primary">
-					Tiếp tục thi
-				</button>
-			);
-
-		return (
-			<span className="tm-status">
-				Đã dùng lượt tuần này
-				{exam.guestTrialNextAt && (
-					<> · mở lại {new Date(exam.guestTrialNextAt).toLocaleDateString("vi-VN")}</>
-				)}
-			</span>
 		);
 	};
 
@@ -490,6 +467,20 @@ const ExamList = () => {
 					</Link>
 				)}
 			</header>
+
+			{isLearner && pausedExams.length > 0 && (
+				<section className="tm-sheet tm-exam-paused" aria-label="Đề đang tạm dừng">
+					<h2 className="tm-heading">Đề đang tạm dừng</h2>
+					<ul>
+						{pausedExams.map(({ _id, title }) => (
+							<li key={_id}>
+								<span>{title}</span>
+								<Link className="tm-btn tm-btn--primary" to={`/exams/${_id}/take`}>Thi tiếp</Link>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
 
 			<div className="tm-exam-filters tm-exam-filters--grades" role="group" aria-label="Chọn đề theo lớp và VSAT">
 				<ExamFilterButton label="Tất cả" count={displayCounts.total}
@@ -578,18 +569,22 @@ const ExamList = () => {
 					Chưa có đề thi nào trong danh mục này.
 				</p>
 			) : (
-				<ul className="tm-exam-grid">
+				<ul className={isLearner ? "tm-exam-grid tm-exam-grid--spotlight" : "tm-exam-grid"}>
 					{visibleExams.map((exam) => {
 						const structureText = getExamStructureText(exam);
 						const location = folderLabel(folders.chapters, exam);
-						const hasAttempt = isStudent && exam.attemptCount > 0;
-						const showUnattempted = isStudent && !hasAttempt && exam.isActive && matchesStudentGrade(exam);
+						const hasAttempt = isLearner && exam.attemptCount > 0;
+						const canPractice = isGuest ? exam.isPublic === true : isStudent && matchesStudentGrade(exam);
+						const showUnattempted = canPractice && !hasAttempt && exam.isActive;
+						const showAttemptLimit = !isGuest && !isTester && exam.maxAttempts > 0;
 						const isPerfect = hasAttempt && Number(exam.bestScore) === 10;
+						const description = exam.description?.trim();
+						const showStatus = !isLearner || !exam.isActive;
 						return (
 							<li key={exam._id} className={showUnattempted ? "tm-exam-card tm-exam-card--unattempted" : "tm-exam-card"}
-								data-exam-status={isAdmin || isStudent ? (exam.isActive ? "open" : "closed") : undefined}>
+								data-exam-status={isAdmin || isLearner ? (exam.isActive ? "open" : "closed") : undefined}>
 								<h2 className="tm-exam-card__title">
-									{isStudent && <span className="tm-exam-card__clover" aria-hidden="true">🍀</span>}
+									{isLearner && <span className="tm-exam-card__clover" aria-hidden="true">🍀</span>}
 									{isLearner ? <span>{exam.title}</span> : (
 										<Link to={`/exams/${exam._id}`} className="tm-row__link">{exam.title}</Link>
 									)}
@@ -600,10 +595,10 @@ const ExamList = () => {
 										<span className="tm-tag">Lớp {exam.grade}</span>
 										<span>{exam.duration} phút</span>
 										<span>{exam.questionCount} câu</span>
-										<span className={isAdmin || isStudent ? "tm-exam-card__status" : exam.isActive ? "tm-badge tm-badge--open" : "tm-badge"}>
+										{showStatus && <span className={isAdmin || isLearner ? "tm-exam-card__status" : exam.isActive ? "tm-badge tm-badge--open" : "tm-badge"}>
 											{exam.isActive ? "Đang mở" : isLearner ? "Chưa mở" : "Đã đóng"}
-										</span>
-										{(isAdmin || isGuest) && (
+										</span>}
+										{(isAdmin || (isGuest && exam.isPublic)) && (
 											<span className={exam.isPublic ? "tm-badge tm-badge--open" : "tm-badge"}>
 												{exam.isPublic ? "Công khai" : "Chỉ học sinh"}
 											</span>
@@ -613,32 +608,32 @@ const ExamList = () => {
 												{exam.submittedStudentCount.toLocaleString("vi-VN")} học sinh đã nộp
 											</strong>
 										)}
+										{isLearner && location && <span className="tm-tag tm-exam-card__folder">{location}</span>}
+										{isLearner && showAttemptLimit && <span>Tối đa {exam.maxAttempts} lượt</span>}
 									</div>
-									{(location || (!isTester && exam.maxAttempts > 0) || (!isLearner && exam.createdBy?.name)) && (
+									{!isLearner && (location || showAttemptLimit || exam.createdBy?.name) && (
 										<div className="tm-meta tm-exam-card__meta">
 											{location && <span className="tm-tag">{location}</span>}
-											{!isTester && exam.maxAttempts > 0 && <span>Tối đa {exam.maxAttempts} lượt</span>}
-											{!isLearner && exam.createdBy?.name && <span>{exam.createdBy.name}</span>}
+											{showAttemptLimit && <span>Tối đa {exam.maxAttempts} lượt</span>}
+											{exam.createdBy?.name && <span>{exam.createdBy.name}</span>}
 										</div>
 									)}
-									{exam.description && <p className="tm-exam-card__description">{exam.description}</p>}
-									{structureText && <p className="tm-exam-card__structure">{structureText}</p>}
+									{description && <p className="tm-exam-card__description">{description}</p>}
+									{structureText && structureText !== description && (
+										<p className="tm-exam-card__structure">{structureText}</p>
+									)}
 									{hasAttempt && (
-										<p className="tm-exam-card__history">Đã làm {exam.attemptCount} lần, cao nhất <strong>{exam.bestScore}</strong> điểm</p>
+										<p className="tm-exam-card__history">{exam.attemptCount} lượt đã làm · Cao nhất <strong>{exam.bestScore}</strong> điểm</p>
 									)}
 									{isPerfect && <span className="tm-exam-card__perfect">Bạn đạt điểm tuyệt đối đề này</span>}
 								</div>
 								<div className="tm-exam-card__actions">
-									{hasAttempt && (
+									{isStudent && hasAttempt && (
 										<Link className="tm-btn tm-exam-card__history-link" to={`/my-results?exam=${encodeURIComponent(exam._id)}`}>
 											Xem lịch sử điểm
 										</Link>
 									)}
-									{isGuest
-										? renderGuestAction(exam)
-										: isStudent
-											? renderStudentAction(exam, isPerfect)
-											: renderTeacherActions(exam)}
+									{isLearner ? renderLearnerAction(exam, isPerfect) : renderTeacherActions(exam)}
 								</div>
 							</li>
 						);

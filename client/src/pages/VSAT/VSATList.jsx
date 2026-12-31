@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { ADMIN_ROLES, EXAM_HISTORY_ROLES, LEARNER_ROLES, VSAT_ROLES } from "../../constants";
 import { getParts } from "./vsatSections";
 import { topicCompletionPercent } from "./vsatProgress";
 import LoadingState from "../../components/LoadingState";
+import CardWaterDrops from "../../components/CardWaterDrops";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
 import VSATTopicGradeLabel from "./VSATTopicGradeLabel";
@@ -37,6 +38,9 @@ export default function VSATList() {
 
 function TopicList({ topicId }) {
 	const { user } = useAuth();
+	const isGuest = user?.role === "guest";
+	const ModeCard = isGuest ? "div" : Link;
+	const modeDestination = (to) => isGuest ? { "aria-disabled": true } : { to };
 	const canTake = [...VSAT_ROLES, ...ADMIN_ROLES].includes(user?.role);
 	const canFilter = LEARNER_ROLES.includes(user?.role);
 	const [params, setParams] = useSearchParams();
@@ -48,7 +52,7 @@ function TopicList({ topicId }) {
 	const [retryCount, setRetryCount] = useState(0);
 
 	useEffect(() => {
-		if (!topicId && !viewTopics) {
+		if (isGuest || (!topicId && !viewTopics)) {
 			setData(null);
 			setError("");
 			setLoading(false);
@@ -75,7 +79,7 @@ function TopicList({ topicId }) {
 			})
 			.finally(() => { if (!request.signal.aborted) setLoading(false); });
 		return () => request.abort();
-	}, [topicId, retryCount, viewTopics]);
+	}, [isGuest, topicId, retryCount, viewTopics]);
 
 	const retry = () => {
 		setError("");
@@ -95,31 +99,33 @@ function TopicList({ topicId }) {
 		setParams(next, { preventScrollReset: true });
 	};
 
+	if (isGuest && (topicId || viewTopics)) return <Navigate to="/vsat" replace />;
+
 	if (!topicId && !viewTopics && !error) return (
 		<div className="tm-page tm-exam-room vsat-mode-picker">
 			<div className="vsat-mode-picker__glow" aria-hidden="true" />
 			<header className="vsat-mode-picker__intro">
 				<span className="vsat-mode-picker__eyebrow">PHÒNG THI THỬ V-SAT</span>
 				<h1 className="tm-title">Hôm nay bạn muốn luyện theo cách nào?</h1>
-				<p>Chọn một phòng để bắt đầu hành trình ôn luyện.</p>
+				<p>{isGuest ? "Học sinh vãng lai chỉ có thể xem phòng VSAT." : "Chọn một phòng để bắt đầu hành trình ôn luyện."}</p>
 			</header>
 			<div className="vsat-mode-picker__cards">
-				<Link className="vsat-mode-card vsat-mode-card--topics" to="/vsat?view=topics">
-					<div className="vsat-mode-card__drops" aria-hidden="true"><i /><i /><i /><i /></div>
+				<ModeCard className="vsat-mode-card vsat-mode-card--topics" {...modeDestination("/vsat?view=topics")}>
+					{!isGuest && <CardWaterDrops />}
 					<span className="vsat-mode-card__icon" aria-hidden="true">🍀</span>
 					<span className="vsat-mode-card__kicker">ÔN THEO TỪNG PHẦN</span>
 					<h2>Rèn luyện theo chủ đề</h2>
 					<p>Chọn chủ đề muốn củng cố, làm từng đề và theo dõi tiến độ hoàn thành.</p>
-					<strong className="vsat-mode-card__cta">Chọn chủ đề <span aria-hidden="true">→</span></strong>
-				</Link>
-				<Link className="vsat-mode-card vsat-mode-card--general" to="/vsat/topics/general">
-					<div className="vsat-mode-card__drops" aria-hidden="true"><i /><i /><i /><i /></div>
+					<strong className="vsat-mode-card__cta">{isGuest ? "Đã khóa" : <>Chọn chủ đề <span aria-hidden="true">→</span></>}</strong>
+				</ModeCard>
+				<ModeCard className="vsat-mode-card vsat-mode-card--general" {...modeDestination("/vsat/topics/general")}>
+					{!isGuest && <CardWaterDrops />}
 					<span className="vsat-mode-card__icon" aria-hidden="true">🍀</span>
 					<span className="vsat-mode-card__kicker">THỬ SỨC TOÀN DIỆN</span>
 					<h2>Làm đề thi thử tổng hợp</h2>
 					<p>Vào phòng đề tổng hợp để luyện tập theo cấu trúc bài thi V-SAT.</p>
-					<strong className="vsat-mode-card__cta">Vào phòng thi <span aria-hidden="true">→</span></strong>
-				</Link>
+					<strong className="vsat-mode-card__cta">{isGuest ? "Đã khóa" : <>Vào phòng thi <span aria-hidden="true">→</span></>}</strong>
+				</ModeCard>
 			</div>
 		</div>
 	);

@@ -12,6 +12,7 @@ const User = require("../models/User");
 const { getEloAward, getResultEloAward } = require("../utils/elo");
 const { normalizeEssayQuestions, essayMax, roundPoints } = require("../utils/essayQuestions");
 const assertGradeAccess = require("../utils/gradeAccess");
+const recordAdminAction = require("../utils/adminAudit");
 const escapeRegex = require("../utils/escapeRegex");
 const { generateCandidateNumber, generatePaperExamCode, matchesPaperExamCode, validatePaperIdentity, validatePaperShortAnswers } = require("../utils/paperExam");
 const { LEARNER_ROLES, STUDENT_ROLES, MCQ_OPTIONS, TF_OPTIONS } = require("../constants");
@@ -23,7 +24,6 @@ const {
 } = require("../utils/http");
 
 const SUBMIT_GRACE_SECONDS = 60;
-const GUEST_TRIAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const SORT_FIELDS = ["createdAt", "-createdAt", "duration", "-duration", "title"];
 const TF_STATEMENT_KEYS = ["a", "b", "c", "d"];
 
@@ -762,7 +762,7 @@ const canUsePaperMode = (exam) => exam.grade === 12;
 function assertExamTakeAccess(exam, user) {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	if (user.role === "guest" && exam.isPublic !== true)
-		throw new HttpError(403, "Đề thi này chỉ dành cho học sinh được cấp quyền");
+		throw new HttpError(403, "Đề thi này dành cho học sinh đăng ký");
 	assertGradeAccess(user, exam.grade, {
 		resourceName: "Đề thi này",
 		action: "làm bài thi",
@@ -774,7 +774,49 @@ function assertExamTakeAccess(exam, user) {
 exports.getExamTakeOptions = async (req, res) => {
 	const exam = await Exam.findById(req.params.id).select("grade isPublic isActive").lean();
 	assertExamTakeAccess(exam, req.user);
-	res.json({ paperAllowed: canUsePaperMode(exam) });
+	const paused = await ExamAttempt.findOne({
+		student: req.user._id, exam: exam._id, pausedAt: { $ne: null },
+	}).select("displayMode").lean();
+	res.set("Cache-Control", "no-store").json({ paperAllowed: canUsePaperMode(exam), pausedMode: paused ? paused.displayMode || "computer" : null });
+};
+
+exports.listPausedExams = async (req, res) => {
+	const attempts = await ExamAttempt.find({ student: req.user._id, pausedAt: { $ne: null } })
+		.select("exam pausedAt").sort({ pausedAt: -1 })
+		.populate("exam", "title grade isActive isPublic").lean();
+	const grade = req.user.role === "vsat" ? 12 : req.user.grade;
+	res.set("Cache-Control", "no-store").json(attempts.flatMap(({ exam }) => {
+		if (!exam?.isActive || (req.user.role === "guest" && exam.isPublic !== true) ||
+			(STUDENT_ROLES.includes(req.user.role) && (grade == null || Number(grade) !== Number(exam.grade)))) return [];
+		return [{ _id: exam._id, title: exam.title }];
+	}));
+};
+
+exports.pauseExam = async (req, res) => {
+	const exam = await Exam.findById(req.params.id).select("grade isPublic isActive duration").lean();
+	assertExamTakeAccess(exam, req.user);
+	const { attemptId, startedAt, answers, flags, questionIndex, paperSheet } = req.body;
+	const start = new Date(startedAt);
+	const now = new Date();
+	const pausedElapsedMs = now - start;
+	const filter = { _id: attemptId, student: req.user._id, exam: exam._id };
+	if (pausedElapsedMs >= 0 && pausedElapsedMs < exam.duration * 60_000) {
+		const paused = await ExamAttempt.updateOne(
+			{ ...filter, startedAt: start, pausedAt: null },
+			{ $set: {
+				startedAt: null,
+				pausedAt: now,
+				pausedElapsedMs,
+				pausedDraft: { answers, flags, questionIndex, paperSheet },
+			} },
+		);
+		if (paused.modifiedCount) return res.json({ paused: true });
+	}
+	const previous = await ExamAttempt.findOne({ ...filter, pausedAt: { $ne: null } })
+		.select("pausedAt pausedElapsedMs").lean();
+	if (previous && previous.pausedAt.getTime() - previous.pausedElapsedMs === start.getTime())
+		return res.json({ paused: true });
+	throw new HttpError(409, "Lượt thi đã thay đổi hoặc hết giờ, không thể tạm dừng.");
 };
 
 exports.getExamForStudent = async (req, res) => {
@@ -817,54 +859,25 @@ exports.getExamForStudent = async (req, res) => {
 		displayMode,
 	);
 	if (!attempt) throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
-	if (isGuest) {
-		const now = new Date();
-		const trialCutoff = new Date(now.getTime() - GUEST_TRIAL_WINDOW_MS);
-		const trialClaim = await User.findOneAndUpdate(
+	if (attempt.pausedAt) {
+		if (req.query.resume !== "1")
+			throw new HttpError(409, "Đề đang tạm dừng. Hãy chọn Thi tiếp.");
+		const { _id, pausedAt, pausedElapsedMs } = attempt;
+		attempt = await ExamAttempt.findOneAndUpdate(
+			{ _id, pausedAt },
 			{
-				_id: req.user._id,
-				role: "guest",
-				$or: [
-					{ guestTrialAt: { $exists: false } },
-					{ guestTrialAt: null },
-					{ guestTrialAt: { $lte: trialCutoff } },
-				],
+				$set: { startedAt: new Date(Date.now() - pausedElapsedMs) },
+				$unset: { pausedAt: "", pausedElapsedMs: "" },
 			},
-			{
-				$set: {
-					guestTrialAt: now,
-					guestTrialExam: exam._id,
-					guestTrialAttemptId: attempt._id,
-				},
-			},
-			{ new: true },
-		);
-
-		if (!trialClaim) {
-			const currentUser = await User.findById(req.user._id).select(
-				"guestTrialAt guestTrialExam guestTrialAttemptId",
-			);
-			const isSameActiveTrial =
-				currentUser?.guestTrialAt > trialCutoff &&
-				String(currentUser.guestTrialExam) === String(exam._id) &&
-				String(currentUser.guestTrialAttemptId) === String(attempt._id);
-			if (!isSameActiveTrial) {
-				await ExamAttempt.findOneAndDelete({
-					_id: attempt._id,
-					student: req.user._id,
-					exam: exam._id,
-				});
-				throw new HttpError(
-					403,
-					"Khách vãng lai chỉ được thi thử một lần trong 7 ngày",
-				);
-			}
-		}
+			{ returnDocument: "after" },
+		) || await ExamAttempt.findById(_id);
+		if (!attempt?.startedAt || attempt.pausedAt)
+			throw new HttpError(409, "Lượt thi đã thay đổi. Hãy mở lại đề.");
 	}
 	if (secondsSince(attempt.startedAt) >= durationSeconds) {
 		const { _id, startedAt } = attempt;
 		const nextAttempt = { startedAt: new Date(), displayMode };
-		const unset = { firstTabSwitchEventId: "" };
+		const unset = { firstTabSwitchEventId: "", pausedDraft: "" };
 		if (displayMode === "paper") {
 			nextAttempt.candidateNumber = generateCandidateNumber();
 			nextAttempt.paperExamCode = generatePaperExamCode();
@@ -920,7 +933,7 @@ exports.getExamForStudent = async (req, res) => {
 		delete examData.pdfUrl;
 	}
 
-	res.json({
+	res.set("Cache-Control", "no-store").json({
 		...examData,
 		attemptId: attempt._id,
 		displayMode: attempt.displayMode || "computer",
@@ -929,6 +942,7 @@ exports.getExamForStudent = async (req, res) => {
 		startedAt: attempt.startedAt,
 		remainingSeconds: durationSeconds - secondsSince(attempt.startedAt),
 		tabSwitchWarned: Boolean(attempt.firstTabSwitchEventId),
+		pausedDraft: attempt.pausedDraft,
 	});
 };
 
@@ -940,7 +954,7 @@ exports.getExamPdfForStudent = async (req, res) => {
 	if (!exam || exam.examType !== "pdf" || !exam.pdfUrl)
 		throw new HttpError(404, "Không tìm thấy file đề thi");
 	if (req.user.role === "guest" && exam.isPublic !== true)
-		throw new HttpError(403, "Đề thi này chỉ dành cho học sinh được cấp quyền");
+		throw new HttpError(403, "Đề thi này dành cho học sinh đăng ký");
 	assertGradeAccess(req.user, exam.grade, {
 		resourceName: "Đề thi này",
 		action: "làm bài thi",
@@ -950,15 +964,9 @@ exports.getExamPdfForStudent = async (req, res) => {
 	const attempt = await ExamAttempt.findOne({
 		student: req.user._id,
 		exam: exam._id,
+		pausedAt: null,
 	}).select("_id");
 	if (!attempt) throw new HttpError(403, "Bạn chưa bắt đầu làm đề thi này");
-	if (
-		req.user.role === "guest" &&
-		(String(req.user.guestTrialAttemptId) !== String(attempt._id) ||
-			String(req.user.guestTrialExam) !== String(exam._id))
-	)
-		throw new HttpError(403, "Bạn không có quyền xem đề thi này");
-
 	let upstreamUrl;
 	if (exam.pdfUrl.startsWith("/uploads/")) {
 		const uploadsRoot = path.resolve(__dirname, "../uploads");
@@ -1060,7 +1068,7 @@ exports.submitExam = async (req, res) => {
 	const exam = await Exam.findById(examId).populate("questions");
 	if (!exam) return res.status(404).json({ message: "Bài thi không tồn tại" });
 	if (req.user.role === "guest" && exam.isPublic !== true)
-		throw new HttpError(403, "Đề thi này chỉ dành cho học sinh được cấp quyền");
+		throw new HttpError(403, "Đề thi này dành cho học sinh đăng ký");
 	assertGradeAccess(req.user, exam.grade, {
 		resourceName: "Đề thi này",
 		action: "nộp bài thi",
@@ -1076,6 +1084,7 @@ exports.submitExam = async (req, res) => {
 	const attemptFilter = { student: req.user._id, exam: examId };
 	const attemptLookup = {
 		...attemptFilter,
+		pausedAt: null,
 		...(attemptId && { _id: attemptId }),
 		...(startedAt && { startedAt: new Date(startedAt) }),
 	};
@@ -1087,15 +1096,15 @@ exports.submitExam = async (req, res) => {
 
 	const elapsed = secondsSince(attempt.startedAt);
 	const durationSeconds = exam.duration * 60;
-	if (elapsed > durationSeconds + SUBMIT_GRACE_SECONDS)
+	const isTest = req.user.role === "test";
+	if (!isTest && elapsed > durationSeconds + SUBMIT_GRACE_SECONDS)
 		return res.status(409).json({ message: "Đã quá thời gian làm bài" });
 
 	let incomingAnswers = req.body.answers;
 	let paperInvalidShort;
 	let paperWrongExamCode;
-	if (attempt.displayMode === "paper") {
-		const isTest = req.user.role === "test";
-		validatePaperIdentity(req.body.paperSheet, attempt.candidateNumber, { requireCandidateNumber: !isTest });
+	if (attempt.displayMode === "paper" && !isTest) {
+		validatePaperIdentity(req.body.paperSheet, attempt.candidateNumber);
 		const shortQuestions = isPdf
 			? exam.answerKey.filter(({ type }) => type === "short").map(({ number }) => number)
 			: orderBankQuestions(exam.questions, attempt.questionShuffle)
@@ -1108,7 +1117,7 @@ exports.submitExam = async (req, res) => {
 		});
 		incomingAnswers = verified.answers;
 		paperInvalidShort = verified.invalidShort;
-		paperWrongExamCode = !isTest && Boolean(attempt.paperExamCode) &&
+		paperWrongExamCode = Boolean(attempt.paperExamCode) &&
 			!matchesPaperExamCode(req.body.paperSheet.markedExamCode, attempt.paperExamCode);
 		if (paperWrongExamCode) incomingAnswers = [];
 	}
@@ -1322,7 +1331,7 @@ exports.getExams = async (req, res) => {
 			.populate("createdBy", "name")
 			.sort(safeSort(sort, SORT_FIELDS))
 			.lean(),
-		isStudent || isTester ? getStudentProgress(req.user._id, isTester) : new Map(),
+		isStudent || isTester || isGuest ? getStudentProgress(req.user._id, isTester || isGuest) : new Map(),
 	]);
 	const submittedStudents = isAdmin && exams.length
 		? await Result.aggregate([
@@ -1332,21 +1341,6 @@ exports.getExams = async (req, res) => {
 		])
 		: [];
 	const submittedStudentCounts = new Map(submittedStudents.map(({ _id, count }) => [String(_id), count]));
-	const trialCutoff = new Date(Date.now() - GUEST_TRIAL_WINDOW_MS);
-	const canStartGuestTrial =
-		!req.user.guestTrialAt || req.user.guestTrialAt <= trialCutoff;
-	const activeGuestTrial =
-		isGuest &&
-		req.user.guestTrialAttemptId &&
-		(await ExamAttempt.exists({
-			_id: req.user.guestTrialAttemptId,
-			student: req.user._id,
-			exam: req.user.guestTrialExam,
-		}));
-	const guestTrialNextAt = req.user.guestTrialAt
-		? new Date(req.user.guestTrialAt.getTime() + GUEST_TRIAL_WINDOW_MS)
-		: null;
-
 	res.json(
 		exams.map(({ questions, answerKey, essayQuestions, ...exam }) => {
 			delete exam.pdfUrl;
@@ -1360,15 +1354,6 @@ exports.getExams = async (req, res) => {
 				attemptCount: progress.get(String(exam._id))?.attemptCount ?? 0,
 				bestScore: progress.get(String(exam._id))?.bestScore ?? null,
 				...(isAdmin && { submittedStudentCount: submittedStudentCounts.get(String(exam._id)) ?? 0 }),
-				...(isGuest && {
-					guestTrialStatus: canStartGuestTrial
-						? "available"
-						: activeGuestTrial &&
-							  String(req.user.guestTrialExam) === String(exam._id)
-							? "resume"
-							: "used",
-					guestTrialNextAt: canStartGuestTrial ? null : guestTrialNextAt,
-				}),
 			};
 		}),
 	);
@@ -1406,6 +1391,7 @@ exports.toggleExamStatus = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
 	exam.isActive = !exam.isActive;
 	await exam.save();
+	await recordAdminAction(req.user, "exam.status_changed", [exam._id], { enabled: exam.isActive });
 	res.json({
 		message: `Đề thi đã được ${exam.isActive ? "Mở" : "Đóng"}`,
 		isActive: exam.isActive,
@@ -1417,6 +1403,7 @@ exports.toggleExamPublicAccess = async (req, res) => {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	exam.isPublic = exam.isPublic !== true;
 	await exam.save();
+	await recordAdminAction(req.user, "exam.visibility_changed", [exam._id], { enabled: exam.isPublic });
 	res.json({
 		message: exam.isPublic ? "Đã cho phép khách thi đề này" : "Đã giới hạn đề này cho học sinh được cấp quyền",
 		isPublic: exam.isPublic,
@@ -1521,6 +1508,7 @@ exports.updateExamContent = async (req, res) => {
 		{ returnDocument: "after", runValidators: true },
 	).select("updatedAt").lean();
 	if (!saved) throw new HttpError(409, "Đề đã được cập nhật. Hãy tải lại trang trước khi sửa tiếp.");
+	await recordAdminAction(req.user, "exam.content_changed", [exam._id]);
 	const regradeSummary = shouldRegrade
 		? await regradeAllResultsForExam(exam._id)
 		: { regradedCount: 0, eloUpdatedStudents: 0 };
@@ -1666,6 +1654,7 @@ exports.updateExam = async (req, res) => {
 		if (removed.length) await Question.deleteMany({ examOnlyFor: exam._id, _id: { $in: removed } });
 	}
 
+	await recordAdminAction(req.user, "exam.updated", [exam._id]);
 	const regradeSummary = shouldRegrade
 		? await regradeAllResultsForExam(exam._id)
 		: { regradedCount: 0, eloUpdatedStudents: 0 };
@@ -1680,6 +1669,7 @@ exports.updateExam = async (req, res) => {
 exports.resetExamResults = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
 	const resetSummary = await clearExamResultsAndRevertElo(exam._id);
+	await recordAdminAction(req.user, "exam.results_reset", [exam._id]);
 	res.json({
 		message: "Đã reset toàn bộ điểm và Elo của đề thi này",
 		...resetSummary,
@@ -1691,36 +1681,22 @@ exports.deleteExam = async (req, res) => {
 	const resetSummary = await clearExamResultsAndRevertElo(exam._id);
 	await exam.deleteOne();
 	await Question.deleteMany({ examOnlyFor: exam._id });
+	await recordAdminAction(req.user, "exam.deleted", [exam._id]);
 	res.json({
 		message: "Xóa đề thi và reset toàn bộ điểm, Elo liên quan thành công",
 		...resetSummary,
 	});
 };
 
-const releaseGuestTrial = async (user, attempt) => {
-	if (user.role === "guest" && attempt) {
-		await User.updateOne(
-			{ _id: user._id, guestTrialAttemptId: attempt._id },
-			{
-				$set: {
-					guestTrialAt: null,
-					guestTrialExam: null,
-					guestTrialAttemptId: null,
-				},
-			},
-		);
-	}
-};
-
 const discardAttempt = async (user, examId, attemptId) => {
 	if (attemptId !== undefined && (typeof attemptId !== "string" || !/^[a-f\d]{24}$/i.test(attemptId)))
 		throw new HttpError(400, "Mã lượt thi không hợp lệ");
-	const attempt = await ExamAttempt.findOneAndDelete({
+	await ExamAttempt.findOneAndDelete({
 		student: user._id,
 		exam: examId,
+		pausedAt: null,
 		...(attemptId !== undefined && { _id: attemptId }),
 	});
-	await releaseGuestTrial(user, attempt);
 };
 
 exports.cancelAttempt = async (req, res) => {
@@ -1736,6 +1712,7 @@ exports.recordExamTabSwitch = async (req, res) => {
 		student: req.user._id,
 		exam: req.params.id,
 		startedAt: new Date(startedAt),
+		pausedAt: null,
 	};
 	const warned = await ExamAttempt.findOneAndUpdate(
 		{ ...currentAttempt, firstTabSwitchEventId: null },
@@ -1751,7 +1728,6 @@ exports.recordExamTabSwitch = async (req, res) => {
 		firstTabSwitchEventId: { $exists: true, $nin: [null, eventId] },
 	});
 	if (cancelled) {
-		await releaseGuestTrial(req.user, cancelled);
 		return res.json({ action: "cancelled" });
 	}
 	const duplicate = await ExamAttempt.exists({ ...currentAttempt, firstTabSwitchEventId: eventId });

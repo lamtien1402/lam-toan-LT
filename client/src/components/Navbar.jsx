@@ -44,14 +44,13 @@ const Navbar = ({ user, onLogout }) => {
 		<header className="tm-topbar">
 			<div className="tm-topbar__inner">
 				<Logo onClick={close} />
-				<nav className={`tm-topbar__nav${isAdmin ? " tm-topbar__nav--admin" : hasExamHistory ? " tm-topbar__nav--history" : ""}`} aria-label="Điều hướng chính">
-					{isAdmin || hasExamHistory ? (
-						<div className="tm-topbar__nav-start">
-							{isAdmin && mainLink("/admin/exam-history", "Lịch sử làm bài gần đây")}
-							{mainLink("/materials", "Tài liệu")}
-							{hasExamHistory && mainLink("/my-results", "Lịch sử bài làm")}
-						</div>
-					) : mainLink("/materials", "Tài liệu")}
+				<nav className="tm-topbar__nav" aria-label="Điều hướng chính">
+					<div className="tm-topbar__nav-start">
+						{isAdmin && mainLink("/admin/exam-history", "Lịch sử làm bài gần đây")}
+						{mainLink("/materials", "Tài liệu")}
+						{mainLink("/enrollment", "Đăng ký học", "enrollment")}
+						{hasExamHistory && mainLink("/my-results", "Lịch sử bài làm")}
+					</div>
 					{mainLink("/exams", "PHÒNG THI THỬ", "featured")}
 					<div className="tm-topbar__nav-end">
 						{mainLink("/vsat", "Phòng Thi Thử VSAT", "vsat")}
@@ -91,6 +90,7 @@ const Navbar = ({ user, onLogout }) => {
 							<>
 								<p className="tm-account__group">Quản trị</p>
 								{accountLink("/admin/users", "profile", "Quản lý tài khoản")}
+								{accountLink("/admin/audit", "exams", "Nhật ký quản trị")}
 								{accountLink("/admin/vsat", "exams", "Quản lý đề VSAT")}
 								{accountLink("/towers", "tower", "Tháp lộ trình")}
 								{accountLink("/admin/towers", "tower", "Quản lý tháp")}

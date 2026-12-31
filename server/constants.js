@@ -2,6 +2,7 @@ const sharedConstants = require("../shared/constants.json");
 
 module.exports = {
 	ROLES: sharedConstants.roles,
+	ADMIN_SESSION_MAX_SECONDS: 8 * 60 * 60,
 	TEACHER_ROLES: sharedConstants.roleGroups.teachers,
 	STUDENT_ROLES: sharedConstants.roleGroups.students,
 	LEARNER_ROLES: sharedConstants.roleGroups.learners,

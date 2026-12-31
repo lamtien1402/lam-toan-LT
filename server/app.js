@@ -12,6 +12,7 @@ const towerRoutes = require("./routes/tower.routes");
 const vsatRoutes = require("./routes/vsat.routes");
 const resultRoutes = require("./routes/result.routes");
 const announcementRoutes = require("./routes/announcement.routes");
+const enrollmentRoutes = require("./routes/enrollment.routes");
 const { notFound, errorHandler } = require("./middlewares/error.middleware");
 const escapeRegex = require("./utils/escapeRegex");
 
@@ -68,6 +69,7 @@ app.use("/api/towers", towerRoutes);
 app.use("/api/vsat", vsatRoutes);
 app.use("/api/results", resultRoutes);
 app.use("/api/announcements", announcementRoutes);
+app.use("/api/enrollment", enrollmentRoutes);
 app.use("/api/reports", require("./routes/report.routes"));
 app.use(notFound);
 app.use(errorHandler);

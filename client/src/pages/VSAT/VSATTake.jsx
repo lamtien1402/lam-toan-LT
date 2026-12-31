@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import LoadingState from "../../components/LoadingState";
+import { useAuth } from "../../context/AuthContext";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
 import { getParts } from "./vsatSections";
@@ -14,6 +15,7 @@ export default function VSATTake() {
 }
 
 function ExamEntry({ id }) {
+	const { user } = useAuth();
 	const navigate = useNavigate();
 	const { search } = useLocation();
 	const { listPath, topicQuery } = vsatTopicLocation(search);
@@ -47,7 +49,8 @@ function ExamEntry({ id }) {
 	if (error) return <div className="tm-state"><p>{error}</p><Link to={listPath} className="tm-btn tm-btn--primary">Về danh sách đề</Link></div>;
 	if (!data) return <LoadingState message="Đang mở phòng thi V-SAT..." />;
 	const { exam, activeAttempt, latestResult } = data;
-	if (activeAttempt) return <VSATRoom exam={exam} attempt={activeAttempt} listPath={listPath} topicQuery={topicQuery} />;
+	if (activeAttempt) return <VSATRoom exam={exam} attempt={activeAttempt} listPath={listPath} topicQuery={topicQuery}
+		isTest={user?.role === "test"} />;
 	const parts = getParts(exam.sections);
 
 	return (

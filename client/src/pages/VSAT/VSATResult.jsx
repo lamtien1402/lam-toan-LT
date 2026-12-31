@@ -7,6 +7,7 @@ import { getErrorMessage } from "../../services/apiError";
 import LoadingState from "../../components/LoadingState";
 import MathText from "../../components/MathText";
 import ResultOverview from "../../components/ResultOverview";
+import ResultReviewActions from "../../components/ResultReviewActions";
 import VSATQuestion, { ExamImage } from "./VSATQuestion";
 import { getParts } from "./vsatSections";
 import { reviewRows } from "./vsatProgress";
@@ -67,6 +68,7 @@ function Review({ result, management, historyPath, listPath, topicQuery }) {
 	return (
 		<div className="tm-page tm-result-detail vsat-review">
 			<ResultOverview title={exam?.title || result.title || "Đề thi V-SAT"} score={formatScore(rawScore)}
+				reviewActions={exam && <ResultReviewActions mode={filter} onChange={openReview} />}
 				scale={formatScore(maxScore)} metadata={<>
 					<span className="tm-tag">V-SAT</span>
 					{management && <span>{result.studentName}</span>}
@@ -99,26 +101,26 @@ function Review({ result, management, historyPath, listPath, topicQuery }) {
 					<strong className="tm-tile__value">{correctCount}/{totalQuestions}</strong>
 				</div>} />
 			{!exam ? <p className="tm-sheet">Đề đã thay đổi sau khi bạn nộp bài. Lượt thi này chỉ còn thông tin điểm.</p> : <>
+				{filter && (
 				<section className="tm-sheet tm-result-review-bar">
-					<div className="tm-result-review-actions">
-						<button type="button" className={`tm-btn tm-btn--${filter === "all" ? "ghost" : "primary"}`}
-							aria-pressed={filter === "wrong"} onClick={() => openReview("wrong")}>XEM CÁC CÂU SAI</button>
-						<button type="button" className={`tm-btn tm-btn--${filter === "all" ? "primary" : "ghost"}`}
-							aria-pressed={filter === "all"} onClick={() => openReview("all")}>XEM TẤT CẢ</button>
-					</div>
-					{filter && (visible.length ? <nav className="tm-result-wrong-links" aria-label="Đi đến câu hỏi">
+					{visible.length ? <nav className="tm-result-wrong-links" aria-label="Đi đến câu hỏi">
 						{visible.map(({ number, status }) => (
 							<a key={number} href={`#result-q-${number}`}
 								className={`tm-result-jump${status === "blank" ? " tm-result-jump--blank" : status === "right" ? " vsat-jump-right" : ""}`}>
 								Câu {number}{status === "blank" && <Verdict status={status} />}
 							</a>
 						))}
-					</nav> : <p className="tm-result-review-empty">Không có câu sai hoặc bỏ trống.</p>)}
+					</nav> : <p className="tm-result-review-empty">Không có câu sai hoặc bỏ trống.</p>}
 				</section>
+				)}
 				{visible.map((row) => (
 					<section className="tm-sheet vsat-review-item" data-type={row.type} id={`result-q-${row.number}`} tabIndex={-1} key={row.number}>
 						<VSATQuestion row={row} value={row.value} review={showKey} actions={<div className="vsat-review-question-actions">
-							<Verdict status={row.status} />
+							{row.type === "trueFalse" && row.status !== "blank"
+								? <span className={`tm-verdict tm-verdict--${row.status === "wrong" && row.item.correctStatements > 0 ? "partial" : row.status}`}>
+									{row.item.correctStatements}/{row.item.totalStatements} ý đúng
+								</span>
+								: <Verdict status={row.status} />}
 							<strong>{formatScore(row.item.score)}/{formatScore(row.item.maxScore)} điểm</strong>
 						</div>} />
 						{(!management || showKey) && (row.question.explanation || row.question.explanationImageUrl) && (

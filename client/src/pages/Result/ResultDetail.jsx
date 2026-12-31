@@ -16,6 +16,7 @@ import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
 import ResultOverview from "../../components/ResultOverview";
+import ResultReviewActions from "../../components/ResultReviewActions";
 import EssayReview from "./EssayReview";
 
 const parseShortChars = (str = "") => {
@@ -50,7 +51,7 @@ const statusOf = (item) => {
 				return { key: "blank", label: "Bỏ trống" };
 			}
 			const key = correct === total ? "right" : correct > 0 ? "partial" : "wrong";
-			return { key, label: `Đúng ${correct}/${total} ý` };
+			return { key, label: `${correct}/${total} ý đúng` };
 		}
 	}
 	if (!hasSelectedValue(item.selectedOption)) {
@@ -414,17 +415,6 @@ const ResultDetail = () => {
 		setReviewMode(mode);
 	};
 
-	const renderAnswerReviewActions = () => (
-		<div className="tm-result-review-actions">
-			<button type="button" className={`tm-btn tm-btn--${reviewMode === "all" ? "ghost" : "primary"}`} aria-pressed={reviewMode === "wrong"} disabled={!canRevealAnswers || revealingAnswers} onClick={() => openAnswerReview("wrong")}>
-				{revealingAnswers ? "Đang chốt Elo..." : "XEM CÁC CÂU SAI"}
-			</button>
-			<button type="button" className={`tm-btn tm-btn--${reviewMode === "all" ? "primary" : "ghost"}`} aria-pressed={reviewMode === "all"} disabled={!canRevealAnswers || revealingAnswers} onClick={() => openAnswerReview("all")}>
-				XEM TẤT CẢ
-			</button>
-		</div>
-	);
-
 	const handleToggleAnswers = async () => {
 		if (!canRevealAnswers) {
 			toast.info(
@@ -548,6 +538,10 @@ const ResultDetail = () => {
 	const renderOverview = (stats, scoreLabel = "ĐIỂM") => (
 		<ResultOverview title={result.exam.title} stats={stats} actions={renderToolbar()}
 			score={result.score} scoreLabel={scoreLabel}
+			reviewActions={result.review?.length > 0 && (
+				<ResultReviewActions mode={reviewMode} onChange={openAnswerReview}
+					disabled={!canRevealAnswers} pending={revealingAnswers} />
+			)}
 			metadata={<>
 				{!isLearner && <span>{result.student?.name}</span>}
 				<span>Nộp ngày {formatDate(result.createdAt)}</span>
@@ -666,10 +660,9 @@ const ResultDetail = () => {
 				</>)}
 				{renderAnswerNotice()}
 
-				<div className="tm-sheet tm-result-review-bar">
-					{renderAnswerReviewActions()}
-					{reviewMode === "wrong" && renderWrongQuestionLinks(wrongItems, "result-q-summary-")}
-				</div>
+				{reviewMode === "wrong" && <div className="tm-sheet tm-result-review-bar">
+					{renderWrongQuestionLinks(wrongItems, "result-q-summary-")}
+				</div>}
 				{reviewMode && (reviewMode === "all" || wrongItems.length > 0) && (
 					<div
 					style={{
@@ -1423,10 +1416,9 @@ const ResultDetail = () => {
 					}))} />
 			)}
 
-			{bankReview.length > 0 && (
+			{reviewMode === "wrong" && bankReview.length > 0 && (
 				<section className="tm-sheet tm-result-review-bar">
-					{renderAnswerReviewActions()}
-					{reviewMode === "wrong" && renderWrongQuestionLinks(visibleBankReview, "result-q-")}
+					{renderWrongQuestionLinks(visibleBankReview, "result-q-")}
 				</section>
 			)}
 
@@ -1582,6 +1574,8 @@ const ResultDetail = () => {
 											<img
 												src={questionImage}
 												alt={`Hình minh họa câu ${questionNum}`}
+												loading="lazy"
+												decoding="async"
 												className="tm-q__image"
 												style={{
 													maxWidth: "100%",

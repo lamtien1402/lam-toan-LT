@@ -288,6 +288,15 @@ exports.examTabSwitchRules = [
 	body("eventId", "Mã sự kiện chuyển tab không hợp lệ").isString().matches(/^[a-zA-Z0-9-]{1,80}$/),
 ];
 
+exports.examPauseRules = [
+	body("attemptId", "Mã lượt thi không hợp lệ").isMongoId(),
+	body("startedAt", "Thời điểm bắt đầu không hợp lệ").isISO8601(),
+	body("answers", "Dữ liệu bài làm không hợp lệ").isArray(),
+	body("flags", "Danh sách câu đánh dấu không hợp lệ").isArray(),
+	body("questionIndex", "Vị trí câu hỏi không hợp lệ").isInt({ min: 0 }).toInt(),
+	body("paperSheet", "Dữ liệu phiếu không hợp lệ").optional().isObject(),
+];
+
 const materialFieldRules = [
 	check("title", "Tên tài liệu không được để trống")
 		.isString()

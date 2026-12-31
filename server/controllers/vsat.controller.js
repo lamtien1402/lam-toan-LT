@@ -5,6 +5,7 @@ const VSATAttempt = require("../models/VSATAttempt");
 const User = require("../models/User");
 const { GRADES } = require("../constants");
 const { HttpError, parsePagination } = require("../utils/http");
+const recordAdminAction = require("../utils/adminAudit");
 
 const MCQ_LABELS = ["A", "B", "C", "D"];
 const MATCH_LABELS = ["A", "B", "C", "D", "E", "F"];
@@ -632,8 +633,9 @@ exports.submitExam = async (req, res) => {
 	if (req.body.attemptId && String(attempt._id) !== req.body.attemptId)
 		throw new HttpError(409, "Lượt thi này đã kết thúc");
 	const acceptedUntil = attempt.startedAt.getTime() + exam.durationMinutes * 60_000 + 30_000;
-	const answers = Date.now() > acceptedUntil ? attempt.answers : req.body.answers ?? attempt.answers;
-	const submitted = await submitAttempt(attempt, exam, answers, req.user.role === "test");
+	const isTest = req.user.role === "test";
+	const answers = !isTest && Date.now() > acceptedUntil ? attempt.answers : req.body.answers ?? attempt.answers;
+	const submitted = await submitAttempt(attempt, exam, answers, isTest);
 	res.json(resultDetail(submitted, submitted.review));
 };
 
@@ -673,6 +675,7 @@ exports.updateExam = async (req, res) => {
 	});
 	await exam.save();
 	await VSATAttempt.deleteMany({ exam: exam._id, submittedAt: null });
+	await recordAdminAction(req.user, "vsat.updated", [exam._id]);
 	res.json(exam);
 };
 
@@ -683,6 +686,7 @@ exports.deleteExam = async (req, res) => {
 		VSATAttempt.deleteMany({ exam: exam._id }),
 		VSATTopic.updateMany({ exams: exam._id }, { $pull: { exams: exam._id } }),
 	]);
+	await recordAdminAction(req.user, "vsat.deleted", [exam._id]);
 	res.json({ message: "Đã xóa đề VSAT" });
 };
 

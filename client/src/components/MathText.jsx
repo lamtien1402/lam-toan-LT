@@ -1,4 +1,5 @@
 import katex from "katex";
+import { memo } from "react";
 
 const MATH_PATTERN =
 	/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g;
@@ -45,4 +46,4 @@ const MathText = ({ children, className }) => {
 	return <span className={className}>{nodes}</span>;
 };
 
-export default MathText;
+export default memo(MathText);

@@ -1,6 +1,6 @@
 const express = require("express");
 const { protect, authorize } = require("../middlewares/auth.middleware");
-const { ADMIN_ROLES, VSAT_ROLES, EXAM_HISTORY_ROLES } = require("../constants");
+const { ROLES, ADMIN_ROLES, VSAT_ROLES, EXAM_HISTORY_ROLES } = require("../constants");
 const upload = require("../middlewares/upload.middleware");
 const vsat = require("../controllers/vsat.controller");
 const { idParam } = require("../validations/rules");
@@ -10,10 +10,12 @@ const router = express.Router();
 const admin = authorize(...ADMIN_ROLES);
 const learner = authorize(...VSAT_ROLES, ...ADMIN_ROLES);
 
+const topicViewer = authorize(...ROLES.filter((role) => role !== "guest"));
+
 router.use(protect);
-router.get("/topics", vsat.getTopics);
-router.get("/topics/general", vsat.getGeneralTopic);
-router.get("/topics/:id", idParam(), validate, vsat.getTopic);
+router.get("/topics", topicViewer, vsat.getTopics);
+router.get("/topics/general", topicViewer, vsat.getGeneralTopic);
+router.get("/topics/:id", topicViewer, idParam(), validate, vsat.getTopic);
 router.get("/manage/topics", admin, vsat.getManageTopics);
 router.post("/manage/topics", admin, vsat.createTopic);
 router.put("/manage/topics/:id", admin, idParam(), validate, vsat.updateTopic);

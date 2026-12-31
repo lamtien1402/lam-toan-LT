@@ -3,6 +3,8 @@ const {
 	createExam,
 	getExamForStudent,
 	getExamTakeOptions,
+	listPausedExams,
+	pauseExam,
 	getExamPdfForStudent,
 	cancelAttempt,
 	recordExamTabSwitch,
@@ -23,6 +25,7 @@ const {
 	examUpdateRules,
 	submitRules,
 	examTabSwitchRules,
+	examPauseRules,
 	idParam,
 } = require("../validations/rules");
 const { protect, authorize } = require("../middlewares/auth.middleware");
@@ -33,6 +36,7 @@ const folders = require("../controllers/examFolder.controller");
 const router = express.Router();
 const teacher = authorize(...TEACHER_ROLES);
 const admin = authorize(...ADMIN_ROLES);
+const learner = authorize(...LEARNER_ROLES);
 
 router.get("/folders", protect, folders.listFolders);
 router.post("/folders", protect, admin, folders.createChapter);
@@ -53,10 +57,12 @@ router.post(
 	createExam,
 );
 router.get("/", protect, getExams);
+router.get("/paused", protect, learner, listPausedExams);
 router.post("/submit", protect, authorize(...LEARNER_ROLES), submitRules, validate, submitExam);
 router.get("/:id/pdf", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamPdfForStudent);
 router.get("/:id/take", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamForStudent);
 router.get("/:id/take-options", protect, authorize(...LEARNER_ROLES), idParam(), validate, getExamTakeOptions);
+router.post("/:id/attempt/pause", protect, learner, idParam(), examPauseRules, validate, pauseExam);
 router.post("/:id/attempt/tab-switch", protect, authorize(...LEARNER_ROLES), idParam(), examTabSwitchRules, validate, recordExamTabSwitch);
 router.delete("/:id/attempt", protect, authorize(...LEARNER_ROLES), idParam(), validate, cancelAttempt);
 router.get("/:id/teacher", protect, teacher, idParam(), validate, getExamByIdForTeacher);

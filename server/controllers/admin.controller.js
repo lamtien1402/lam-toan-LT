@@ -2,6 +2,8 @@ const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const { HttpError, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
+const AdminAuditEvent = require("../models/AdminAuditEvent");
+const recordAdminAction = require("../utils/adminAudit");
 const { DEFAULT_PAGE_SIZE, GRADES, ROLES, STUDENT_ROLES } = require("../constants");
 const { countRegularExams, countVSATExams, getStudentExamProgress } = require("../utils/studentExamProgress");
 
@@ -133,6 +135,7 @@ exports.resetUsersPasswords = async (req, res) => {
 		filter,
 		{ $set: { password: hashedPassword }, $inc: { tokenVersion: 1 } },
 	);
+	await recordAdminAction(req.user, "users.password_reset", uniqueIds, { count: result.modifiedCount });
 	res.json({
 		message: "Đặt lại mật khẩu thành công. Các phiên đăng nhập cũ đã bị thu hồi.",
 		updatedCount: result.modifiedCount,
@@ -150,6 +153,7 @@ exports.deleteStudentAccounts = async (req, res) => {
 		{ ...visible, role: { $in: STUDENT_ROLES } },
 		{ $set: { deletedAt: new Date(), isActive: false }, $inc: { tokenVersion: 1 } },
 	);
+	await recordAdminAction(req.user, "users.deleted", [...new Set(ids)], { count: result.modifiedCount });
 	res.json({ deletedCount: result.modifiedCount });
 };
 
@@ -165,10 +169,15 @@ exports.updateRole = async (req, res) => {
 		if ((await findActiveAdmins(user._id)) === 0)
 			throw new HttpError(409, "Hệ thống phải có ít nhất một admin đang hoạt động");
 	}
+	const previousRole = user.role;
 	user.role = role;
+	if (previousRole !== role && (previousRole === "admin" || role === "admin"))
+		user.$inc("tokenVersion", 1);
 	if (role === "vsat") user.grade = 12;
 	if (["student", "vsat"].includes(role) && user.elo == null) user.elo = 1000;
 	await user.save();
+	if (previousRole !== role)
+		await recordAdminAction(req.user, "user.role_changed", [user._id], { previousRole, role });
 	res.json({ user: toSafeUser(user) });
 };
 
@@ -185,9 +194,19 @@ exports.updateStatus = async (req, res) => {
 		if ((await findActiveAdmins(user._id)) === 0)
 			throw new HttpError(409, "Hệ thống phải có ít nhất một admin đang hoạt động");
 	}
+	const changed = (user.isActive !== false) !== isActive;
 	user.isActive = isActive;
 	await user.save();
+	if (changed) await recordAdminAction(req.user, "user.status_changed", [user._id], { enabled: isActive });
 	res.json({ user: toSafeUser(user) });
+};
+
+exports.listAuditEvents = async (req, res) => {
+	const { limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 50 });
+	const events = await AdminAuditEvent.find()
+		.sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit + 1)
+		.populate("actor", "name").lean();
+	res.set("Cache-Control", "no-store").json({ events: events.slice(0, limit), hasNext: events.length > limit });
 };
 
 exports.updateGrade = async (req, res) => {

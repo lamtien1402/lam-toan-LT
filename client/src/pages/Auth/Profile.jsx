@@ -11,7 +11,7 @@ import { ROLE_LABELS } from "../../constants";
 const EMPTY_PASSWORDS = { currentPassword: "", newPassword: "", confirm: "" };
 
 const Profile = () => {
-	const { user, setUser } = useAuth();
+	const { user, setUser, login } = useAuth();
 	const [name, setName] = useState(user.name);
 	const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
 	const { errors, setErrors, showErrors, clearOnChange, fieldProps } =
@@ -36,12 +36,13 @@ const Profile = () => {
 			return setErrors({ confirm: "Mật khẩu nhập lại không khớp" });
 		setErrors({});
 		try {
-			await axiosClient.put("/auth/password", {
+			const { data } = await axiosClient.put("/auth/password", {
 				currentPassword: passwords.currentPassword,
 				newPassword: passwords.newPassword,
 			});
+			if (data.token && data.user) login(data.user, data.token);
 			setPasswords(EMPTY_PASSWORDS);
-			toast.success("Đổi mật khẩu thành công");
+			toast.success("Đổi mật khẩu thành công. Các phiên đăng nhập cũ đã hết hiệu lực.");
 		} catch (error) {
 			if (!showErrors(error))
 				toast.error(getErrorMessage(error, "Không thể đổi mật khẩu"));

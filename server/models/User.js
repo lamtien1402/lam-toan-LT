@@ -15,19 +15,15 @@ const userSchema = new mongoose.Schema(
 		},
 		grade: { type: Number, enum: GRADES, default: null },
 		elo: { type: Number, default: 1000, min: 0 },
-		guestTrialAt: { type: Date, default: null },
-		guestTrialExam: { type: mongoose.Schema.Types.ObjectId, ref: "Exam", default: null },
-		guestTrialAttemptId: {
-			type: mongoose.Schema.Types.ObjectId,
-			ref: "ExamAttempt",
-			default: null,
-		},
 		isActive: { type: Boolean, default: true },
 		lastLoginAt: { type: Date, default: null },
+		lastSeenAt: { type: Date, select: false },
 		deletedAt: { type: Date, default: null },
 	},
 	{ timestamps: true },
 );
+
+userSchema.index({ lastSeenAt: -1 }, { sparse: true });
 
 // Mã hóa mật khẩu trước khi lưu
 userSchema.pre('save', async function() {

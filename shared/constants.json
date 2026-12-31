@@ -9,7 +9,7 @@
 		"admins": ["admin"]
 	},
 	"roleLabels": {
-		"guest": "Khách vãng lai",
+		"guest": "Học sinh vãng lai",
 		"student": "Học sinh",
 		"vsat": "Tài khoản VSAT",
 		"teacher": "Giáo viên",

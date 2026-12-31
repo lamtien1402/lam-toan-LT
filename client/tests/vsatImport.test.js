@@ -145,7 +145,7 @@ test("Ghép vào đề có sẵn mà không thay nhóm dữ kiện, đánh số 
 	assert.equal(next.mcqGroups[0], previous.mcqGroups[0]);
 	assert.equal(next.mcqGroups[1].questions[0].correctAnswer, "B");
 	const parts = getParts(next);
-	assert.deepEqual(parts.map((p) => p.type), ["trueFalse", "matching", "mcq", "shortAnswer"]);
+	assert.deepEqual(parts.map((p) => p.type), ["trueFalse", "mcq", "matching", "shortAnswer"]);
 	assert.deepEqual(parts.flatMap((p) => p.rows.map((r) => r.number)), [1, 2, 3, 4, 5]);
 });
 

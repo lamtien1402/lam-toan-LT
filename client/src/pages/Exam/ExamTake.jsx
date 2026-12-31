@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import MathText from "../../components/MathText";
 import ExamSectionLabel from "../../components/ExamSectionLabel";
@@ -212,9 +212,9 @@ const loadDraft = (exam) => {
 		Object.keys(localStorage)
 			.filter((k) => k.startsWith(draftPrefix(exam._id)) && k !== key)
 			.forEach((k) => localStorage.removeItem(k));
-		return { key, answers: JSON.parse(localStorage.getItem(key)) ?? [] };
+		return { key, answers: JSON.parse(localStorage.getItem(key)) ?? exam.pausedDraft?.answers ?? [] };
 	} catch {
-		return { key, answers: [] };
+		return { key, answers: exam.pausedDraft?.answers ?? [] };
 	}
 };
 
@@ -225,9 +225,9 @@ const loadFlags = (exam) => {
 			.filter((k) => k.startsWith(flagPrefix(exam._id)) && k !== key)
 			.forEach((k) => localStorage.removeItem(k));
 		const parsed = JSON.parse(localStorage.getItem(key));
-		return { key, flags: Array.isArray(parsed) ? parsed : [] };
+		return { key, flags: Array.isArray(parsed) ? parsed : exam.pausedDraft?.flags ?? [] };
 	} catch {
-		return { key, flags: [] };
+		return { key, flags: exam.pausedDraft?.flags ?? [] };
 	}
 };
 
@@ -286,6 +286,7 @@ const LuckyStartModal = ({ onStart, onWait, isTest, paperAllowed }) => {
 
 	return (
 		<div
+			className="tm-exam-start-overlay"
 			style={{
 				position: "fixed",
 				inset: 0,
@@ -376,6 +377,7 @@ const LuckyStartModal = ({ onStart, onWait, isTest, paperAllowed }) => {
 				].map((leaf, idx) => (
 					<span
 						key={idx}
+						className="tm-exam-start-leaf"
 						aria-hidden="true"
 						style={{
 							position: "absolute",
@@ -390,6 +392,7 @@ const LuckyStartModal = ({ onStart, onWait, isTest, paperAllowed }) => {
 				))}
 
 				<div
+					className="tm-exam-start-clover"
 					style={{
 						width: "92px",
 						height: "92px",
@@ -560,7 +563,9 @@ const ExamTake = () => {
 	const isExamRequestLoaded = loadedExamRequest === examRequestKey;
 	const [startRequest, setStartRequest] = useState(null);
 	const requestedMode = startRequest?.key === examRequestKey ? startRequest.mode : null;
+	const resumeRequested = startRequest?.key === examRequestKey && startRequest.resume;
 	const [submitting, setSubmitting] = useState(false);
+	const [pausing, setPausing] = useState(false);
 	const [showAnswerSheet, setShowAnswerSheet] = useState(true);
 	const [paperSheetOpened, setPaperSheetOpened] = useState(false);
 	const paperMode = (isExamRequestLoaded ? exam?.displayMode : requestedMode) === "paper";
@@ -633,7 +638,9 @@ const ExamTake = () => {
 	useEffect(() => {
 		const request = new AbortController();
 		axiosClient.get(`/exams/${id}/take-options`, { signal: request.signal }).then(({ data }) => {
-			if (!request.signal.aborted) setTakeOptions({ key: examRequestKey, paperAllowed: data.paperAllowed === true });
+			if (!request.signal.aborted) setTakeOptions({
+				key: examRequestKey, paperAllowed: data.paperAllowed === true, pausedMode: data.pausedMode,
+			});
 		}).catch((error) => {
 			if (!request.signal.aborted) setTakeOptions({ key: examRequestKey, error: getErrorMessage(error, "Không thể mở thông báo chuẩn bị") });
 		});
@@ -647,7 +654,7 @@ const ExamTake = () => {
 		const fetchExamDetails = async () => {
 			try {
 				const { data } = await axiosClient.get(`/exams/${id}/take`, {
-					signal: request.signal, params: { displayMode: requestedMode },
+					signal: request.signal, params: { displayMode: requestedMode, ...(resumeRequested && { resume: "1" }) },
 				});
 				if (request.signal.aborted) return;
 				if (data.essayQuestions?.length) {
@@ -659,9 +666,9 @@ const ExamTake = () => {
 				const flagDraft = loadFlags(data);
 				draftKeyRef.current = draft.key;
 				flagKeyRef.current = flagDraft.key;
-				let savedPaper = {};
+				let savedPaper = data.pausedDraft?.paperSheet ?? {};
 				if (data.displayMode === "paper") {
-					try { savedPaper = JSON.parse(sessionStorage.getItem(paperStorageKey(draft.key))) || {}; } catch { /* Phiếu trống. */ }
+					try { savedPaper = JSON.parse(sessionStorage.getItem(paperStorageKey(draft.key))) ?? savedPaper; } catch { /* Dùng phiếu đã lưu trên máy chủ. */ }
 				}
 				paperSheetRef.current = savedPaper;
 				setPaperSheet(savedPaper);
@@ -671,7 +678,7 @@ const ExamTake = () => {
 				submittingRef.current = false;
 				setAnswers(draft.answers);
 				setFlaggedIds(flagDraft.flags);
-				setCurrentQuestionIndex(0);
+				setCurrentQuestionIndex(Math.min(data.pausedDraft?.questionIndex ?? 0, Math.max(0, (data.questions?.length ?? 1) - 1)));
 				setAutoAdvance(true);
 				setExam({ ...data, deadline: Date.now() + data.remainingSeconds * 1000 });
 				setTabSwitchWarned(data.tabSwitchWarned === true);
@@ -696,17 +703,26 @@ const ExamTake = () => {
 		};
 		fetchExamDetails();
 		return () => request.abort();
-	}, [id, examRequestKey, requestedMode]);
+	}, [id, examRequestKey, requestedMode, resumeRequested]);
 
 	useEffect(() => {
 		if (!isMobile) return;
 		bankMainRef.current?.scrollTo({ top: 0, behavior: "auto" });
 		mobileNavRefs.current[currentQuestionIndex]?.scrollIntoView({
-			behavior: "smooth",
+			behavior: "instant",
 			inline: "center",
 			block: "nearest",
 		});
 	}, [currentQuestionIndex, isMobile]);
+
+	useEffect(() => {
+		if (!isExamRequestLoaded || isMobile || !exam?.pausedDraft || exam.examType === "pdf") return undefined;
+		const frame = requestAnimationFrame(() => {
+			const number = Math.min(exam.pausedDraft.questionIndex + 1, exam.questions.length);
+			document.getElementById(`question-${number}`)?.scrollIntoView({ block: "start" });
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [exam, isExamRequestLoaded, isMobile]);
 
 	const retryExamLoad = () => {
 		setExamLoadError("");
@@ -728,10 +744,51 @@ const ExamTake = () => {
 		navigate("/exams");
 	};
 
+	const pauseExam = async () => {
+		if (!exam || submittingRef.current || kickedRef.current) return;
+		submittingRef.current = true;
+		setPausing(true);
+		setSubmitting(true);
+		let paused = false;
+		try {
+			const queue = tabSwitchQueueRef.current;
+			if (queue && !(await queue.flush())) return;
+			const top = bankMainRef.current?.getBoundingClientRect().top;
+			const visibleQuestion = !isMobile && top !== undefined
+				? [...bankMainRef.current.querySelectorAll('[id^="question-"]')]
+					.find((question) => question.getBoundingClientRect().bottom > top)
+				: null;
+			await axiosClient.post(`/exams/${exam._id}/attempt/pause`, {
+				attemptId: exam.attemptId,
+				startedAt: exam.startedAt,
+				answers: answersRef.current,
+				flags: flaggedIds,
+				questionIndex: visibleQuestion ? Number(visibleQuestion.id.slice("question-".length)) - 1 : currentQuestionIndex,
+				...(paperMode && { paperSheet: paperSheetRef.current }),
+			});
+			paused = true;
+			setIsExamActive(false);
+			clearTimeout(autoAdvanceTimerRef.current);
+			toast.success("Đã tạm dừng và lưu bài đang làm.");
+			navigate("/exams", { replace: true });
+			void exitExamFullscreen();
+		} catch (error) {
+			toast.error(getErrorMessage(error, "Chưa lưu được bài tạm dừng. Hãy thử lại trước khi rời trang."));
+		} finally {
+			if (!paused && !kickedRef.current) {
+				submittingRef.current = false;
+				setSubmitting(false);
+				setPausing(false);
+				if (Date.now() >= exam.deadline) void submitRef.current?.();
+			}
+		}
+	};
+
 	const submit = async () => {
 		if (submittingRef.current || kickedRef.current || !exam) return;
-		const verifiedSheet = paperMode ? checkPaperBeforeSubmit() : null;
-		if (paperMode && !verifiedSheet) return;
+		const needsVerifiedSheet = paperMode && user?.role !== "test";
+		const verifiedSheet = needsVerifiedSheet ? checkPaperBeforeSubmit() : null;
+		if (needsVerifiedSheet && !verifiedSheet) return;
 		if (autoAdvanceTimerRef.current) {
 			clearTimeout(autoAdvanceTimerRef.current);
 			autoAdvanceTimerRef.current = null;
@@ -934,6 +991,7 @@ const ExamTake = () => {
 	}, [isExamRequestLoaded, isExamActive, exam, user?.role]);
 
 	const saveAnswers = (next) => {
+		if (submittingRef.current || kickedRef.current) return;
 		answersRef.current = next;
 		setAnswers(next);
 		try {
@@ -946,6 +1004,7 @@ const ExamTake = () => {
 	};
 
 	const toggleFlagQuestion = (questionKey) => {
+		if (submittingRef.current || kickedRef.current) return;
 		const idStr = String(questionKey);
 		const next = flaggedIds.includes(idStr)
 			? flaggedIds.filter((item) => item !== idStr)
@@ -988,6 +1047,7 @@ const ExamTake = () => {
 	};
 
 	const handleSubmitClick = async () => {
+		if (user?.role === "test") return submit();
 		if (paperMode && !checkPaperBeforeSubmit()) return;
 		const isPdf = exam.examType === "pdf";
 		const bankQuestions = exam.questions || [];
@@ -1213,10 +1273,16 @@ const ExamTake = () => {
 		}
 	};
 
-	const handleStartExam = (mode) => {
+	const handleStartExam = (mode, resume = false) => {
 		if (mode === "paper" && !currentTakeOptions?.paperAllowed) return;
-		setStartRequest({ key: examRequestKey, mode });
+		setStartRequest({ key: examRequestKey, mode, resume });
 	};
+
+	const pauseButton = (
+		<button type="button" className="tm-btn tm-btn--ghost tm-exam-pause" onClick={pauseExam} disabled={submitting}>
+			{pausing ? "Đang lưu…" : "Tạm dừng"}
+		</button>
+	);
 
 	const answerSheetToggle = (
 		<button
@@ -1256,7 +1322,6 @@ const ExamTake = () => {
 			["writtenNumber", "Ghi đủ số báo danh"],
 			["markedNumber", "Tô đúng số báo danh"],
 		]) {
-			if (user?.role === "test") break;
 			const digits = current[field] || [];
 			if (digits.length !== paperConfig.candidateNumberLength ||
 				Array.from({ length: paperConfig.candidateNumberLength }, (_, index) => digits[index] || "x").join("") !== exam.candidateNumber)
@@ -1302,6 +1367,16 @@ const ExamTake = () => {
 		);
 
 	if (!currentTakeOptions) return <LoadingState message="Đang mở thông báo chuẩn bị..." />;
+	if (!requestedMode && currentTakeOptions.pausedMode) return (
+		<div className="tm-state">
+			<p>Đề này đang tạm dừng. Đáp án và thời gian còn lại đã được lưu.</p>
+			<button type="button" className="tm-btn tm-btn--primary" onClick={() => {
+				void requestExamFullscreen();
+				handleStartExam(currentTakeOptions.paperAllowed ? currentTakeOptions.pausedMode : "computer", true);
+			}}>Thi tiếp</button>
+			<Link className="tm-btn tm-btn--ghost" to="/exams">Về danh sách đề</Link>
+		</div>
+	);
 	if (!requestedMode) return <LuckyStartModal key={examRequestKey} onStart={handleStartExam} onWait={handleWaitExit}
 		isTest={user?.role === "test"} paperAllowed={currentTakeOptions.paperAllowed} />;
 
@@ -1431,12 +1506,13 @@ const ExamTake = () => {
 						<ExamCountdown key={examRequestKey} deadline={exam.deadline} onExpire={onTimeExpired}
 							style={{ margin: 0, padding: "0.2rem 0.65rem", fontSize: "0.95rem" }} />
 						{answerSheetToggle}
+						{pauseButton}
 						<button
 							onClick={handleSubmitClick}
 							disabled={submitting}
 							className="tm-btn tm-btn--primary"
 							style={{ padding: "0.35rem 1rem", fontSize: "0.9rem" }}>
-							{submitting ? "Đang nộp..." : "Nộp bài"}
+							{submitting && !pausing ? "Đang nộp..." : "Nộp bài"}
 						</button>
 					</div>
 				</header>
@@ -1913,6 +1989,8 @@ const ExamTake = () => {
 							<img
 								src={questionImage}
 								alt={`Hình minh họa câu ${index + 1}`}
+								loading={mobileSingle || index === 0 ? "eager" : "lazy"}
+								decoding="async"
 								draggable={false}
 								style={{
 									display: "block",
@@ -2380,6 +2458,7 @@ const ExamTake = () => {
 							fontSize: isMobile ? "0.84rem" : "0.98rem",
 						}} />
 					{paperMode && answerSheetToggle}
+					{pauseButton}
 					{!isMobile && !paperMode && (
 						<button
 							type="button"
@@ -2399,7 +2478,7 @@ const ExamTake = () => {
 							padding: isMobile ? "0.3rem 0.65rem" : "0.38rem 1.1rem",
 							fontSize: isMobile ? "0.82rem" : "0.92rem",
 						}}>
-						{submitting ? "Đang nộp..." : "Nộp bài"}
+						{submitting && !pausing ? "Đang nộp..." : "Nộp bài"}
 					</button>
 				</div>
 			</header>

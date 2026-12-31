@@ -5,6 +5,7 @@ import axiosClient from "../services/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../services/apiError";
 import LoadingState from "../components/LoadingState";
+import Icon from "../components/Icon";
 import { ADMIN_ROLES, STUDENT_ROLES } from "../constants";
 
 const toArray = (payload, key) => {
@@ -159,6 +160,14 @@ const Dashboard = () => {
 
 	return (
 		<div className="tm-page">
+			{isAdmin && (
+				<nav className="tm-sheet tm-admin-quick-links" aria-label="Thao tác quản trị">
+					<Link to="/exams/create" className="tm-btn tm-btn--primary"><Icon name="create" /> Tạo đề thi</Link>
+					<Link to="/admin/vsat?new" className="tm-btn tm-btn--ghost"><Icon name="exams" /> Tạo đề VSAT</Link>
+					<Link to="/admin/exam-history" className="tm-btn tm-btn--ghost"><Icon name="results" /> Lịch sử làm bài</Link>
+					<Link to="/admin/users" className="tm-btn tm-btn--ghost"><Icon name="profile" /> Quản lý tài khoản</Link>
+				</nav>
+			)}
 			{/* Bảng thông báo cho học sinh / người mới đăng nhập: mới nhất ở trên, cũ bị đẩy xuống */}
 			{!isAdmin && announcements.length > 0 && (
 				<section
@@ -204,7 +213,7 @@ const Dashboard = () => {
 				</h1>
 				<p className="tm-hero__text">
 					{role === "guest"
-						? "Tài khoản khách được thi thử một lần trong mỗi 7 ngày và có thể xem danh sách tài liệu."
+						? "Tài khoản khách có thể làm các đề công khai và xem danh sách tài liệu."
 						: role === "test" ? "Tài khoản Test có thể thi thử đề đang mở ở mọi khối lớp."
 						: STUDENT_ROLES.includes(role)
 							? "Cùng tiếp tục rèn luyện và chinh phục các bài toán khó hôm nay nhé."
@@ -223,7 +232,7 @@ const Dashboard = () => {
 				) : role === "guest" ? (
 					<dl className="tm-hero__stats">
 						<StatCard title="Đề thi đang mở" value={stats?.availableExams} />
-						<StatCard title="Lượt thi thử" value="1 lần / 7 ngày" />
+						<StatCard title="Quyền thi thử" value="Đề công khai" />
 						<StatCard title="Quyền tài liệu" value="Chỉ xem danh sách" />
 					</dl>
 				) : STUDENT_ROLES.includes(role) ? (

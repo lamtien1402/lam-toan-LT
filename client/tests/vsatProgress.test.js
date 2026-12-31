@@ -16,7 +16,8 @@ test("Đúng/Sai và nối cột chỉ hoàn tất sau khi điền đủ từng 
 			assert.equal(progress.empty, false);
 		});
 	}
-	assert.equal(answerProgress(tf, readAnswer(tf, answers)).badge, "S Đ S S");
+	assert.deepEqual(readAnswer(tf, answers), [false, true, false, false]);
+	assert.deepEqual(answerProgress(tf, readAnswer(tf, answers)), { complete: true, empty: false });
 	const cleared = changeAnswer(answers, match, null, 2);
 	assert.equal(answerProgress(match, readAnswer(match, cleared)).complete, false);
 	assert.equal(readAnswer(match, answers)[2], "A");

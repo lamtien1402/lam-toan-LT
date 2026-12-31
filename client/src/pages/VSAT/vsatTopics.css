@@ -167,8 +167,8 @@
 	transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
 
-.vsat-topic-grid > li:nth-child(3n + 2) .vsat-topic-card { --topic-art: #e6defb; --topic-mark: #6044a2; }
-.vsat-topic-grid > li:nth-child(3n + 3) .vsat-topic-card { --topic-art: #ffebc9; --topic-mark: #8a5725; }
+.vsat-topic-grid > li:nth-child(3n + 2) .vsat-topic-card:not([data-unstarted="true"]) { --topic-art: #e6defb; --topic-mark: #6044a2; }
+.vsat-topic-grid > li:nth-child(3n + 3) .vsat-topic-card:not([data-unstarted="true"]) { --topic-art: #ffebc9; --topic-mark: #8a5725; }
 
 .vsat-topic-card:hover,
 .vsat-topic-card:focus-visible {
@@ -392,7 +392,9 @@
 	--mode-tint: #fff0f0;
 }
 
-.vsat-mode-card:hover,
+.vsat-mode-card[aria-disabled="true"] { cursor: not-allowed; }
+
+.vsat-mode-card:not([aria-disabled="true"]):hover,
 .vsat-mode-card:focus-visible {
 	z-index: 1;
 	transform: translateY(-.45rem) scale(1.025);
@@ -408,7 +410,7 @@
 }
 
 @media (hover: hover) {
-	.vsat-mode-picker__cards:has(.vsat-mode-card:hover) .vsat-mode-card:not(:hover) {
+	.vsat-mode-picker__cards:has(.vsat-mode-card:not([aria-disabled="true"]):hover) .vsat-mode-card:not(:hover) {
 		filter: blur(1.5px) saturate(.55);
 		opacity: .48;
 		transform: scale(.975);
@@ -466,45 +468,7 @@
 	transition: transform .2s ease;
 }
 
-.vsat-mode-card:hover .vsat-mode-card__cta span { transform: translateX(.3rem); }
-
-.vsat-mode-card__drops {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-	pointer-events: none;
-}
-
-.vsat-mode-card__drops i {
-	position: absolute;
-	bottom: -2rem;
-	left: var(--drop-left);
-	width: var(--drop-size);
-	height: var(--drop-size);
-	border: 1px solid #ffffffb8;
-	border-radius: 50% 50% 55% 15%;
-	background: linear-gradient(135deg, #ffffffa8, color-mix(in srgb, var(--mode-accent) 22%, transparent));
-	box-shadow: inset -3px -4px 8px #ffffff68, 0 2px 12px color-mix(in srgb, var(--mode-accent) 18%, transparent);
-	opacity: 0;
-	transform: rotate(-45deg) scale(.35);
-}
-
-.vsat-mode-card:hover .vsat-mode-card__drops i,
-.vsat-mode-card:focus-visible .vsat-mode-card__drops i {
-	animation: vsat-water-drop var(--drop-duration) ease-in-out var(--drop-delay) infinite;
-}
-
-.vsat-mode-card__drops i:nth-child(1) { --drop-left: 13%; --drop-size: 1.1rem; --drop-duration: 3.7s; --drop-delay: -.4s; }
-.vsat-mode-card__drops i:nth-child(2) { --drop-left: 42%; --drop-size: .7rem; --drop-duration: 4.2s; --drop-delay: -2.1s; }
-.vsat-mode-card__drops i:nth-child(3) { --drop-left: 71%; --drop-size: 1.4rem; --drop-duration: 4.6s; --drop-delay: -1.2s; }
-.vsat-mode-card__drops i:nth-child(4) { --drop-left: 88%; --drop-size: .8rem; --drop-duration: 3.9s; --drop-delay: -2.7s; }
-
-@keyframes vsat-water-drop {
-	0% { opacity: 0; transform: translateY(0) rotate(-45deg) scale(.35); }
-	18% { opacity: .72; }
-	78% { opacity: .35; }
-	100% { opacity: 0; transform: translateY(-23rem) rotate(-45deg) scale(1); }
-}
+.vsat-mode-card:not([aria-disabled="true"]):hover .vsat-mode-card__cta span { transform: translateX(.3rem); }
 
 @media (max-width: 24rem) {
 	.vsat-topic-art { gap: .35rem; padding-inline: .35rem; }
@@ -524,5 +488,12 @@
 	.vsat-topic-art > span { animation: none; }
 	.vsat-topic-card,
 	.vsat-mode-card { transition: none; }
-	.vsat-mode-card__drops i { animation: none !important; }
+}
+
+@media (pointer: coarse) {
+	.vsat-mode-picker__glow { display: none; }
+	.vsat-topic-art > span { animation: none; }
+	.vsat-mode-picker__cards:has(.vsat-mode-card:focus-visible) .vsat-mode-card:not(:focus-visible) {
+		filter: none;
+	}
 }

@@ -27,6 +27,7 @@ const AdminUsers = () => {
 	const { user: currentUser } = useAuth();
 	const [users, setUsers] = useState([]);
 	const [total, setTotal] = useState(0);
+	const [onlineCount, setOnlineCount] = useState(null);
 	const [totalPages, setTotalPages] = useState(1);
 	const [page, setPage] = useState(1);
 	const [filters, setFilters] = useState({
@@ -45,6 +46,25 @@ const AdminUsers = () => {
 	const deletableUsers = users.filter((item) => STUDENT_ROLES.includes(item.role) && item._id !== currentUser?._id);
 	const selectedUsers = deletableUsers.filter((item) => selectedIds.includes(item._id));
 	const allSelected = deletableUsers.length > 0 && selectedUsers.length === deletableUsers.length;
+
+	useEffect(() => {
+		const controller = new AbortController();
+		const refresh = async () => {
+			if (document.hidden) return;
+			try {
+				const { data } = await axiosClient.get("/admin/online-count", { signal: controller.signal });
+				if (!controller.signal.aborted) setOnlineCount(data.count);
+			} catch {
+				if (!controller.signal.aborted) setOnlineCount(null);
+			}
+		};
+		void refresh();
+		const timer = window.setInterval(refresh, 30_000);
+		return () => {
+			controller.abort();
+			window.clearInterval(timer);
+		};
+	}, []);
 
 	const fetchUsers = useCallback(async () => {
 		setLoading(true);
@@ -162,7 +182,12 @@ const AdminUsers = () => {
 					<h1 className="tm-title">Quản lý tài khoản</h1>
 					<p className="tm-subtitle">Tìm kiếm, phân quyền, gán khối lớp cho học sinh và kiểm soát trạng thái tài khoản.</p>
 				</div>
-				<span className="tm-tag">{total} tài khoản</span>
+				<div className="tm-actions">
+					<span className="tm-tag">{total} tài khoản</span>
+					<span className="tm-tag" title="Số tài khoản có hoạt động trong 5 phút gần đây">
+						{onlineCount === null ? "Online · —" : `Online · ${onlineCount}`}
+					</span>
+				</div>
 			</header>
 
 			<AdminPasswordReset />

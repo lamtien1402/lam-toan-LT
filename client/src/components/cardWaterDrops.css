@@ -1,0 +1,45 @@
+.tm-water-drops {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	overflow: hidden;
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+.tm-water-drops > i {
+	position: absolute;
+	bottom: -2rem;
+	left: var(--drop-left);
+	width: var(--drop-size);
+	height: var(--drop-size);
+	border: 1px solid #ffffffb8;
+	border-radius: 50% 50% 55% 15%;
+	background: linear-gradient(135deg, #ffffffa8, color-mix(in srgb, var(--mode-accent, var(--exam-status-accent, #27845f)) 22%, transparent));
+	box-shadow: inset -3px -4px 8px #ffffff68;
+	opacity: 0;
+}
+
+.tm-water-drops > i:nth-child(1) { --drop-left: 13%; --drop-size: 1.1rem; --drop-duration: 3.7s; --drop-delay: -.4s; }
+.tm-water-drops > i:nth-child(2) { --drop-left: 42%; --drop-size: .7rem; --drop-duration: 4.2s; --drop-delay: -2.1s; }
+.tm-water-drops > i:nth-child(3) { --drop-left: 71%; --drop-size: 1.4rem; --drop-duration: 4.6s; --drop-delay: -1.2s; }
+.tm-water-drops > i:nth-child(4) { --drop-left: 88%; --drop-size: .8rem; --drop-duration: 3.9s; --drop-delay: -2.7s; }
+
+@media (prefers-reduced-motion: no-preference) {
+	.vsat-mode-card:focus-visible > .tm-water-drops > i {
+		animation: tm-water-drop var(--drop-duration) ease-in-out var(--drop-delay) infinite;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.vsat-mode-card:not([aria-disabled="true"]):hover > .tm-water-drops > i {
+			animation: tm-water-drop var(--drop-duration) ease-in-out var(--drop-delay) infinite;
+		}
+	}
+}
+
+@keyframes tm-water-drop {
+	0% { opacity: 0; transform: translateY(0) rotate(-45deg) scale(.35); }
+	18% { opacity: .72; }
+	78% { opacity: .35; }
+	100% { opacity: 0; transform: translateY(-23rem) rotate(-45deg) scale(1); }
+}
