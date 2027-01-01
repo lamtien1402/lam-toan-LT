@@ -110,25 +110,18 @@ function App() {
 					element={<Register />}
 				/>
 
-				{/* Nhóm Route được bảo vệ (Phải đăng nhập) */}
-				<Route
-					path="/"
-					element={
-						<ProtectedRoute>
-							<Layout />
-						</ProtectedRoute>
-					}>
+				<Route path="/" element={<Layout />}>
 					<Route
 						index
 						element={<Dashboard />}
 					/>
 					<Route
 						path="profile"
-						element={<Profile />}
+						element={<ProtectedRoute><Profile /></ProtectedRoute>}
 					/>
 					<Route
 						path="leaderboard"
-						element={<Leaderboard />}
+						element={<ProtectedRoute><Leaderboard /></ProtectedRoute>}
 					/>
 					<Route
 						path="towers"
@@ -155,11 +148,11 @@ function App() {
 					/>
 					<Route
 						path="chemistry"
-						element={<SubjectComingSoon subject="Hóa" />}
+						element={<ProtectedRoute><SubjectComingSoon subject="Hóa" /></ProtectedRoute>}
 					/>
 					<Route
 						path="physics"
-						element={<SubjectComingSoon subject="Lý" />}
+						element={<ProtectedRoute><SubjectComingSoon subject="Lý" /></ProtectedRoute>}
 					/>
 					<Route
 						path="admin/users"
@@ -188,7 +181,7 @@ function App() {
 					{/* Tài liệu */}
 					<Route
 						path="materials"
-						element={<MaterialList />}
+						element={<ProtectedRoute><MaterialList /></ProtectedRoute>}
 					/>
 					<Route path="enrollment" element={<Enrollment />} />
 					<Route
@@ -197,7 +190,7 @@ function App() {
 					/>
 					<Route
 						path="materials/:id"
-						element={<MaterialDetail />}
+						element={<ProtectedRoute><MaterialDetail /></ProtectedRoute>}
 					/>
 					<Route
 						path="materials/:id/edit"
@@ -245,7 +238,7 @@ function App() {
 					/>
 					<Route
 						path="results/:id"
-						element={<ResultDetail />}
+						element={<ProtectedRoute><ResultDetail /></ProtectedRoute>}
 					/>
 
 					<Route

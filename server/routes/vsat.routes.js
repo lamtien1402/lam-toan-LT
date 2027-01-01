@@ -12,6 +12,8 @@ const learner = authorize(...VSAT_ROLES, ...ADMIN_ROLES);
 
 const topicViewer = authorize(...ROLES.filter((role) => role !== "guest"));
 
+router.get("/catalog", vsat.getExams);
+
 router.use(protect);
 router.get("/topics", topicViewer, vsat.getTopics);
 router.get("/topics/general", topicViewer, vsat.getGeneralTopic);

@@ -26,12 +26,12 @@
 .tm-water-drops > i:nth-child(4) { --drop-left: 88%; --drop-size: .8rem; --drop-duration: 3.9s; --drop-delay: -2.7s; }
 
 @media (prefers-reduced-motion: no-preference) {
-	.vsat-mode-card:focus-visible > .tm-water-drops > i {
+	.vsat-mode-card:is(:focus-visible, :has(:focus-visible)) > .tm-water-drops > i {
 		animation: tm-water-drop var(--drop-duration) ease-in-out var(--drop-delay) infinite;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.vsat-mode-card:not([aria-disabled="true"]):hover > .tm-water-drops > i {
+		.vsat-mode-card:hover > .tm-water-drops > i {
 			animation: tm-water-drop var(--drop-duration) ease-in-out var(--drop-delay) infinite;
 		}
 	}

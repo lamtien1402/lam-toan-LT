@@ -2,9 +2,10 @@ import { Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "react-toastify";
 import Navbar from "./Navbar";
+import LoadingState from "./LoadingState";
 
 const Layout = () => {
-	const { user, logout } = useAuth();
+	const { user, logout, loading } = useAuth();
 	const navigate = useNavigate();
 
 	const handleLogout = () => {
@@ -12,6 +13,8 @@ const Layout = () => {
 		toast.success("Đã đăng xuất");
 		navigate("/login");
 	};
+
+	if (loading) return <LoadingState message="Đang mở trang..." />;
 
 	return (
 		<div className="tm-shell">

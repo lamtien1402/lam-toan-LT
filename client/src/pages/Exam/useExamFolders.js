@@ -9,10 +9,11 @@ export const folderLabel = (chapters, folder) => {
 	return [chapter?.name, chapter?.lessons.find((item) => item._id === folder.lessonId)?.name].filter(Boolean).join(" / ");
 };
 
-export default function useExamFolders() {
+export default function useExamFolders(enabled = true) {
 	const [result, setResult] = useState(null);
 	const [revision, setRevision] = useState(0);
 	useEffect(() => {
+		if (!enabled) return undefined;
 		let current = true;
 		axiosClient.get("/exams/folders")
 			.then(({ data }) => { if (current) setResult({ chapters: data }); })
@@ -20,7 +21,7 @@ export default function useExamFolders() {
 				if (current) setResult({ error: getErrorMessage(error, "Không tải được thư mục đề thi") });
 			});
 		return () => { current = false; };
-	}, [revision]);
+	}, [enabled, revision]);
 
 	function refresh() {
 		setResult(null);
@@ -38,5 +39,5 @@ export default function useExamFolders() {
 		});
 	}
 
-	return { chapters: result?.chapters || [], loading: !result, error: result?.error, refresh, saveChapter };
+	return { chapters: result?.chapters || [], loading: enabled && !result, error: result?.error, refresh, saveChapter };
 }

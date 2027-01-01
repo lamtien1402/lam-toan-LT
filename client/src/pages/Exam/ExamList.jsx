@@ -8,6 +8,7 @@ import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import { canManage, EXAM_HISTORY_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
+import ExamSignInActions from "../../components/ExamSignInActions";
 import ExamFolderBrowser from "./ExamFolderBrowser";
 import { MoveExamDialog } from "./ExamFolderFields";
 import useExamFolders, { emptyFolder, folderLabel } from "./useExamFolders";
@@ -131,16 +132,18 @@ const ExamList = () => {
 	const [listError, setListError] = useState("");
 	const listRequest = useRef(null);
 	const [resettingId, setResettingId] = useState(null);
-	const folders = useExamFolders();
 	const [folder, setFolder] = useState(emptyFolder);
 	const [movingExam, setMovingExam] = useState(null);
 	const [exportingExam, setExportingExam] = useState(null);
 	const { user } = useAuth();
+	const isAnonymous = !user;
+	const folders = useExamFolders(!isAnonymous);
+	const catalogEndpoint = isAnonymous ? "/exams/catalog" : "/exams";
 	const navigate = useNavigate();
 	const isStudent = EXAM_HISTORY_ROLES.includes(user?.role);
 	const isTester = user?.role === "test";
 	const isGuest = user?.role === "guest";
-	const isLearner = isStudent || isGuest;
+	const isLearner = isStudent || isGuest || isAnonymous;
 	const [pausedExams, setPausedExams] = useState([]);
 	const isAdmin = user?.role === "admin";
 	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
@@ -155,7 +158,7 @@ const ExamList = () => {
 	const appliedFilters = useDebounced(filters);
 
 	useEffect(() => {
-		if (!isLearner) return undefined;
+		if (!isLearner || isAnonymous) return undefined;
 		const controller = new AbortController();
 		axiosClient.get("/exams/paused", { signal: controller.signal })
 			.then(({ data }) => {
@@ -163,25 +166,25 @@ const ExamList = () => {
 			})
 			.catch(() => {});
 		return () => controller.abort();
-	}, [isLearner, user?._id]);
+	}, [isAnonymous, isLearner, user?._id]);
 
 	const loadFixedCounts = useCallback(async () => {
 		try {
-			const { data } = await axiosClient.get("/exams");
+			const { data } = await axiosClient.get(catalogEndpoint);
 			const list = Array.isArray(data) ? data : data.exams || [];
 			setFixedCounts(computeCountsFromList(list));
 		} catch {
 			// Giữ fallback từ danh sách hiện tại nếu lỗi
 		}
-	}, []);
+	}, [catalogEndpoint]);
 
 	useEffect(() => {
 		let current = true;
-		axiosClient.get("/vsat")
+		axiosClient.get(isAnonymous ? "/vsat/catalog" : "/vsat")
 			.then(({ data }) => { if (current) setVsatCount(Array.isArray(data) ? data.length : 0); })
 			.catch(() => {});
 		return () => { current = false; };
-	}, []);
+	}, [isAnonymous]);
 
 	const fetchExams = useCallback(async () => {
 		listRequest.current?.abort();
@@ -195,7 +198,7 @@ const ExamList = () => {
 				if (value && key !== "category") params.append(key, value);
 			});
 			const query = params.toString();
-			const { data } = await axiosClient.get(query ? `/exams?${query}` : "/exams", {
+			const { data } = await axiosClient.get(query ? `${catalogEndpoint}?${query}` : catalogEndpoint, {
 				signal: request.signal,
 				timeout: 15000,
 			});
@@ -219,7 +222,7 @@ const ExamList = () => {
 		} finally {
 			if (!request.signal.aborted) setLoading(false);
 		}
-	}, [appliedFilters]);
+	}, [appliedFilters, catalogEndpoint]);
 
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
@@ -366,6 +369,8 @@ const ExamList = () => {
 		isTester || exam.allGrades === true || (studentGrade != null && Number(studentGrade) === Number(exam.grade));
 
 	const renderLearnerAction = (exam, isPerfect) => {
+		if (isAnonymous)
+			return <ExamSignInActions takePath={`/exams/${exam._id}/take`} catalogPath="/exams" />;
 		if (isGuest && exam.isPublic !== true)
 			return (
 				<div className="tm-exam-card__restricted">
@@ -495,9 +500,9 @@ const ExamList = () => {
 				<ExamFilterButton label="VSAT" count={vsatCount ?? "—"} onClick={handleSelectVsat} />
 			</div>
 
-			{filters.grade ? <ExamFolderBrowser key={filters.grade} grade={filters.grade} folders={folders}
+			{!isAnonymous && (filters.grade ? <ExamFolderBrowser key={filters.grade} grade={filters.grade} folders={folders}
 				selection={folder} selectFolder={selectFolder} exams={baseExams} isAdmin={isAdmin} />
-				: filters.category === "chapter" && <p className="tm-state">Chọn một lớp ở trên để xem thư mục chương và bài.</p>}
+				: filters.category === "chapter" && <p className="tm-state">Chọn một lớp ở trên để xem thư mục chương và bài.</p>)}
 
 			<details className={`exam-folder-filters${folder.chapterId ? " is-in-folder" : ""}`}
 				open={!folder.chapterId || Boolean(filters.search || filters.category || filters.mine)}>

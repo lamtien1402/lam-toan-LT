@@ -416,10 +416,10 @@ const listOpenExams = async (student, filter = {}) => {
 		.select("title description subject durationMinutes questionCount maxScore sections.trueFalse.points sections.mcqGroups.questions.points sections.matching.points sections.shortAnswer.points createdAt")
 		.sort({ createdAt: -1, _id: -1 })
 		.lean();
-	const attempts = await VSATAttempt.find({ student, exam: { $in: exams.map((exam) => exam._id) }, submittedAt: { $ne: null } })
+	const attempts = student && exams.length ? await VSATAttempt.find({ student, exam: { $in: exams.map((exam) => exam._id) }, submittedAt: { $ne: null } })
 		.select("exam rawScore")
 		.sort({ startedAt: -1 })
-		.lean();
+		.lean() : [];
 	const latestByExam = new Map();
 	attempts.forEach((attempt) => { if (!latestByExam.has(String(attempt.exam))) latestByExam.set(String(attempt.exam), attempt); });
 	return exams.map((exam) => ({
@@ -431,7 +431,7 @@ const listOpenExams = async (student, filter = {}) => {
 	}));
 };
 
-exports.getExams = async (req, res) => res.json(await listOpenExams(req.user._id));
+exports.getExams = async (req, res) => res.json(await listOpenExams(req.user?._id));
 
 const generalTopic = { _id: "general", title: "Đề thi thử tổng hợp" };
 

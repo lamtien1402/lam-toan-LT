@@ -154,7 +154,21 @@ const Dashboard = () => {
 		}
 	};
 
-	if (!user || loading) {
+	if (!user) return (
+		<div className="tm-page">
+			<section className="tm-hero tm-hero--student">
+				<div className="tm-hero__clover" aria-hidden="true">🍀</div>
+				<h1 className="tm-hero__title">Lâm Toán LT</h1>
+				<p className="tm-hero__text">Xem danh sách đề thi thử Toán và VSAT. Đăng ký miễn phí để bắt đầu làm các đề công khai.</p>
+				<div className="tm-actions tm-dashboard-public-links">
+					<Link to="/exams" className="tm-dashboard-cta">Xem đề thi thử</Link>
+					<Link to="/register" className="tm-btn tm-btn--ghost">Đăng ký miễn phí</Link>
+				</div>
+			</section>
+		</div>
+	);
+
+	if (loading) {
 		return <LoadingState message="Đang tải dữ liệu tổng quan..." />;
 	}
 

@@ -1331,6 +1331,32 @@ const getStudentProgress = async (studentId, practice = false) => {
 	return new Map(rows.map((row) => [String(row._id), row]));
 };
 
+exports.getPublicCatalog = async (req, res) => {
+	const { search, sort } = req.query;
+	const match = { isActive: true };
+	if (typeof search === "string" && search.trim())
+		match.title = { $regex: escapeRegex(search.trim().slice(0, 120)), $options: "i" };
+	const sortKey = safeSort(sort, SORT_FIELDS, "-createdAt");
+	const field = sortKey.replace(/^-/, "");
+	const size = (path) => ({ $size: { $ifNull: [path, []] } });
+	const exams = await Exam.aggregate([
+		{ $match: match },
+		{ $sort: { [field]: sortKey.startsWith("-") ? -1 : 1, _id: -1 } },
+		{ $project: {
+			title: 1, description: 1, duration: 1, grade: 1, allGrades: 1, category: 1,
+			isActive: 1, isPublic: 1, createdAt: 1, chapterId: 1,
+			questionCount: {
+				$cond: [
+					{ $eq: ["$examType", "pdf"] },
+					size("$answerKey"),
+					{ $add: [size("$questions"), size("$essayQuestions")] },
+				],
+			},
+		} },
+	]);
+	res.json(exams);
+};
+
 exports.getExams = async (req, res) => {
 	const { search, sort, mine } = req.query;
 	const isAdmin = req.user.role === "admin";

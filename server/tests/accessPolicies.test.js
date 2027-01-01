@@ -12,7 +12,10 @@ const Exam = require("../models/Exam");
 const ExamAttempt = require("../models/ExamAttempt");
 const Question = require("../models/Question");
 const Result = require("../models/Result");
+const VSATExam = require("../models/VSATExam");
+const VSATAttempt = require("../models/VSATAttempt");
 const AdminAuditEvent = require("../models/AdminAuditEvent");
+const EnrollmentSettings = require("../models/EnrollmentSettings");
 const recordAdminAction = require("../utils/adminAudit");
 
 const userId = "000000000000000000000001";
@@ -39,6 +42,18 @@ test("audit API is limited to admins", async ({ mock }) => {
 	await request(app).get("/api/admin/audit-events").auth(token(), { type: "bearer" }).expect(403);
 });
 
+test("the enrollment page is public but only admins can edit its settings", async ({ mock }) => {
+	const inPerson = { benefits: ["Học trực tiếp"], contactUrl: "https://example.com" };
+	const fullMaterials = { benefits: [], contactUrl: "" };
+	mock.method(EnrollmentSettings, "findById", () => ({
+		select: () => ({ lean: async () => ({ inPerson, fullMaterials }) }),
+	}));
+	await request(app).get("/api/enrollment").expect(200, { inPerson, fullMaterials });
+	await request(app).put("/api/enrollment").send({ inPerson, fullMaterials }).expect(401);
+	mockUser(mock, "guest");
+	await request(app).put("/api/enrollment").auth(token(), { type: "bearer" }).send({ inPerson, fullMaterials }).expect(403);
+});
+
 test("admin sessions use the standard expiration and respect account revocation", async ({ mock }) => {
 	mockUser(mock, "admin", 1);
 	await request(app).get("/api/auth/me").auth(token(9 * 60 * 60, 1), { type: "bearer" }).expect(200);
@@ -58,6 +73,42 @@ test("guests can open public exam options, but private exams and VSAT attempts a
 	await request(app).post(`/api/vsat/${examId}/start`).auth(token(), { type: "bearer" }).expect(403);
 	isPublic = true;
 	await request(app).get(`/api/exams/${examId}/take-options`).auth(token(), { type: "bearer" }).expect(200);
+});
+
+test("anonymous visitors can browse catalog metadata but cannot open or submit an exam", async ({ mock }) => {
+	const catalogEntry = { _id: examId, title: "Đề đang mở", questionCount: 5 };
+	mock.method(Exam, "aggregate", async (pipeline) => {
+		assert.deepEqual(pipeline[0].$match, { isActive: true });
+		const projection = pipeline.at(-1).$project;
+		for (const field of ["questions", "answerKey", "questionSolutions", "essayQuestions", "pdfUrl", "createdBy"])
+			assert.equal(projection[field], undefined);
+		return [catalogEntry];
+	});
+	await request(app).get("/api/exams/catalog").expect(200, [catalogEntry]);
+	await request(app).get("/api/exams").expect(401);
+	await request(app).get(`/api/exams/${examId}/take`).expect(401);
+	await request(app).post("/api/exams/submit").send({ examId, answers: [] }).expect(401);
+	await request(app).get(`/api/results/${resultId}`).expect(401);
+});
+
+test("anonymous visitors cannot enter VSAT modes or start a VSAT exam", async ({ mock }) => {
+	mock.method(VSATExam, "find", (filter) => {
+		assert.equal(filter.isActive, true);
+		return { select: (fields) => {
+			assert.ok(fields.includes("sections.mcqGroups.questions.points"));
+			assert.ok(!fields.includes("correctAnswer"));
+			return { sort: () => ({ lean: async () => [{ _id: examId, title: "VSAT", questionCount: 4, maxScore: 24 }] }) };
+		} };
+	});
+	const findAttempts = mock.method(VSATAttempt, "find", () => { throw new Error("Unexpected access to attempts"); });
+	const response = await request(app).get("/api/vsat/catalog").expect(200);
+	assert.equal(response.body[0].questionCount, 4);
+	assert.equal(findAttempts.mock.callCount(), 0);
+	await request(app).get("/api/vsat/topics").expect(401);
+	await request(app).get("/api/vsat/topics/general").expect(401);
+	await request(app).get(`/api/vsat/topics/${examId}`).expect(401);
+	await request(app).get(`/api/vsat/${examId}/take`).expect(401);
+	await request(app).post(`/api/vsat/${examId}/start`).expect(401);
 });
 
 test("all-grade regular exams can be opened across grades while grade-specific exams stay restricted", async ({ mock }) => {

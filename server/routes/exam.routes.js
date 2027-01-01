@@ -10,6 +10,7 @@ const {
 	recordExamTabSwitch,
 	submitExam,
 	getExams,
+	getPublicCatalog,
 	getExamByIdForTeacher,
 	toggleExamStatus,
 	toggleExamPublicAccess,
@@ -56,6 +57,7 @@ router.post(
 	validate,
 	createExam,
 );
+router.get("/catalog", getPublicCatalog);
 router.get("/", protect, getExams);
 router.get("/paused", protect, learner, listPausedExams);
 router.post("/submit", protect, authorize(...LEARNER_ROLES), submitRules, validate, submitExam);

@@ -1,10 +1,11 @@
 import { useContext } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import LoadingClover from "./LoadingClover";
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
 	const { user, loading } = useContext(AuthContext);
+	const { pathname, search } = useLocation();
 
 	if (loading)
 		return (
@@ -15,7 +16,7 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 				<p className="tm-loader__text">Đang tải...</p>
 			</div>
 		);
-	if (!user) return <Navigate to="/login" />;
+	if (!user) return <Navigate to="/login" replace state={{ from: pathname + search }} />;
 	if (allowedRoles && !allowedRoles.includes(user.role))
 		return <Navigate to="/" />;
 

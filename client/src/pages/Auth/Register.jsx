@@ -1,5 +1,5 @@
 import { useState, useContext } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import axiosClient from "../../services/axiosClient";
 import { AuthContext } from "../../context/AuthContext";
 import { toast } from "react-toastify";
@@ -7,6 +7,7 @@ import AuthShell from "../../components/AuthShell";
 import FieldError from "../../components/FieldError";
 import PasswordInput from "../../components/PasswordInput";
 import useFieldErrors from "../../hooks/useFieldErrors";
+import { authDestination } from "../../services/authDestination";
 
 const Register = () => {
 	const [formData, setFormData] = useState({
@@ -16,6 +17,7 @@ const Register = () => {
 	});
 	const { login } = useContext(AuthContext);
 	const navigate = useNavigate();
+	const { state } = useLocation();
 	const { errors, setErrors, showErrors, clearOnChange, fieldProps } =
 		useFieldErrors();
 
@@ -26,7 +28,7 @@ const Register = () => {
 			const { data } = await axiosClient.post("/auth/register", formData);
 			login(data, data.token);
 			toast.success("Đăng ký thành công!");
-			navigate("/");
+			navigate(authDestination(state?.from), { replace: true });
 		} catch (error) {
 			if (!showErrors(error))
 				toast.error(error.response?.data?.message || "Lỗi đăng ký");
@@ -36,12 +38,12 @@ const Register = () => {
 	return (
 		<AuthShell
 			title="Đăng ký tài khoản"
-			subtitle="Tạo tài khoản khách để thi thử và khám phá tài liệu."
+			subtitle="Đăng ký miễn phí để làm các đề thi thử công khai."
 			footer={
 				<>
 					Đã có tài khoản?{" "}
 					<Link
-						to="/login"
+						to="/login" state={{ from: state?.from, registerFrom: state?.from }}
 						className="tm-textlink">
 						Đăng nhập
 					</Link>

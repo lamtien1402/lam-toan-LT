@@ -58,8 +58,6 @@ function parseOption(option) {
 	};
 }
 
-router.use(protect);
-
 router.get("/", async (_req, res) => {
 	const settings = await EnrollmentSettings.findById(settingsId).select("inPerson fullMaterials -_id").lean();
 	res.json(settings ?? {
@@ -68,7 +66,7 @@ router.get("/", async (_req, res) => {
 	});
 });
 
-router.put("/", authorize(...ADMIN_ROLES), async (req, res) => {
+router.put("/", protect, authorize(...ADMIN_ROLES), async (req, res) => {
 	const inPerson = parseOption(req.body?.inPerson);
 	const fullMaterials = parseOption(req.body?.fullMaterials);
 	await EnrollmentSettings.updateOne(

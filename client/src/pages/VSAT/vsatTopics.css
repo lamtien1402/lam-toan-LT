@@ -392,10 +392,8 @@
 	--mode-tint: #fff0f0;
 }
 
-.vsat-mode-card[aria-disabled="true"] { cursor: not-allowed; }
-
-.vsat-mode-card:not([aria-disabled="true"]):hover,
-.vsat-mode-card:focus-visible {
+.vsat-mode-card:hover,
+.vsat-mode-card:is(:focus-visible, :has(:focus-visible)) {
 	z-index: 1;
 	transform: translateY(-.45rem) scale(1.025);
 	border-color: var(--mode-accent);
@@ -403,14 +401,14 @@
 	outline: 0;
 }
 
-.vsat-mode-picker__cards:has(.vsat-mode-card:focus-visible) .vsat-mode-card:not(:focus-visible) {
+.vsat-mode-picker__cards:has(.vsat-mode-card:is(:focus-visible, :has(:focus-visible))) .vsat-mode-card:not(:focus-visible, :has(:focus-visible)) {
 	filter: blur(1.5px) saturate(.55);
 	opacity: .48;
 	transform: scale(.975);
 }
 
 @media (hover: hover) {
-	.vsat-mode-picker__cards:has(.vsat-mode-card:not([aria-disabled="true"]):hover) .vsat-mode-card:not(:hover) {
+	.vsat-mode-picker__cards:has(.vsat-mode-card:hover) .vsat-mode-card:not(:hover) {
 		filter: blur(1.5px) saturate(.55);
 		opacity: .48;
 		transform: scale(.975);
@@ -468,7 +466,13 @@
 	transition: transform .2s ease;
 }
 
-.vsat-mode-card:not([aria-disabled="true"]):hover .vsat-mode-card__cta span { transform: translateX(.3rem); }
+.vsat-mode-card:hover .vsat-mode-card__cta span { transform: translateX(.3rem); }
+
+.vsat-mode-card__registration {
+	max-width: 100%;
+	white-space: normal;
+	text-align: center;
+}
 
 @media (max-width: 24rem) {
 	.vsat-topic-art { gap: .35rem; padding-inline: .35rem; }
@@ -493,7 +497,7 @@
 @media (pointer: coarse) {
 	.vsat-mode-picker__glow { display: none; }
 	.vsat-topic-art > span { animation: none; }
-	.vsat-mode-picker__cards:has(.vsat-mode-card:focus-visible) .vsat-mode-card:not(:focus-visible) {
+	.vsat-mode-picker__cards:has(.vsat-mode-card:is(:focus-visible, :has(:focus-visible))) .vsat-mode-card:not(:focus-visible, :has(:focus-visible)) {
 		filter: none;
 	}
 }

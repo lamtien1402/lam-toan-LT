@@ -58,7 +58,7 @@ const Navbar = ({ user, onLogout }) => {
 					</div>
 				</nav>
 
-				<div ref={accountRef} className="tm-account"
+				{user ? <div ref={accountRef} className="tm-account"
 					onBlur={(event) => {
 						if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
 					}}
@@ -101,7 +101,7 @@ const Navbar = ({ user, onLogout }) => {
 							Đăng xuất
 						</button>
 					</div>
-				</div>
+				</div> : <div className="tm-account">{mainLink("/login", "Đăng nhập", "enrollment")}</div>}
 			</div>
 		</header>
 	);
