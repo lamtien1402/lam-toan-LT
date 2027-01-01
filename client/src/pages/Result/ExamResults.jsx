@@ -402,7 +402,7 @@ const ExamResults = () => {
 				<div>
 					<h1 className="tm-title">Bảng điểm: {exam.title}</h1>
 					<p className="tm-meta">
-						<span className="tm-tag">Lớp {exam.grade}</span>
+						<span className="tm-tag">{exam.allGrades ? "Tất cả khối" : `Lớp ${exam.grade}`}</span>
 						<span>{exam.duration} phút</span>
 						<span>{exam.questionCount} câu</span>
 						<span className="tm-tag">{scoringMeta.modeLabel}</span>

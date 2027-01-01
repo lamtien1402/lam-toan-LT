@@ -3,9 +3,10 @@ const { HttpError } = require("./http");
 const assertGradeAccess = (
 	user,
 	resourceGrade,
-	{ resourceName, action, requireGrade = false },
+	{ resourceName, action, requireGrade = false, allGrades = false },
 ) => {
 	if (!["student", "vsat"].includes(user?.role)) return;
+	if (allGrades === true) return;
 	if (resourceGrade == null && !requireGrade) return;
 	const userGrade = user.role === "vsat" ? 12 : user.grade;
 

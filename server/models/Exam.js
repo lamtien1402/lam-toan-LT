@@ -50,6 +50,7 @@ const examSchema = new mongoose.Schema(
 		examCode: { type: String, trim: true, maxlength: 16, default: "" },
 		description: { type: String },
 		grade: { type: Number, required: true },
+		allGrades: { type: Boolean, default: false },
 		category: { type: String, default: "", trim: true },
 		chapterId: { type: mongoose.Schema.Types.ObjectId, ref: "ExamChapter", default: null },
 		lessonId: { type: mongoose.Schema.Types.ObjectId, default: null },

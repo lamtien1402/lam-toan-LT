@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useState, useEffect, useContext } from "react";
 import axiosClient from "../services/axiosClient";
+import { clearAuthToken, getAuthToken, saveAuthToken } from "../services/authStorage";
 
 export const AuthContext = createContext();
 
@@ -10,14 +11,14 @@ export const AuthProvider = ({ children }) => {
 
 	useEffect(() => {
 		const fetchMe = async () => {
-			const token = localStorage.getItem("token");
+			const token = getAuthToken();
 			if (token) {
 				try {
 					const { data } = await axiosClient.get("/auth/me");
 					setUser(data);
 				} catch (error) {
 					console.error("Error fetching user:", error);
-					localStorage.removeItem("token");
+					if ([401, 403].includes(error.response?.status)) clearAuthToken();
 					setUser(null);
 				}
 			}
@@ -26,13 +27,13 @@ export const AuthProvider = ({ children }) => {
 		fetchMe();
 	}, []);
 
-	const login = (userData, token) => {
-		localStorage.setItem("token", token);
+	const login = (userData, token, remember) => {
+		saveAuthToken(token, remember);
 		setUser(userData);
 	};
 
 	const logout = () => {
-		localStorage.removeItem("token");
+		clearAuthToken();
 		setUser(null);
 	};
 

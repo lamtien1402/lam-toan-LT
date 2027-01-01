@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import workerUrl from "../workers/pdf.worker.js?worker&url";
 import LoadingState from "./LoadingState";
 import axiosClient from "../services/axiosClient";
+import { getAuthToken } from "../services/authStorage";
 import { loadPdfJs } from "../services/pdfjsLoader";
 import { getErrorMessage } from "../services/apiError";
 
@@ -194,7 +195,7 @@ const ExamPdfViewer = ({ examId, title }) => {
 		let cancelled = false;
 		let activeController = new AbortController();
 		const apiBase = (axiosClient.defaults.baseURL || "/api").replace(/\/+$/, "");
-		const token = localStorage.getItem("token");
+		const token = getAuthToken();
 		const endpoint = `/exams/${encodeURIComponent(examId)}/pdf`;
 		let loadingTask;
 

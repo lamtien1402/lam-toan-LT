@@ -236,6 +236,7 @@ const ExamCreate = () => {
 	const [examCode, setExamCode] = useState("");
 	const [description, setDescription] = useState("");
 	const [grade, setGrade] = useState(() => GRADES.includes(Number(params.get("grade"))) ? Number(params.get("grade")) : 12);
+	const [allGrades, setAllGrades] = useState(false);
 	const [category, setCategory] = useState(() => params.get("chapterId") ? "chapter" : "");
 	const folders = useExamFolders();
 	const [folder, setFolder] = useState(() => ({
@@ -277,6 +278,7 @@ const ExamCreate = () => {
 				setExamCode(data.examCode || "");
 				setDescription(data.description || "");
 				setGrade(data.grade || 12);
+				setAllGrades(data.allGrades === true);
 				setCategory(data.category || "");
 				setFolder({ chapterId: data.chapterId || "", lessonId: data.lessonId || "" });
 				setDuration(data.duration || 90);
@@ -615,7 +617,7 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
-					...(user?.role === "admin" && { answerMinScore }),
+					...(user?.role === "admin" && { answerMinScore, allGrades }),
 				};
 				if (examType === "pdf") {
 					payload.answerKey = normalizedKey;
@@ -653,6 +655,7 @@ const ExamCreate = () => {
 				formData.append("maxAttempts", Number(maxAttempts) || 0);
 				if (user?.role === "admin") {
 					formData.append("answerMinScore", answerMinScore);
+					formData.append("allGrades", String(allGrades));
 				}
 				formData.append("examType", "pdf");
 				formData.append("file", pdfFile);
@@ -672,7 +675,7 @@ const ExamCreate = () => {
 					...folder,
 					duration: Number(duration),
 					maxAttempts: Number(maxAttempts) || 0,
-					...(user?.role === "admin" && { answerMinScore, shuffleQuestions }),
+					...(user?.role === "admin" && { answerMinScore, shuffleQuestions, allGrades }),
 					examType: "bank",
 					scoringMode: bankScoringMode,
 					essayQuestions: essays,
@@ -747,11 +750,16 @@ const ExamCreate = () => {
 							<span className="tm-label">Khối lớp</span>
 							<select
 								className="tm-input"
-								value={grade}
+								value={allGrades && user?.role === "admin" ? "all" : grade}
 								onChange={(e) => {
-									setGrade(Number(e.target.value));
-									setFolder(emptyFolder());
+									const value = e.target.value;
+									setAllGrades(value === "all");
+									if (value !== "all" && Number(value) !== grade) {
+										setGrade(Number(value));
+										setFolder(emptyFolder());
+									}
 								}}>
+								{user?.role === "admin" && category !== "vsat" && <option value="all">Tất cả khối</option>}
 								{GRADES.map((g) => (
 									<option key={g} value={g}>
 										Lớp {g}
@@ -764,7 +772,10 @@ const ExamCreate = () => {
 							<select
 								className="tm-input"
 								value={category}
-								onChange={(e) => setCategory(e.target.value)}>
+								onChange={(e) => {
+									setCategory(e.target.value);
+									if (e.target.value === "vsat") setAllGrades(false);
+								}}>
 								{EXAM_CATEGORY_OPTIONS.map((opt) => (
 									<option key={opt.value} value={opt.value}>
 										{opt.label}
@@ -773,6 +784,19 @@ const ExamCreate = () => {
 							</select>
 						</label>
 					</div>
+
+					{allGrades && (
+						<label className="tm-field">
+							<span className="tm-label">Khối nguồn của ngân hàng câu hỏi và thư mục</span>
+							<select className="tm-input" value={grade} onChange={(event) => {
+								setGrade(Number(event.target.value));
+								setFolder(emptyFolder());
+							}}>
+								{GRADES.map((g) => <option key={g} value={g}>Lớp {g}</option>)}
+							</select>
+							<small className="tm-meta">Học sinh ở mọi khối đều có thể làm đề này khi đề mở.</small>
+						</label>
+					)}
 
 					<div className="tm-stack">
 						<strong className="tm-label">Thư mục đề theo chương (tùy chọn)</strong>

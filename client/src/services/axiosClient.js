@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearAuthToken, getAuthToken } from "./authStorage";
 
 const API_URL = import.meta.env.VITE_API_URL;
 if (!API_URL) throw new Error("Thiếu biến môi trường VITE_API_URL");
@@ -12,7 +13,7 @@ const axiosClient = axios.create({
 
 // Interceptor tự động thêm Token vào header
 axiosClient.interceptors.request.use((config) => {
-	const token = localStorage.getItem("token");
+	const token = getAuthToken();
 	if (token) {
 		config.headers.Authorization = `Bearer ${token}`;
 	}
@@ -25,16 +26,16 @@ axiosClient.interceptors.response.use(
 	(error) => {
 		const isLoginRequest = error.config?.url === "/auth/login";
 		const isLocked = error.response?.data?.code === "ACCOUNT_LOCKED";
-		if (isLocked && localStorage.getItem("token")) {
-			localStorage.removeItem("token");
+		if (isLocked && getAuthToken()) {
+			clearAuthToken();
 			window.location.assign("/login");
 		}
 		if (
 			error.response?.status === 401 &&
 			!isLoginRequest &&
-			localStorage.getItem("token")
+			getAuthToken()
 		) {
-			localStorage.removeItem("token");
+			clearAuthToken();
 			window.location.assign("/login");
 		}
 		return Promise.reject(error);

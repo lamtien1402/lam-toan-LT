@@ -2392,7 +2392,7 @@ const ExamTake = () => {
 									whiteSpace: "nowrap",
 									fontWeight: 600,
 								}}>
-								Lớp {exam.grade} · {exam.duration} phút
+								{exam.allGrades ? "Tất cả khối" : `Lớp ${exam.grade}`} · {exam.duration} phút
 							</span>
 							<span
 								style={{

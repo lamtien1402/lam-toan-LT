@@ -1,13 +1,12 @@
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
-const { ADMIN_ROLES, ADMIN_SESSION_MAX_SECONDS } = require("../constants");
 
 const generateToken = (user) => {
 	return jwt.sign(
 		{ id: user._id, tokenVersion: user.tokenVersion ?? 0 },
 		process.env.JWT_SECRET,
-		{ expiresIn: ADMIN_ROLES.includes(user.role) ? ADMIN_SESSION_MAX_SECONDS : "60d" },
+		{ expiresIn: "60d" },
 	);
 };
 

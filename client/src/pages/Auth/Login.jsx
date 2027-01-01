@@ -7,9 +7,11 @@ import AuthShell from "../../components/AuthShell";
 import FieldError from "../../components/FieldError";
 import PasswordInput from "../../components/PasswordInput";
 import useFieldErrors from "../../hooks/useFieldErrors";
+import { getRememberedEmail, saveRememberedEmail } from "../../services/authStorage";
 
 const Login = () => {
-	const [email, setEmail] = useState("");
+	const [email, setEmail] = useState(getRememberedEmail);
+	const [remember, setRemember] = useState(() => Boolean(getRememberedEmail()));
 	const [password, setPassword] = useState("");
 	const { login } = useContext(AuthContext);
 	const navigate = useNavigate();
@@ -24,7 +26,8 @@ const Login = () => {
 				email,
 				password,
 			});
-			login(data, data.token);
+			login(data, data.token, remember);
+			saveRememberedEmail(data.email ?? email.trim(), remember);
 			// toast.success("Đăng nhập thành công!");
 			navigate("/");
 		} catch (error) {
@@ -87,6 +90,10 @@ const Login = () => {
 					/>
 					<FieldError message={errors.password} />
 				</div>
+				<label className="tm-check">
+					<input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+					<span>Ghi nhớ đăng nhập trên thiết bị này</span>
+				</label>
 				<button
 					type="submit"
 					className="tm-btn tm-btn--primary tm-btn--block">

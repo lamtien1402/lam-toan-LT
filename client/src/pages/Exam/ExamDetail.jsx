@@ -154,7 +154,7 @@ const ExamDetail = () => {
 				<div>
 					<h1 className="tm-title">{exam.title}</h1>
 					<p className="tm-meta">
-						<span className="tm-tag">Lớp {exam.grade}</span>
+						<span className="tm-tag">{exam.allGrades ? "Tất cả khối" : `Lớp ${exam.grade}`}</span>
 						<span>{exam.duration} phút</span>
 						<span>{exam.questions.length + (exam.essayQuestions?.length ?? 0)} câu</span>
 						{exam.maxAttempts > 0 && (

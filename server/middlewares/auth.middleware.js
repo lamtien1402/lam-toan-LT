@@ -1,6 +1,5 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
-const { ADMIN_ROLES, ADMIN_SESSION_MAX_SECONDS } = require("../constants");
 
 const protect = async (req, res, next) => {
 	const header = req.headers.authorization;
@@ -20,11 +19,6 @@ const protect = async (req, res, next) => {
 		if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0))
 			return res.status(401).json({
 				message: "Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.",
-			});
-		if (ADMIN_ROLES.includes(user.role) && (!Number.isFinite(decoded.iat) ||
-			Math.floor(Date.now() / 1000) - decoded.iat >= ADMIN_SESSION_MAX_SECONDS))
-			return res.status(401).json({
-				message: "Phiên quản trị đã hết hạn. Vui lòng đăng nhập lại.",
 			});
 		if (user.isActive === false)
 			return res.status(403).json({

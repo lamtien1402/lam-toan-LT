@@ -103,7 +103,9 @@ const computeCountsFromList = (list = []) => {
 
 	for (const exam of list) {
 		const g = Number(exam.grade);
-		if (Object.prototype.hasOwnProperty.call(byGrade, g)) {
+		if (exam.allGrades === true) {
+			for (const grade of GRADE_BUTTONS) byGrade[grade] += 1;
+		} else if (Object.prototype.hasOwnProperty.call(byGrade, g)) {
 			byGrade[g] += 1;
 		}
 		const cat = detectExamCategory(exam);
@@ -228,6 +230,7 @@ const ExamList = () => {
 	const baseExams = exams.filter((exam) => {
 		const matchesGrade =
 			!filters.grade ||
+			exam.allGrades === true ||
 			Number(exam.grade) === Number(filters.grade);
 		const matchesCategory =
 			!appliedFilters.category ||
@@ -360,7 +363,7 @@ const ExamList = () => {
 	};
 
 	const matchesStudentGrade = (exam) =>
-		isTester || (studentGrade != null && Number(studentGrade) === Number(exam.grade));
+		isTester || exam.allGrades === true || (studentGrade != null && Number(studentGrade) === Number(exam.grade));
 
 	const renderLearnerAction = (exam, isPerfect) => {
 		if (isGuest && exam.isPublic !== true)
@@ -592,7 +595,7 @@ const ExamList = () => {
 								<div className="tm-exam-card__info">
 									<div className="tm-meta tm-exam-card__meta">
 										{showUnattempted && <span className="tm-exam-card__unattempted-label">Chưa làm</span>}
-										<span className="tm-tag">Lớp {exam.grade}</span>
+										<span className="tm-tag">{exam.allGrades ? "Tất cả khối" : `Lớp ${exam.grade}`}</span>
 										<span>{exam.duration} phút</span>
 										<span>{exam.questionCount} câu</span>
 										{showStatus && <span className={isAdmin || isLearner ? "tm-exam-card__status" : exam.isActive ? "tm-badge tm-badge--open" : "tm-badge"}>

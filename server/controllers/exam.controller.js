@@ -84,6 +84,19 @@ const readShuffleSetting = (req) => {
 	return value;
 };
 
+const readAllGradesSetting = (req, existing) => {
+	const value = req.body.allGrades;
+	if (value !== undefined && req.user.role !== "admin")
+		throw new HttpError(403, "Chỉ admin được thiết lập đề dành cho tất cả khối.");
+	if (value !== undefined && ![true, false, "true", "false"].includes(value))
+		throw new HttpError(400, "Phạm vi khối lớp không hợp lệ.");
+
+	const allGrades = value === undefined ? existing?.allGrades === true : value === true || value === "true";
+	if (allGrades && (req.body.category ?? existing?.category) === "vsat")
+		throw new HttpError(400, "Tùy chọn tất cả khối chỉ dùng cho đề thi thường.");
+	return allGrades;
+};
+
 const sameQuestions = (exam, ids) =>
 	exam.questions.length === ids.length &&
 	exam.questions.every((id, index) => String(id) === String(ids[index]));
@@ -678,6 +691,7 @@ const clearExamResultsAndRevertElo = async (examId) => {
 exports.createExam = async (req, res) => {
 	const answerAccess = readAnswerAccessSetting(req);
 	const shuffleQuestions = readShuffleSetting(req);
+	const allGrades = readAllGradesSetting(req);
 	const {
 		title,
 		examCode,
@@ -714,6 +728,7 @@ exports.createExam = async (req, res) => {
 			examCode,
 			description,
 			grade,
+			allGrades,
 			category,
 			...folder,
 			duration,
@@ -740,6 +755,7 @@ exports.createExam = async (req, res) => {
 		examCode,
 		description,
 		grade,
+		allGrades,
 		category,
 		...folder,
 		duration,
@@ -758,7 +774,7 @@ exports.createExam = async (req, res) => {
 	res.status(201).json(exam);
 };
 
-const canUsePaperMode = (exam) => exam.grade === 12;
+const canUsePaperMode = (exam) => exam.grade === 12 && exam.allGrades !== true;
 function assertExamTakeAccess(exam, user) {
 	if (!exam) throw new HttpError(404, "Không tìm thấy đề thi");
 	if (user.role === "guest" && exam.isPublic !== true)
@@ -767,12 +783,13 @@ function assertExamTakeAccess(exam, user) {
 		resourceName: "Đề thi này",
 		action: "làm bài thi",
 		requireGrade: true,
+		allGrades: exam.allGrades,
 	});
 	if (!exam.isActive) throw new HttpError(404, "Bài thi không tồn tại hoặc đã đóng");
 }
 
 exports.getExamTakeOptions = async (req, res) => {
-	const exam = await Exam.findById(req.params.id).select("grade isPublic isActive").lean();
+	const exam = await Exam.findById(req.params.id).select("grade allGrades isPublic isActive").lean();
 	assertExamTakeAccess(exam, req.user);
 	const paused = await ExamAttempt.findOne({
 		student: req.user._id, exam: exam._id, pausedAt: { $ne: null },
@@ -783,17 +800,17 @@ exports.getExamTakeOptions = async (req, res) => {
 exports.listPausedExams = async (req, res) => {
 	const attempts = await ExamAttempt.find({ student: req.user._id, pausedAt: { $ne: null } })
 		.select("exam pausedAt").sort({ pausedAt: -1 })
-		.populate("exam", "title grade isActive isPublic").lean();
+		.populate("exam", "title grade allGrades isActive isPublic").lean();
 	const grade = req.user.role === "vsat" ? 12 : req.user.grade;
 	res.set("Cache-Control", "no-store").json(attempts.flatMap(({ exam }) => {
 		if (!exam?.isActive || (req.user.role === "guest" && exam.isPublic !== true) ||
-			(STUDENT_ROLES.includes(req.user.role) && (grade == null || Number(grade) !== Number(exam.grade)))) return [];
+			(exam.allGrades !== true && STUDENT_ROLES.includes(req.user.role) && (grade == null || Number(grade) !== Number(exam.grade)))) return [];
 		return [{ _id: exam._id, title: exam.title }];
 	}));
 };
 
 exports.pauseExam = async (req, res) => {
-	const exam = await Exam.findById(req.params.id).select("grade isPublic isActive duration").lean();
+	const exam = await Exam.findById(req.params.id).select("grade allGrades isPublic isActive duration").lean();
 	assertExamTakeAccess(exam, req.user);
 	const { attemptId, startedAt, answers, flags, questionIndex, paperSheet } = req.body;
 	const start = new Date(startedAt);
@@ -950,7 +967,7 @@ exports.getExamPdfForStudent = async (req, res) => {
 	if (!LEARNER_ROLES.includes(req.user.role))
 		throw new HttpError(403, "Bạn không có quyền xem đề thi này");
 
-	const exam = await Exam.findById(req.params.id).select("examType pdfUrl grade isPublic");
+	const exam = await Exam.findById(req.params.id).select("examType pdfUrl grade allGrades isPublic");
 	if (!exam || exam.examType !== "pdf" || !exam.pdfUrl)
 		throw new HttpError(404, "Không tìm thấy file đề thi");
 	if (req.user.role === "guest" && exam.isPublic !== true)
@@ -959,6 +976,7 @@ exports.getExamPdfForStudent = async (req, res) => {
 		resourceName: "Đề thi này",
 		action: "làm bài thi",
 		requireGrade: true,
+		allGrades: exam.allGrades,
 	});
 
 	const attempt = await ExamAttempt.findOne({
@@ -1073,6 +1091,7 @@ exports.submitExam = async (req, res) => {
 		resourceName: "Đề thi này",
 		action: "nộp bài thi",
 		requireGrade: true,
+		allGrades: exam.allGrades,
 	});
 	applyQuestionOverrides(exam);
 
@@ -1517,6 +1536,7 @@ exports.updateExamContent = async (req, res) => {
 
 exports.updateExam = async (req, res) => {
 	const exam = await findOwnedExam(req.params.id, req.user);
+	const allGrades = readAllGradesSetting(req, exam);
 	const answerAccess = readAnswerAccessSetting(req);
 	const shuffleQuestions = exam.examType === "pdf" ? undefined : readShuffleSetting(req);
 	const {
@@ -1639,6 +1659,7 @@ exports.updateExam = async (req, res) => {
 			examCode,
 			description,
 			grade,
+			allGrades,
 			category,
 			...folder,
 			duration,

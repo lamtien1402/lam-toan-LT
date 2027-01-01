@@ -410,7 +410,7 @@ exports.revealQuestionSolution = async (req, res) => {
 		.select("student exam score essayScore isTrial +questionShuffle +answerReviewSnapshot").lean();
 	if (!result) throw new HttpError(404, "Không tìm thấy kết quả");
 	if (String(result.student) !== String(req.user._id)) throw new HttpError(403, "Bạn không có quyền xem bài làm này");
-	const exam = await Exam.findById(result.exam).select("examType grade questions questionSolutions")
+	const exam = await Exam.findById(result.exam).select("examType grade allGrades questions questionSolutions")
 		.populate("questions", "type").lean();
 	const questionOrder = exam?.examType !== "pdf" && exam
 		? questionsInReviewOrder(sortBankExamQuestions(exam).questions, result.answerReviewSnapshot)
@@ -418,7 +418,7 @@ exports.revealQuestionSolution = async (req, res) => {
 	const questionId = orderBankQuestions(questionOrder, result.questionShuffle)[number - 1]?._id;
 	if (!questionId) throw new HttpError(404, "Không tìm thấy câu hỏi");
 	assertGradeAccess(req.user, exam.grade, {
-		resourceName: "Đề thi này", action: "xem lời giải", requireGrade: true,
+		resourceName: "Đề thi này", action: "xem lời giải", requireGrade: true, allGrades: exam.allGrades,
 	});
 	const question = await Question.findById(questionId).select("explanation").lean();
 	if (!question) throw new HttpError(404, "Không tìm thấy câu hỏi");
@@ -713,6 +713,7 @@ exports.getExamResults = async (req, res) => {
 			_id: exam._id,
 			title: exam.title,
 			grade: exam.grade,
+			allGrades: exam.allGrades,
 			duration: exam.duration,
 			examType: exam.examType || "bank",
 			...(bankScoring && { scoringMode: bankScoring.scoringMode }),
@@ -757,7 +758,7 @@ exports.getResultDetail = async (req, res) => {
 		.populate({
 			path: "exam",
 			select:
-				"title grade duration examType pdfUrl answerKey questions questionConfigs questionSolutions questionOverrides createdBy answerMinScore allowAnswersWithoutMinScore",
+				"title grade allGrades duration examType pdfUrl answerKey questions questionConfigs questionSolutions questionOverrides createdBy answerMinScore allowAnswersWithoutMinScore",
 			populate: {
 				path: "questions",
 				select:
@@ -777,6 +778,7 @@ exports.getResultDetail = async (req, res) => {
 		resourceName: "Đề thi này",
 		action: "xem lại bài thi",
 		requireGrade: true,
+		allGrades: result.exam.allGrades,
 	});
 
 	const isPdf = result.exam.examType === "pdf";

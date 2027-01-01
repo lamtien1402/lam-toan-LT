@@ -9,10 +9,11 @@ process.env.JWT_SECRET = "local-access-policy-test-secret";
 const app = require("../app");
 const User = require("../models/User");
 const Exam = require("../models/Exam");
+const ExamAttempt = require("../models/ExamAttempt");
+const Question = require("../models/Question");
 const Result = require("../models/Result");
 const AdminAuditEvent = require("../models/AdminAuditEvent");
 const recordAdminAction = require("../utils/adminAudit");
-const { ADMIN_SESSION_MAX_SECONDS } = require("../constants");
 
 const userId = "000000000000000000000001";
 const examId = "000000000000000000000002";
@@ -38,9 +39,10 @@ test("audit API is limited to admins", async ({ mock }) => {
 	await request(app).get("/api/admin/audit-events").auth(token(), { type: "bearer" }).expect(403);
 });
 
-test("old admin sessions expire and tokens are revoked when the account version changes", async ({ mock }) => {
+test("admin sessions use the standard expiration and respect account revocation", async ({ mock }) => {
 	mockUser(mock, "admin", 1);
-	await request(app).get("/api/auth/me").auth(token(ADMIN_SESSION_MAX_SECONDS + 1, 1), { type: "bearer" }).expect(401);
+	await request(app).get("/api/auth/me").auth(token(9 * 60 * 60, 1), { type: "bearer" }).expect(200);
+	await request(app).get("/api/auth/me").auth(token(61 * 24 * 60 * 60, 1), { type: "bearer" }).expect(401);
 	await request(app).get("/api/auth/me").auth(token(0, 0), { type: "bearer" }).expect(401);
 	await request(app).get("/api/auth/me").auth(token(0, 1), { type: "bearer" }).expect(200);
 });
@@ -51,12 +53,42 @@ test("guests can open public exam options, but private exams and VSAT attempts a
 	mock.method(Exam, "findById", () => ({
 		select: () => ({ lean: async () => ({ _id: examId, isPublic, grade: 12, isActive: true }) }),
 	}));
-	const ExamAttempt = require("../models/ExamAttempt");
 	mock.method(ExamAttempt, "findOne", () => ({ select: () => ({ lean: async () => null }) }));
 	await request(app).get(`/api/exams/${examId}/take-options`).auth(token(), { type: "bearer" }).expect(403);
 	await request(app).post(`/api/vsat/${examId}/start`).auth(token(), { type: "bearer" }).expect(403);
 	isPublic = true;
 	await request(app).get(`/api/exams/${examId}/take-options`).auth(token(), { type: "bearer" }).expect(200);
+});
+
+test("all-grade regular exams can be opened across grades while grade-specific exams stay restricted", async ({ mock }) => {
+	mockUser(mock, "student");
+	let allGrades = false;
+	mock.method(Exam, "findById", () => ({
+		select: () => ({ lean: async () => ({ _id: examId, allGrades, grade: 10, isActive: true }) }),
+	}));
+	mock.method(ExamAttempt, "findOne", () => ({ select: () => ({ lean: async () => null }) }));
+	const endpoint = `/api/exams/${examId}/take-options`;
+	await request(app).get(endpoint).auth(token(), { type: "bearer" }).expect(403);
+	allGrades = true;
+	await request(app).get(endpoint).auth(token(), { type: "bearer" }).expect(200, {
+		paperAllowed: false, pausedMode: null,
+	});
+});
+
+test("only admins can create an all-grade exam and the setting excludes VSAT", async ({ mock }) => {
+	mockUser(mock, "teacher");
+	const payload = { title: "Đề dùng chung", grade: 10, duration: 45, questions: [otherStudent], allGrades: true };
+	await request(app).post("/api/exams").auth(token(), { type: "bearer" }).send(payload).expect(403);
+	mock.restoreAll();
+	mockUser(mock, "admin");
+	await request(app).post("/api/exams").auth(token(), { type: "bearer" })
+		.send({ ...payload, category: "vsat" }).expect(400);
+	mock.method(Question, "find", () => ({ select: async () => [{ _id: otherStudent, type: "mcq" }] }));
+	const save = mock.method(Exam.prototype, "save", async function () { return this; });
+	const response = await request(app).post("/api/exams").auth(token(), { type: "bearer" }).send(payload).expect(201);
+	assert.equal(response.body.allGrades, true);
+	assert.equal(response.body.grade, 10);
+	assert.equal(save.mock.callCount(), 1);
 });
 
 test("students cannot read another student's result or unlock answers below the configured score", async ({ mock }) => {
