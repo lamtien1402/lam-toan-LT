@@ -12,16 +12,21 @@ import { appendQuestions, getParts } from "./vsatSections";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
 
-const blankExam = () => ({
+const blankExam = (topicId = "") => ({
 	title: "", description: "", durationMinutes: 90, isActive: true,
+	topicId,
 	sections: { trueFalse: [], mcqGroups: [], matching: [], shortAnswer: [] },
 });
 
 const VSATManager = () => {
 	const navigate = useNavigate();
 	const [params] = useSearchParams();
+	const sourceTopic = params.has("new") ? params.get("topic") : null;
 	const [exams, setExams] = useState([]);
-	const [form, setForm] = useState(() => params.has("new") ? blankExam() : null);
+	const [form, setForm] = useState(() => params.has("new") ? blankExam(sourceTopic ?? "") : null);
+	const [topics, setTopics] = useState(null);
+	const [topicsError, setTopicsError] = useState("");
+	const [topicsRetry, setTopicsRetry] = useState(0);
 	const [selected, select] = useState(1);
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
@@ -32,6 +37,21 @@ const VSATManager = () => {
 			.catch((error) => toast.error(getErrorMessage(error, "Chưa tải được danh sách đề VSAT")))
 			.finally(() => setLoading(false));
 	}, []);
+
+	const creating = Boolean(form && !form._id);
+	useEffect(() => {
+		if (!creating) return;
+		const request = new AbortController();
+		setTopicsError("");
+		axiosClient.get("/vsat/manage/topics", { signal: request.signal })
+			.then(({ data }) => {
+				if (!request.signal.aborted) setTopics(data);
+			})
+			.catch((error) => {
+				if (!request.signal.aborted) setTopicsError(getErrorMessage(error, "Chưa tải được danh sách chủ đề VSAT."));
+			});
+		return () => request.abort();
+	}, [creating, topicsRetry]);
 
 	const openForm = (exam) => {
 		setForm(exam);
@@ -104,6 +124,7 @@ const VSATManager = () => {
 	const rows = parts.flatMap((part) => part.rows);
 	const active = rows[selected - 1];
 	const total = Number(rows.reduce((sum, row) => sum + Number(row.question.points ?? 6), 0).toFixed(2));
+	const scoringMode = form.scoringMode ?? "manual";
 	const count = (type) => parts.find((part) => part.type === type)?.rows.length ?? 0;
 	const update = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
@@ -150,6 +171,7 @@ const VSATManager = () => {
 		event.preventDefault();
 		if (saving) return;
 		if (!form.title.trim()) return toast.error("Vui lòng nhập tên đề.");
+		if (creating && !form.topicId) return toast.error("Vui lòng chọn phòng cho đề thi.");
 		if (!rows.length || total <= 0) return toast.error("Thêm ít nhất một câu và đặt tổng điểm lớn hơn 0.");
 		const invalid = rows.find(incomplete);
 		if (invalid) {
@@ -163,7 +185,10 @@ const VSATManager = () => {
 			shortAnswer: form.sections.shortAnswer.map(({ acceptedAnswersText, ...question }) =>
 				({ ...question, acceptedAnswers: splitAnswers(acceptedAnswersText) })),
 		};
-		const payload = { title, description, durationMinutes, isActive, sections };
+		const payload = {
+			title, description, durationMinutes, isActive, sections, scoringMode,
+			...(creating && { topicId: form.topicId }),
+		};
 		try {
 			setSaving(true);
 			const { data } = form._id
@@ -171,7 +196,11 @@ const VSATManager = () => {
 				: await axiosClient.post("/vsat", payload);
 			setExams((prev) => [data, ...prev.filter((item) => item._id !== data._id)]);
 			toast.success(isActive ? "Đã mở đề trên trang Thi thử V-SAT." : "Đã lưu đề nháp.");
-			openForm(null);
+			if (creating && sourceTopic) {
+				navigate(`/vsat/topics/${encodeURIComponent(form.topicId)}`, { replace: true });
+			} else {
+				openForm(null);
+			}
 		} catch (error) {
 			toast.error(getErrorMessage(error, "Chưa lưu được đề VSAT"));
 		} finally {
@@ -184,8 +213,10 @@ const VSATManager = () => {
 			<header className="tm-pagehead vsat-admin-head">
 				<h1 className="tm-title">{form._id ? "Chỉnh sửa đề V-SAT" : "Tạo đề V-SAT"}</h1>
 				<button className="tm-btn tm-btn--ghost" disabled={saving} onClick={() => {
-					if (window.confirm("Quay lại danh sách và bỏ thay đổi chưa lưu?")) openForm(null);
-				}}>← Danh sách đề</button>
+					if (!window.confirm("Quay lại và bỏ thay đổi chưa lưu?")) return;
+					if (sourceTopic) navigate(`/vsat/topics/${encodeURIComponent(sourceTopic)}`);
+					else openForm(null);
+				}}>{sourceTopic ? "← Về phòng VSAT" : "← Danh sách đề"}</button>
 			</header>
 			<form className="vsat-admin-form" onSubmit={saveExam}>
 				{!form._id && <div className="tm-actions">
@@ -194,6 +225,18 @@ const VSATManager = () => {
 					</button>
 				</div>}
 				<section className="tm-sheet vsat-setup">
+					{creating && <label className="tm-label">Phòng đăng đề
+						<select className="tm-input" required value={form.topicId} onChange={(e) => update({ topicId: e.target.value })}>
+							<option value="">Chọn nơi hiển thị đề</option>
+							<option value="general">Đề thi thử tổng hợp</option>
+							{form.topicId && form.topicId !== "general" && !topics?.some(({ _id }) => _id === form.topicId) && (
+								<option value={form.topicId} disabled>{topics ? "Chủ đề không còn tồn tại" : "Đang xác định chủ đề…"}</option>
+							)}
+							{topics?.map(({ _id, title }) => <option key={_id} value={_id}>Rèn luyện · {title}</option>)}
+						</select>
+						{topicsError && <span role="status">{topicsError} <button type="button" className="tm-textlink"
+							onClick={() => setTopicsRetry((value) => value + 1)}>Thử lại</button></span>}
+					</label>}
 					<label className="tm-label">Tên đề thi
 						<input id="vsat-title" className="tm-input" required maxLength={120} value={form.title}
 							onChange={(e) => update({ title: e.target.value })} placeholder="Ví dụ: V-SAT Toán · Hàm số và đồ thị" />
@@ -202,12 +245,18 @@ const VSATManager = () => {
 						<input type="number" className="tm-input" required min="1" max="180" value={form.durationMinutes}
 							onChange={(e) => update({ durationMinutes: e.target.value })} />
 					</label>
+					<label className="tm-label">Cách chấm điểm
+						<select className="tm-input" value={scoringMode} onChange={(e) => update({ scoringMode: e.target.value })}>
+							<option value="manual">Giữ điểm cấu hình · {total} điểm</option>
+							<option value="auto10">Quy đổi về thang 10</option>
+						</select>
+					</label>
 					<label className="tm-label">Mô tả (tùy chọn)
 						<input className="tm-input" maxLength={500} value={form.description}
 							onChange={(e) => update({ description: e.target.value })} placeholder="Lời nhắn cho học sinh" />
 					</label>
 				</section>
-				<QuestionPicker rows={rows} parts={parts} selected={selected} select={select} total={total}
+				<QuestionPicker rows={rows} parts={parts} selected={selected} select={select} total={scoringMode === "auto10" && total > 0 ? 10 : total}
 					count={count} add={add} importQuestions={importQuestions} saving={saving} />
 				{active && (
 					<VSATQuestionEditor key={selected} row={active} patch={(patch) => changeQuestion(patch)}

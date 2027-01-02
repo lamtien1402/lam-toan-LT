@@ -81,7 +81,7 @@ function summarizeBankSections(items) {
 	return [...totals.values()].filter(({ total }) => total > 0);
 }
 
-const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled, id }) => {
+const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled, id, showOriginalOptionLabels }) => {
 	const [solution, setSolution] = useState(null);
 	const [loading, setLoading] = useState(false);
 	const content = solution || item;
@@ -112,7 +112,7 @@ const QuestionSolutionDisclosure = ({ item, questionNumber, onReveal, disabled, 
 				<span className="tm-solution-disclosure__open">Thu lời giải</span>
 			</summary>
 			<div className="tm-solution-disclosure__body">
-				{item.originalOptionLabels && <p className="tm-meta">
+				{showOriginalOptionLabels && item.originalOptionLabels && <p className="tm-meta">
 					Ký hiệu từ đề gốc sang bài này: {Object.entries(item.originalOptionLabels)
 						.map(([shown, original]) => `${original} → ${shown}`).sort().join(" · ")}.
 				</p>}
@@ -1137,6 +1137,7 @@ const ResultDetail = () => {
 									key={item._id}
 									item={item}
 									questionNumber={item.number}
+									showOriginalOptionLabels={!isLearner}
 									id={`result-q-${item.number ?? index + 1}`}
 								/>
 							))}
@@ -1622,6 +1623,7 @@ const ResultDetail = () => {
 								key={`${id}-${questionNum}`}
 								item={item}
 								questionNumber={questionNum}
+								showOriginalOptionLabels={!isLearner}
 								onReveal={isLearner ? revealSolution : undefined}
 								disabled={revealingAnswers}
 							/>

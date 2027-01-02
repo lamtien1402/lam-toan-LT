@@ -94,6 +94,7 @@ const examSchema = new mongoose.Schema(
 		subject: { type: String, default: "Toán" },
 		durationMinutes: { type: Number, default: 90, min: 1, max: 180 },
 		questionCount: { type: Number, default: 25, min: 1 },
+		scoringMode: { type: String, enum: ["manual", "auto10"], default: "manual" },
 		maxScore: { type: Number, default: 150, min: 0 },
 		isActive: { type: Boolean, default: true },
 		sections: {

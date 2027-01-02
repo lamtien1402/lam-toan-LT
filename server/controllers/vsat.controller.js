@@ -37,6 +37,8 @@ const getMaxScore = (sections = {}) =>
 	(sections.matching || []).reduce((total, question) => total + Number(question.points ?? 6), 0) +
 	(sections.shortAnswer || []).reduce((total, question) => total + Number(question.points ?? 6), 0);
 const roundScore = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+const getScoreMultiplier = (exam, configuredTotal) =>
+	exam.scoringMode === "auto10" && configuredTotal > 0 ? 10 / configuredTotal : 1;
 const checkImageUrl = (value) => {
 	const url = text(value);
 	if (url && !/^https:\/\/\S+$/i.test(url))
@@ -165,19 +167,22 @@ const normalizeSections = (sections = {}) => {
 
 const sanitizeExam = (exam, { includeExplanations = false } = {}) => {
 	const source = exam.toObject ? exam.toObject() : exam;
+	const configuredTotal = getMaxScore(source.sections);
+	const multiplier = getScoreMultiplier(source, configuredTotal);
+	const displayPoints = (question) => roundScore(Number(question.points ?? 6) * multiplier);
 	return {
 		_id: source._id,
 		title: source.title,
 		description: source.description,
 		subject: source.subject,
 		durationMinutes: source.durationMinutes,
-		maxScore: source.maxScore ?? roundScore(getMaxScore(source.sections)),
+		maxScore: source.maxScore ?? roundScore(configuredTotal * multiplier),
 		questionCount: getQuestionCount(source.sections),
 		sections: {
 			trueFalse: source.sections.trueFalse.map((question) => ({
 				prompt: question.prompt,
 				imageUrl: question.imageUrl,
-				points: question.points,
+				points: displayPoints(question),
 				...publishedSolution(question, includeExplanations),
 				statements: question.statements.map(({ content }) => ({ content })),
 			})),
@@ -187,7 +192,7 @@ const sanitizeExam = (exam, { includeExplanations = false } = {}) => {
 				questions: group.questions.map((question) => ({
 					prompt: question.prompt,
 					imageUrl: question.imageUrl,
-					points: question.points,
+					points: displayPoints(question),
 					...publishedSolution(question, includeExplanations),
 					options: question.options,
 				})),
@@ -195,7 +200,7 @@ const sanitizeExam = (exam, { includeExplanations = false } = {}) => {
 			matching: source.sections.matching.map((question) => ({
 				prompt: question.prompt,
 				imageUrl: question.imageUrl,
-				points: question.points,
+				points: displayPoints(question),
 				...publishedSolution(question, includeExplanations),
 				leftItems: question.leftItems.map(({ content }) => ({ content })),
 				rightOptions: question.rightOptions,
@@ -203,7 +208,7 @@ const sanitizeExam = (exam, { includeExplanations = false } = {}) => {
 			shortAnswer: source.sections.shortAnswer.map((question) => ({
 				prompt: question.prompt,
 				imageUrl: question.imageUrl,
-				points: question.points,
+				points: displayPoints(question),
 				...publishedSolution(question, includeExplanations),
 			})),
 		},
@@ -307,16 +312,25 @@ const scoreAttempt = (exam, answers) => {
 		shortAnswerScore += score;
 		detail.shortAnswer.push({ correct, score, maxScore: points });
 	});
-	const rawScore = roundScore(trueFalseScore + mcqScore + matchingScore + shortAnswerScore);
-	const maxScore = roundScore(getMaxScore(exam.sections));
+	const rawScore = trueFalseScore + mcqScore + matchingScore + shortAnswerScore;
+	const maxScore = getMaxScore(exam.sections);
+	const multiplier = getScoreMultiplier(exam, maxScore);
+	const score = (value) => roundScore(value * multiplier);
+	const summarize = (total, items) => ({
+		score: score(total),
+		maxScore: score(items.reduce((sum, item) => sum + item.maxScore, 0)),
+		items: exam.scoringMode === "auto10"
+			? items.map((item) => ({ ...item, score: score(item.score), maxScore: score(item.maxScore) }))
+			: items,
+	});
 	return {
-		rawScore,
-		maxScore,
+		rawScore: score(rawScore),
+		maxScore: score(maxScore),
 		breakdown: {
-			trueFalse: { score: roundScore(trueFalseScore), maxScore: roundScore(detail.trueFalse.reduce((total, item) => total + item.maxScore, 0)), items: detail.trueFalse },
-			mcq: { score: roundScore(mcqScore), maxScore: roundScore(detail.mcq.reduce((total, item) => total + item.maxScore, 0)), items: detail.mcq },
-			matching: { score: roundScore(matchingScore), maxScore: roundScore(detail.matching.reduce((total, item) => total + item.maxScore, 0)), items: detail.matching },
-			shortAnswer: { score: roundScore(shortAnswerScore), maxScore: roundScore(detail.shortAnswer.reduce((total, item) => total + item.maxScore, 0)), items: detail.shortAnswer },
+			trueFalse: summarize(trueFalseScore, detail.trueFalse),
+			mcq: summarize(mcqScore, detail.mcq),
+			matching: summarize(matchingScore, detail.matching),
+			shortAnswer: summarize(shortAnswerScore, detail.shortAnswer),
 		},
 	};
 };
@@ -389,13 +403,16 @@ exports.getManageResults = async (req, res) => {
 		if (!exam) throw new HttpError(404, "Không tìm thấy đề VSAT.");
 		const [page] = await VSATAttempt.aggregate([
 			{ $match: { ...filter, exam: examId } },
-			{ $sort: { rawScore: -1, submittedAt: 1, _id: 1 } },
+			{ $set: { scoreRatio: { $cond: [{ $gt: ["$maxScore", 0] }, { $divide: ["$rawScore", "$maxScore"] }, 0] } } },
+			{ $sort: { scoreRatio: -1, submittedAt: 1, _id: 1 } },
 			{ $group: {
 				_id: "$student", bestAttempt: { $first: "$_id" }, rawScore: { $first: "$rawScore" },
 				maxScore: { $first: "$maxScore" }, submittedAt: { $first: "$submittedAt" },
+				scoreRatio: { $first: "$scoreRatio" },
 				attemptCount: { $sum: 1 },
 			} },
-			{ $sort: { rawScore: -1, submittedAt: 1, _id: 1 } },
+			{ $sort: { scoreRatio: -1, submittedAt: 1, _id: 1 } },
+			{ $unset: "scoreRatio" },
 			{ $facet: { rows: [{ $skip: skip }, { $limit: limit }], total: [{ $count: "students" }] } },
 		]);
 		const students = await User.find({ _id: { $in: page.rows.map(({ _id }) => _id) } }).select("name").lean();
@@ -459,7 +476,10 @@ const listOpenExams = async (student, filter = {}) => {
 		const id = String(attempt.exam);
 		if (!latestByExam.has(id)) latestByExam.set(id, attempt);
 		const best = bestByExam.get(id);
-		if (attempt.rawScore != null && (!best || attempt.rawScore > best.rawScore)) bestByExam.set(id, attempt);
+		if (attempt.rawScore != null && (!best ||
+			attempt.rawScore * (best.maxScore || 1) > best.rawScore * (attempt.maxScore || 1))) {
+			bestByExam.set(id, attempt);
+		}
 	}
 	return exams.map((exam) => ({
 		...exam,
@@ -690,17 +710,43 @@ exports.createExam = async (req, res) => {
 	const title = text(req.body.title);
 	if (!title) throw new HttpError(400, "Vui lòng nhập tên đề thi");
 	const sections = normalizeSections(req.body.sections);
+	const scoringMode = req.body.scoringMode ?? "manual";
+	if (!["manual", "auto10"].includes(scoringMode)) throw new HttpError(400, "Cách chấm điểm không hợp lệ.");
+	const { topicId = "general" } = req.body;
+	const isTopicExam = topicId !== "general";
+	if (isTopicExam && (typeof topicId !== "string" || !isObjectIdOrHexString(topicId))) {
+		throw new HttpError(400, "Vui lòng chọn phòng VSAT hợp lệ.");
+	}
+	if (isTopicExam && !await VSATTopic.exists({ _id: topicId })) {
+		throw new HttpError(404, "Không tìm thấy chủ đề V-SAT.");
+	}
+	const publish = req.body.isActive !== false;
 	const exam = await VSATExam.create({
 		title,
 		description: text(req.body.description),
 		subject: "Toán",
 		durationMinutes: examDuration(req.body.durationMinutes),
-		isActive: req.body.isActive !== false,
+		isActive: !isTopicExam && publish,
 		sections,
-		maxScore: roundScore(getMaxScore(sections)),
+		scoringMode,
+		maxScore: scoringMode === "auto10" ? 10 : roundScore(getMaxScore(sections)),
 		questionCount: getQuestionCount(sections),
 		createdBy: req.user._id,
 	});
+	if (isTopicExam) {
+		try {
+			const topic = await VSATTopic.updateOne({ _id: topicId }, { $addToSet: { exams: exam._id } });
+			if (!topic.matchedCount) throw new HttpError(404, "Không tìm thấy chủ đề V-SAT.");
+			if (publish) {
+				exam.isActive = true;
+				await exam.save();
+			}
+		} catch (error) {
+			await VSATExam.deleteOne({ _id: exam._id });
+			await VSATTopic.updateOne({ _id: topicId }, { $pull: { exams: exam._id } });
+			throw error;
+		}
+	}
 	res.status(201).json(exam);
 };
 
@@ -710,6 +756,8 @@ exports.updateExam = async (req, res) => {
 	const title = text(req.body.title);
 	if (!title) throw new HttpError(400, "Vui lòng nhập tên đề thi");
 	const sections = normalizeSections(req.body.sections);
+	const scoringMode = req.body.scoringMode ?? exam.scoringMode ?? "manual";
+	if (!["manual", "auto10"].includes(scoringMode)) throw new HttpError(400, "Cách chấm điểm không hợp lệ.");
 	exam.set({
 		title,
 		description: text(req.body.description),
@@ -717,7 +765,8 @@ exports.updateExam = async (req, res) => {
 		durationMinutes: examDuration(req.body.durationMinutes ?? exam.durationMinutes),
 		isActive: req.body.isActive !== false,
 		sections,
-		maxScore: roundScore(getMaxScore(sections)),
+		scoringMode,
+		maxScore: scoringMode === "auto10" ? 10 : roundScore(getMaxScore(sections)),
 		questionCount: getQuestionCount(sections),
 	});
 	await exam.save();

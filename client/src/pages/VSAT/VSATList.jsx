@@ -183,7 +183,11 @@ function TopicList({ topicId }) {
 					)}
 					{isAdmin && <>
 						<Link to="/admin/vsat/topics" className="tm-btn tm-btn--ghost">Quản lý chủ đề</Link>
-						<Link to="/admin/vsat?new=1" className="tm-btn tm-btn--primary">+ Tạo đề V-SAT</Link>
+						<Link to={topicId && data && !error
+							? `/admin/vsat?new=1&topic=${encodeURIComponent(topicId)}`
+							: "/admin/vsat?new=1"} className="tm-btn tm-btn--primary">
+							{topicId && data && !error ? "+ Tạo đề trong phòng này" : "+ Tạo đề V-SAT"}
+						</Link>
 					</>}
 				</div>
 			</header>
@@ -219,7 +223,10 @@ function TopicList({ topicId }) {
 									</div>
 									<div className="vsat-topic-card__body">
 										<div>
-										<span>{examCount > 0 ? `${examCount} đề đang mở · Đã nộp ${completedCount}/${examCount}` : "Chưa có đề đang mở"}</span>
+									<span className="vsat-topic-card__counts">
+										<strong>{examCount} đề</strong>
+										<small>Đã nộp {completedCount}/{examCount}</small>
+									</span>
 											<strong>Vào phòng <span aria-hidden="true">→</span></strong>
 										</div>
 									</div>

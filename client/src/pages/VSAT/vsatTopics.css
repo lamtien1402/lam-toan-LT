@@ -288,6 +288,9 @@
 .vsat-topic-card__body { display: flex; flex: 1; flex-direction: column; padding: .75rem 1rem; }
 .vsat-topic-card__body > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem .8rem; margin-top: auto; color: var(--tm-muted); font-size: .88rem; }
 .vsat-topic-card__body strong { color: #176b55; }
+.vsat-topic-card__counts { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.vsat-topic-card__counts > strong { padding: .2rem .55rem; border: 1px solid #99f6e4; border-radius: 999px; background: #ccfbf1; color: #0f766e; font-size: .95rem; font-weight: 800; }
+.vsat-topic-card__counts > small { color: var(--tm-muted); font-size: .8rem; }
 
 .vsat-topic-form { gap: .75rem; }
 .vsat-topic-form .tm-heading { margin: 0; }
