@@ -39,6 +39,9 @@ export default function AdminExamHistory() {
 	const grade = params.get("grade") || "";
 	const period = historyPeriods.find(({ value }) => value === params.get("period"))?.value ?? "all";
 	const showUnsubmitted = period === "not-submitted";
+	const vsatTopic = showUnsubmitted ? "" : params.get("vsatTopic") || "";
+	const [topics, setTopics] = useState([]);
+	const [topicsError, setTopicsError] = useState("");
 	const [result, setResult] = useState(null);
 	const [nameInput, setNameInput] = useState(nameQuery);
 	const [retryKey, setRetryKey] = useState(0);
@@ -46,29 +49,45 @@ export default function AdminExamHistory() {
 	useEffect(() => setNameInput(nameQuery), [nameQuery]);
 
 	useEffect(() => {
-		let current = true;
-		axiosClient.get("/results/admin-history", { params: { page, name: nameQuery, grade, period } })
-			.then(({ data }) => { if (current) setResult({ ...data, page, name: nameQuery, grade, period, retryKey }); })
+		const request = new AbortController();
+		setTopicsError("");
+		axiosClient.get("/vsat/manage/topics", { signal: request.signal })
+			.then(({ data }) => { if (!request.signal.aborted) setTopics(data); })
 			.catch((error) => {
-				if (current) setResult({ page, name: nameQuery, grade, period, retryKey, error: getErrorMessage(error, "Chưa tải được lịch sử làm bài") });
+				if (!request.signal.aborted) setTopicsError(getErrorMessage(error, "Chưa tải được các chủ đề VSAT."));
+			});
+		return () => request.abort();
+	}, [retryKey]);
+
+	useEffect(() => {
+		let current = true;
+		const filters = { page, name: nameQuery, grade, period, vsatTopic };
+		axiosClient.get("/results/admin-history", { params: filters })
+			.then(({ data }) => { if (current) setResult({ ...data, ...filters, retryKey }); })
+			.catch((error) => {
+				if (current) setResult({ ...filters, retryKey, error: getErrorMessage(error, "Chưa tải được lịch sử làm bài") });
 			});
 		return () => { current = false; };
-	}, [page, nameQuery, grade, period, retryKey]);
+	}, [page, nameQuery, grade, period, vsatTopic, retryKey]);
 
-	const updateFilters = (nextPage, nextName, nextPeriod, nextGrade = grade) => setParams({
+	const updateFilters = (nextPage, nextName, nextPeriod, nextGrade = grade, nextVSATTopic = vsatTopic) => setParams({
 		page: String(nextPage),
 		...(nextName && { name: nextName }),
 		...(nextGrade && { grade: nextGrade }),
 		...(nextPeriod !== "all" && { period: nextPeriod }),
+		...(nextPeriod !== "not-submitted" && nextVSATTopic && { vsatTopic: nextVSATTopic }),
 	});
 	const submitFilter = (event) => {
 		event.preventDefault();
 		updateFilters(1, nameInput.trim(), period, grade);
 	};
 	const changePage = (nextPage) => updateFilters(nextPage, nameQuery, period, grade);
-	const loading = result?.page !== page || result.name !== nameQuery || result.grade !== grade || result.period !== period || result.retryKey !== retryKey;
+	const loading = result?.page !== page || result.name !== nameQuery || result.grade !== grade ||
+		result.period !== period || result.vsatTopic !== vsatTopic || result.retryKey !== retryKey;
 	const students = result?.students ?? [];
 	const submissions = result?.results ?? [];
+	const reviewParams = new URLSearchParams(params);
+	reviewParams.set("from", "recent");
 
 	return (
 		<div className="tm-page">
@@ -103,10 +122,24 @@ export default function AdminExamHistory() {
 						{historyPeriods.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
 					</select>
 				</label>
+				<label className="tm-field">
+					<span className="tm-label">Loại đề và chủ đề VSAT</span>
+					<select className="tm-input" value={vsatTopic} disabled={showUnsubmitted}
+						onChange={(event) => updateFilters(1, nameInput.trim(), period, grade, event.target.value)}>
+						<option value="">Đề thi thường</option>
+						<option value="all">Tất cả đề VSAT</option>
+						<option value="general">VSAT · Đề thi thử tổng hợp</option>
+						{vsatTopic && !["all", "general"].includes(vsatTopic) && !topics.some(({ _id }) => _id === vsatTopic) &&
+							<option value={vsatTopic}>Chủ đề đã chọn</option>}
+						{topics.map(({ _id, title }) => <option key={_id} value={_id}>VSAT · {title}</option>)}
+					</select>
+				</label>
+				{topicsError && <div role="status" className="tm-meta">{topicsError} <button type="button"
+					className="tm-textlink" onClick={() => setRetryKey((key) => key + 1)}>Tải lại</button></div>}
 				<button className="tm-btn tm-btn--primary" type="submit">Áp dụng bộ lọc</button>
-				{(nameQuery || grade || period !== "all") && <button className="tm-btn tm-btn--ghost" type="button" onClick={() => {
+				{(nameQuery || grade || period !== "all" || vsatTopic) && <button className="tm-btn tm-btn--ghost" type="button" onClick={() => {
 					setNameInput("");
-					updateFilters(1, "", "all", "");
+					updateFilters(1, "", "all", "", "");
 				}}>Xóa lọc</button>}
 			</form>
 
@@ -154,7 +187,9 @@ export default function AdminExamHistory() {
 												</small>}
 											</td>
 											<td><SubmissionTime value={item.createdAt} /></td>
-											<td><Link className="tm-textlink" to={`/results/${item._id}`}>Xem bài làm</Link></td>
+											<td><Link className="tm-textlink" to={item.vsat
+												? `/admin/vsat/history/${item._id}?${reviewParams}`
+												: `/results/${item._id}`}>Xem bài làm</Link></td>
 										</tr>
 									))}</tbody>
 								</table>

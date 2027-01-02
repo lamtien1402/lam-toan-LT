@@ -3,6 +3,8 @@ const Exam = require("../models/Exam");
 const User = require("../models/User");
 const Question = require("../models/Question");
 const VSATAttempt = require("../models/VSATAttempt");
+const VSATTopic = require("../models/VSATTopic");
+const { isObjectIdOrHexString } = require("mongoose");
 const { HttpError, assertOwner, parsePagination } = require("../utils/http");
 const escapeRegex = require("../utils/escapeRegex");
 const { getAutomaticScore, getResultEloAward } = require("../utils/elo");
@@ -493,11 +495,60 @@ async function getHistoryAttemptNumber(result) {
 	return earlier + 1;
 }
 
+async function getRecentVSATResults(topic, { student, createdAt }, { page, skip, limit }) {
+	const filter = {
+		isTrial: { $ne: true },
+		submittedAt: createdAt ?? { $ne: null },
+		...(student && { student }),
+	};
+	if (topic === "general") {
+		filter.exam = { $nin: await VSATTopic.distinct("exams") };
+	} else if (topic !== "all") {
+		if (!isObjectIdOrHexString(topic)) throw new HttpError(400, "Chủ đề VSAT không hợp lệ.");
+		const room = await VSATTopic.findById(topic).select("exams").lean();
+		if (!room) throw new HttpError(404, "Không tìm thấy chủ đề VSAT.");
+		filter.exam = { $in: room.exams };
+	}
+	const [attempts, total] = await Promise.all([
+		VSATAttempt.find(filter)
+			.select("student exam rawScore maxScore submittedAt review.exam.title")
+			.populate("student", "name grade role")
+			.populate("exam", "title")
+			.sort({ submittedAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+		VSATAttempt.countDocuments(filter),
+	]);
+	const results = await Promise.all(attempts.map(async (attempt) => {
+		const earlier = attempt.student && attempt.exam ? await VSATAttempt.countDocuments({
+			student: attempt.student._id,
+			exam: attempt.exam._id,
+			isTrial: { $ne: true },
+			$or: [
+				{ submittedAt: { $ne: null, $lt: attempt.submittedAt } },
+				{ submittedAt: attempt.submittedAt, _id: { $lt: attempt._id } },
+			],
+		}) : null;
+		return {
+			_id: attempt._id,
+			vsat: true,
+			studentName: attempt.student?.name || "Tài khoản đã xóa",
+			studentGrade: attempt.student?.grade ?? null,
+			studentRole: attempt.student?.role ?? null,
+			examTitle: attempt.review?.exam?.title || attempt.exam?.title || "Đề thi đã xóa",
+			attemptNumber: earlier == null ? null : earlier + 1,
+			score: attempt.rawScore,
+			maxScore: attempt.maxScore,
+			createdAt: attempt.submittedAt,
+		};
+	}));
+	return { page, totalPages: Math.ceil(total / limit), results };
+}
+
 exports.getAdminRecentResults = async (req, res) => {
 	const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 25, maxLimit: 100 });
 	const name = String(req.query.name || "").trim().slice(0, 100);
 	const grade = String(req.query.grade || "").trim();
 	const period = String(req.query.period || "all");
+	const vsatTopic = String(req.query.vsatTopic || "");
 	const nameFilter = name ? { name: { $regex: escapeRegex(name), $options: "i" } } : {};
 	let gradeFilter = {};
 	if (grade === "unassigned") {
@@ -525,6 +576,7 @@ exports.getAdminRecentResults = async (req, res) => {
 		const students = await User.distinct("_id", studentFilter);
 		filter.student = { $in: students };
 	}
+	if (vsatTopic) return res.json(await getRecentVSATResults(vsatTopic, filter, { page, skip, limit }));
 	const [results, total] = await Promise.all([
 		Result.find(filter)
 			.select("student exam attemptNumber score essayScore essayMaxScore createdAt")

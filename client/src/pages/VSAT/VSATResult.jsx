@@ -147,7 +147,12 @@ export default function VSATResult({ management = false }) {
 	const { id } = useParams();
 	const { search } = useLocation();
 	const { listPath, topicQuery } = vsatTopicLocation(search);
-	const historyPath = "/admin/vsat/history" + search;
+	const historyParams = new URLSearchParams(search);
+	const fromRecentHistory = historyParams.get("from") === "recent";
+	historyParams.delete("from");
+	const historyQuery = historyParams.toString();
+	const historyPath = (fromRecentHistory ? "/admin/exam-history" : "/admin/vsat/history") +
+		(historyQuery ? `?${historyQuery}` : "");
 	const url = `/vsat/${management ? "manage/" : ""}results/${id}`;
 	const [state, setState] = useState(null);
 	useEffect(() => {
