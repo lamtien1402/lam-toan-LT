@@ -219,7 +219,7 @@ function TopicList({ topicId }) {
 									</div>
 									<div className="vsat-topic-card__body">
 										<div>
-											<span>{examCount ? `Đã nộp ${completedCount}/${examCount} đề` : "Chưa có đề đang mở"}</span>
+										<span>{examCount > 0 ? `${examCount} đề đang mở · Đã nộp ${completedCount}/${examCount}` : "Chưa có đề đang mở"}</span>
 											<strong>Vào phòng <span aria-hidden="true">→</span></strong>
 										</div>
 									</div>
