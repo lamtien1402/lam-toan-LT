@@ -1,4 +1,4 @@
-const { isObjectIdOrHexString } = require("mongoose");
+const { isObjectIdOrHexString, Types } = require("mongoose");
 const VSATExam = require("../models/VSATExam");
 const VSATTopic = require("../models/VSATTopic");
 const VSATAttempt = require("../models/VSATAttempt");
@@ -380,6 +380,31 @@ exports.getManageResults = async (req, res) => {
 	const { limit, skip } = parsePagination(req.query, { defaultLimit: 20 });
 	const admins = await User.distinct("_id", { role: "admin" });
 	const filter = { submittedAt: { $ne: null }, student: { $nin: admins }, isTrial: { $ne: true } };
+	if (req.query.exam !== undefined) {
+		if (!isObjectIdOrHexString(req.query.exam)) throw new HttpError(400, "Mã đề VSAT không hợp lệ.");
+		const examId = new Types.ObjectId(req.query.exam);
+		const exam = await VSATExam.findById(examId).select("title").lean();
+		if (!exam) throw new HttpError(404, "Không tìm thấy đề VSAT.");
+		const [page] = await VSATAttempt.aggregate([
+			{ $match: { ...filter, exam: examId } },
+			{ $sort: { rawScore: -1, submittedAt: 1, _id: 1 } },
+			{ $group: {
+				_id: "$student", bestAttempt: { $first: "$_id" }, rawScore: { $first: "$rawScore" },
+				maxScore: { $first: "$maxScore" }, submittedAt: { $first: "$submittedAt" },
+				attemptCount: { $sum: 1 },
+			} },
+			{ $sort: { rawScore: -1, submittedAt: 1, _id: 1 } },
+			{ $facet: { rows: [{ $skip: skip }, { $limit: limit }], total: [{ $count: "students" }] } },
+		]);
+		const students = await User.find({ _id: { $in: page.rows.map(({ _id }) => _id) } }).select("name").lean();
+		const names = new Map(students.map(({ _id, name }) => [String(_id), name]));
+		return res.json({
+			exam, totalPages: Math.ceil((page.total[0]?.students ?? 0) / limit),
+			attempts: page.rows.map(({ _id, bestAttempt, ...row }) => ({
+				...row, _id: bestAttempt, studentName: names.get(String(_id)) || "Tài khoản đã xóa",
+			})),
+		});
+	}
 	const [attempts, total] = await Promise.all([
 		VSATAttempt.find(filter)
 			.select("student exam review.exam.title rawScore maxScore submittedAt")

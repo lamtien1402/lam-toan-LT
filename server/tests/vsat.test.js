@@ -136,7 +136,7 @@ test("lịch sử V-SAT chỉ chứa lượt đã nộp của chính học sinh,
 	assert.deepEqual(submitted.correctAnswers.mcq, [["B", "B"]]);
 	assert.equal(submitted.answers.trueFalse[0][0], false);
 	assert.deepEqual(submitted.correctAnswers.matching[0], [..."BCDE"]);
-	await admin.get(detail).expect(404);
+	await admin.get(detail).expect(403);
 	await student.get(detail).expect(403);
 	const next = (await learner.post(path + "/start").expect(201)).body;
 	const adminHistory = "/api/vsat/manage/results";

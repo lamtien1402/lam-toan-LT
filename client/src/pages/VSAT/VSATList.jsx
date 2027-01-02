@@ -53,7 +53,8 @@ function TopicList({ topicId }) {
 			</Link>
 		</div>
 	);
-	const canTake = [...VSAT_ROLES, ...ADMIN_ROLES].includes(user?.role);
+	const isAdmin = ADMIN_ROLES.includes(user?.role);
+	const canTake = VSAT_ROLES.includes(user?.role);
 	const canFilter = LEARNER_ROLES.includes(user?.role);
 	const [params, setParams] = useSearchParams();
 	const viewTopics = !topicId && params.get("view") === "topics";
@@ -169,7 +170,7 @@ function TopicList({ topicId }) {
 							Đề thi thử tổng hợp <span aria-hidden="true">→</span>
 						</Link>
 					)}
-					{ADMIN_ROLES.includes(user?.role) && <>
+					{isAdmin && <>
 						<Link to="/admin/vsat/topics" className="tm-btn tm-btn--ghost">Quản lý chủ đề</Link>
 						<Link to="/admin/vsat?new=1" className="tm-btn tm-btn--primary">+ Tạo đề V-SAT</Link>
 					</>}
@@ -239,13 +240,15 @@ function TopicList({ topicId }) {
 									<div className="tm-meta tm-exam-card__meta">
 										{parts.map((part) => <span className="tm-tag" key={part.type}>{part.label} · {part.rows.length}</span>)}
 									</div>
-									{exam.latestScore != null && <p className="tm-exam-card__history">Lần gần nhất <strong>{exam.latestScore}/{exam.maxScore} điểm</strong></p>}
+									{canTake && exam.latestScore != null && <p className="tm-exam-card__history">Lần gần nhất <strong>{exam.latestScore}/{exam.maxScore} điểm</strong></p>}
 								</div>
 								<div className="tm-exam-card__actions">
 									{canTake && exam.latestAttemptId && (
 										<Link className="tm-btn tm-exam-card__history-link" to={`/vsat/results/${exam.latestAttemptId}${topicQuery}`}>Xem bài lần trước</Link>
 									)}
-									{canTake ? (
+									{isAdmin ? (
+										<Link className="tm-btn tm-btn--ghost" to={`/admin/vsat/history?exam=${exam._id}`}>Bảng điểm</Link>
+									) : canTake ? (
 										<Link className={`tm-btn tm-exam-card__${exam.latestAttemptId ? "retry" : "start"}`} to={`/vsat/${exam._id}/take${topicQuery}`}>
 											{exam.latestAttemptId ? "Làm bài thi lại" : "Vào Thi Ngay"}
 										</Link>

@@ -87,6 +87,7 @@ const VSATManager = () => {
 							<strong>{exam.title}</strong>
 							<small>{exam.durationMinutes} phút · {exam.questionCount} câu · {exam.maxScore} điểm · Chỉnh sửa</small>
 						</button>
+						<Link className="tm-btn tm-btn--ghost" to={`/admin/vsat/history?exam=${exam._id}`}>Bảng điểm</Link>
 						<button type="button" className="vsat-admin-list__delete" aria-label={`Xóa ${exam.title}`} onClick={() => removeExam(exam)}>
 							<Icon name="close" />
 						</button>

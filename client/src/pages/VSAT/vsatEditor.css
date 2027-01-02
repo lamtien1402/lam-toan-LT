@@ -20,6 +20,12 @@
 }
 .vsat-library .vsat-admin-list__item strong { font-size: 1rem; }
 .vsat-library .vsat-admin-list__item small { font-size: .8rem; }
+.vsat-library .vsat-admin-list__item > a {
+	flex: none;
+	padding-inline: .55rem;
+	font-size: .82rem;
+}
+.vsat-library .vsat-admin-list__item strong { overflow-wrap: anywhere; }
 .vsat-setup, .vsat-types, .vsat-compose, .vsat-compose-item {
 	display: grid;
 	gap: 1rem;

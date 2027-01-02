@@ -8,7 +8,11 @@ const validate = require("../middlewares/validator.middleware");
 
 const router = express.Router();
 const admin = authorize(...ADMIN_ROLES);
-const learner = authorize(...VSAT_ROLES, ...ADMIN_ROLES);
+const learner = (req, res, next) => {
+	if (!VSAT_ROLES.includes(req.user.role))
+		return res.status(403).json({ message: "Chỉ tài khoản VSAT hoặc tài khoản Test mới được làm bài." });
+	next();
+};
 
 const topicViewer = authorize(...ROLES.filter((role) => role !== "guest"));
 

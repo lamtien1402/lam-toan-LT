@@ -111,6 +111,28 @@ test("anonymous visitors cannot enter VSAT modes or start a VSAT exam", async ({
 	await request(app).post(`/api/vsat/${examId}/start`).expect(401);
 });
 
+test("admins see a VSAT scoreboard scoped to the selected exam and cannot start a student attempt", async ({ mock }) => {
+	mockUser(mock, "admin");
+	mock.method(User, "distinct", async () => [userId]);
+	mock.method(User, "find", () => ({ select: () => ({ lean: async () => [{ _id: otherStudent, name: "Học sinh" }] }) }));
+	mock.method(VSATExam, "findById", () => ({
+		select: () => ({ lean: async () => ({ _id: examId, title: "Đề VSAT mẫu" }) }),
+	}));
+	mock.method(VSATAttempt, "aggregate", async (pipeline) => {
+		assert.equal(String(pipeline[0].$match.exam), examId);
+		assert.deepEqual(pipeline[0].$match.isTrial, { $ne: true });
+		assert.equal(pipeline[2].$group._id, "$student");
+		assert.equal(pipeline[1].$sort.rawScore, -1);
+		return [{ rows: [{ _id: otherStudent, bestAttempt: resultId, rawScore: 20, maxScore: 24, attemptCount: 2 }], total: [{ students: 1 }] }];
+	});
+	const response = await request(app).get(`/api/vsat/manage/results?exam=${examId}`).auth(token(), { type: "bearer" }).expect(200);
+	assert.deepEqual(response.body.attempts[0], {
+		_id: resultId, studentName: "Học sinh", rawScore: 20, maxScore: 24, attemptCount: 2,
+	});
+	await request(app).post(`/api/vsat/${examId}/start`).auth(token(), { type: "bearer" }).expect(403);
+	await request(app).get(`/api/vsat/${examId}/take`).auth(token(), { type: "bearer" }).expect(403);
+});
+
 test("all-grade regular exams can be opened across grades while grade-specific exams stay restricted", async ({ mock }) => {
 	mockUser(mock, "student");
 	let allGrades = false;

@@ -54,7 +54,6 @@ const examHistoryOnly = (element) => (
 const adminOnly = (element) => (
 	<ProtectedRoute allowedRoles={ADMIN_ROLES}>{element}</ProtectedRoute>
 );
-const vsatViewerRoles = [...VSAT_ROLES, ...ADMIN_ROLES];
 
 const NotFound = () => (
 	<div className="tm-state">
@@ -140,11 +139,11 @@ function App() {
 						element={<ProtectedRoute allowedRoles={[...EXAM_HISTORY_ROLES, ...ADMIN_ROLES]}><VSATMyProgress /></ProtectedRoute>} />
 					<Route
 						path="vsat/:id/take"
-						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATTake /></ProtectedRoute>}
+						element={<ProtectedRoute allowedRoles={VSAT_ROLES}><VSATTake /></ProtectedRoute>}
 					/>
 					<Route
 						path="vsat/results/:id"
-						element={<ProtectedRoute allowedRoles={vsatViewerRoles}><VSATResult /></ProtectedRoute>}
+						element={<ProtectedRoute allowedRoles={VSAT_ROLES}><VSATResult /></ProtectedRoute>}
 					/>
 					<Route
 						path="chemistry"
