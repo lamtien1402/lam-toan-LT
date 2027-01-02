@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../services/apiError";
 import axiosClient from "../../services/axiosClient";
 import LoadingState from "../../components/LoadingState";
+import CompletedExamMark from "../../components/CompletedExamMark";
 
 const MyResults = () => {
 	const { user } = useAuth();
@@ -32,10 +33,12 @@ const MyResults = () => {
 			]);
 			if (!current) return;
 			const attemptCounts = new Map();
-			const numberedNormal = [...normal]
+			const attempts = [...normal, ...vsat.map((r) => ({
+				...r, vsat: true, createdAt: r.submittedAt, score: r.rawScore,
+			}))]
 				.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
 				.map((r) => {
-					const key = String(r.exam?._id || r.exam || r._id);
+					const key = `${r.vsat ? "vsat" : "exam"}:${r.examId || r.exam?._id || r.exam || r._id}`;
 					const previous = attemptCounts.get(key) || 0;
 					const attemptNumber = Number.isInteger(r.attemptNumber) && r.attemptNumber > 0
 						? r.attemptNumber
@@ -43,10 +46,7 @@ const MyResults = () => {
 					attemptCounts.set(key, Math.max(previous, attemptNumber));
 					return { ...r, attemptNumber };
 				});
-			const attempts = vsat.map((r) => ({
-				...r, vsat: true, createdAt: r.submittedAt, score: `${r.rawScore}/${r.maxScore}`,
-			}));
-			setResults([...numberedNormal, ...attempts].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+			setResults(attempts.reverse());
 			setLoading(false);
 		};
 		fetchResults();
@@ -54,7 +54,7 @@ const MyResults = () => {
 	}, [canTakeVSAT]);
 	const visible = results.filter((r) =>
 		(!examFilterId || (!r.vsat && String(r.exam?._id || r.exam) === examFilterId)) &&
-		(filter === "all" || (filter === "vsat" ? r.vsat : !r.vsat))
+		(examFilterId || filter === "all" || (filter === "vsat" ? r.vsat : !r.vsat))
 	);
 	const examTitle = examFilterId
 		? results.find((r) => !r.vsat && String(r.exam?._id || r.exam) === examFilterId)?.exam?.title
@@ -80,55 +80,41 @@ const MyResults = () => {
 				<div className="tm-state">
 				<p>{examFilterId ? "Bạn chưa có lượt làm nào cho đề này." : "Bạn chưa hoàn thành bài thi nào."}</p>
 					<Link
-						to={filter === "vsat" ? "/vsat" : "/exams"}
+						to={!examFilterId && filter === "vsat" ? "/vsat" : "/exams"}
 						className="tm-btn tm-btn--primary">
 						Xem danh sách đề thi
 					</Link>
 				</div>
 			) : (
-				<div
-					className="tm-tablewrap"
-					tabIndex={0}
-					role="region"
-					aria-label="Bảng lịch sử làm bài">
-					<table className="tm-table">
-						<thead>
-							<tr>
-								<th>Tên đề thi</th>
-								<th>Lần làm</th>
-								<th>Điểm</th>
-								<th>Số câu đúng</th>
-								<th>Thời gian làm</th>
-								<th>Ngày nộp</th>
-								<th aria-label="Xem lại" />
-							</tr>
-						</thead>
-						<tbody>
-							{visible.map((r) => (
-								<tr key={`${r.vsat ? "vsat" : "exam"}-${r._id}`}>
-									<td className="tm-table__name">{r.vsat ? <><span className="tm-tag">V-SAT</span> {r.title}</> : r.exam?.title}</td>
-									<td>{r.attemptNumber ? `Lần ${r.attemptNumber}` : "—"}</td>
-									<td>
-										<span className="tm-score">{r.score}</span>
-										{r.essayMaxScore > 0 && r.essayScore == null && <small className="tm-table__sub">Chờ tự chấm</small>}
-									</td>
-									<td>
-										{r.correctCount} / {r.totalQuestions}
-									</td>
-									<td>{formatDuration(r.timeTaken)}</td>
-									<td>{formatDate(r.createdAt)} {r.vsat && new Date(r.createdAt).toLocaleTimeString("vi-VN")}</td>
-									<td>
-										<Link
-											to={`${r.vsat ? "/vsat" : ""}/results/${r._id}`}
-											className="tm-textlink">
-											Xem lại
-										</Link>
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
+				<ul className="tm-exam-grid" aria-label="Các lượt làm bài">
+					{visible.map((r) => {
+						const title = (r.vsat ? r.title : r.exam?.title) || "Đề thi";
+						return (
+							<li className="tm-exam-card tm-exam-card--completed" key={`${r.vsat ? "vsat" : "exam"}-${r._id}`}>
+								<h2 className="tm-exam-card__title">
+									<span className="tm-exam-card__clover" aria-hidden="true">🍀</span>{title}
+								</h2>
+								<div className="tm-exam-card__info">
+									<div className="tm-meta tm-exam-card__meta">
+										{r.vsat && <span className="tm-tag">VSAT</span>}
+										<span className="tm-tag">Lần {r.attemptNumber}</span>
+										<span>{r.correctCount}/{r.totalQuestions} câu đúng</span>
+										<span>{formatDuration(r.timeTaken)}</span>
+										<time dateTime={r.createdAt}>Nộp {formatDate(r.createdAt)}{r.vsat && ` · ${new Date(r.createdAt).toLocaleTimeString("vi-VN")}`}</time>
+									</div>
+									<CompletedExamMark score={r.score} scale={r.vsat ? r.maxScore : undefined} scoreLabel="Điểm lần này" />
+									{r.essayMaxScore > 0 && r.essayScore == null && <span className="tm-meta">Chờ tự chấm</span>}
+								</div>
+								<div className="tm-exam-card__actions">
+									<Link to={`${r.vsat ? "/vsat" : ""}/results/${r._id}`}
+										className="tm-btn tm-exam-card__history-link" aria-label={`Xem lại ${title}, lần ${r.attemptNumber}`}>
+										Xem lại
+									</Link>
+								</div>
+							</li>
+						);
+					})}
+				</ul>
 			)}
 		</div>
 	);

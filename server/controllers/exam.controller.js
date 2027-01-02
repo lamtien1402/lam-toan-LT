@@ -13,6 +13,7 @@ const { getEloAward, getResultEloAward } = require("../utils/elo");
 const { normalizeEssayQuestions, essayMax, roundPoints } = require("../utils/essayQuestions");
 const assertGradeAccess = require("../utils/gradeAccess");
 const recordAdminAction = require("../utils/adminAudit");
+const { regularSolutionStages } = require("../utils/solutionBadge");
 const escapeRegex = require("../utils/escapeRegex");
 const { generateCandidateNumber, generatePaperExamCode, matchesPaperExamCode, validatePaperIdentity, validatePaperShortAnswers } = require("../utils/paperExam");
 const { LEARNER_ROLES, STUDENT_ROLES, MCQ_OPTIONS, TF_OPTIONS } = require("../constants");
@@ -1342,9 +1343,11 @@ exports.getPublicCatalog = async (req, res) => {
 	const exams = await Exam.aggregate([
 		{ $match: match },
 		{ $sort: { [field]: sortKey.startsWith("-") ? -1 : 1, _id: -1 } },
+		...regularSolutionStages(),
 		{ $project: {
 			title: 1, description: 1, duration: 1, grade: 1, allGrades: 1, category: 1,
 			isActive: 1, isPublic: 1, createdAt: 1, chapterId: 1,
+			hasDetailedSolutions: 1,
 			questionCount: {
 				$cond: [
 					{ $eq: ["$examType", "pdf"] },
@@ -1368,7 +1371,7 @@ exports.getExams = async (req, res) => {
 	if (search) query.title = { $regex: escapeRegex(search), $options: "i" };
 	if (mine === "true" && !isStudent) query.createdBy = req.user._id;
 
-	const [exams, progress] = await Promise.all([
+	const [exams, progress, solutionFlags] = await Promise.all([
 		Exam.find(query)
 			.select(
 				"-questionOverrides -questionSolutions -pdfUrl -answerKey.correctAnswer -answerKey.explanation -answerKey.explanationImageUrl -essayQuestions.content -essayQuestions.image -essayQuestions.steps",
@@ -1377,7 +1380,13 @@ exports.getExams = async (req, res) => {
 			.sort(safeSort(sort, SORT_FIELDS))
 			.lean(),
 		isStudent || isTester || isGuest ? getStudentProgress(req.user._id, isTester || isGuest) : new Map(),
+		Exam.aggregate([
+			{ $match: query },
+			...regularSolutionStages(),
+			{ $project: { hasDetailedSolutions: 1 } },
+		]),
 	]);
+	const withSolutions = new Set(solutionFlags.filter((exam) => exam.hasDetailedSolutions).map(({ _id }) => String(_id)));
 	const submittedStudents = isAdmin && exams.length
 		? await Result.aggregate([
 			{ $match: { exam: { $in: exams.map(({ _id }) => _id) }, isTrial: { $ne: true } } },
@@ -1392,6 +1401,7 @@ exports.getExams = async (req, res) => {
 			delete exam.questionSolutions;
 			return {
 				...exam,
+				hasDetailedSolutions: withSolutions.has(String(exam._id)),
 				questionCount:
 					exam.examType === "pdf"
 						? (answerKey?.length ?? 0)

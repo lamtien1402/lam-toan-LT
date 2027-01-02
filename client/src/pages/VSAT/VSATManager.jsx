@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import DetailedSolutionBadge from "../../components/DetailedSolutionBadge";
 import { toast } from "react-toastify";
 import Icon from "../../components/Icon";
 import LoadingState from "../../components/LoadingState";
@@ -85,6 +86,7 @@ const VSATManager = () => {
 						<button type="button" onClick={() => editExam(exam._id)}>
 							<span className={exam.isActive ? "vsat-admin-list__status is-open" : "vsat-admin-list__status"}>{exam.isActive ? "Đang mở" : "Chưa mở"}</span>
 							<strong>{exam.title}</strong>
+							{exam.hasDetailedSolutions && <DetailedSolutionBadge />}
 							<small>{exam.durationMinutes} phút · {exam.questionCount} câu · {exam.maxScore} điểm · Chỉnh sửa</small>
 						</button>
 						<Link className="tm-btn tm-btn--ghost" to={`/admin/vsat/history?exam=${exam._id}`}>Bảng điểm</Link>

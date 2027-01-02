@@ -9,6 +9,8 @@ import axiosClient from "../../services/axiosClient";
 import { canManage, EXAM_HISTORY_ROLES } from "../../constants";
 import LoadingState from "../../components/LoadingState";
 import ExamSignInActions from "../../components/ExamSignInActions";
+import DetailedSolutionBadge from "../../components/DetailedSolutionBadge";
+import CompletedExamMark from "../../components/CompletedExamMark";
 import ExamFolderBrowser from "./ExamFolderBrowser";
 import { MoveExamDialog } from "./ExamFolderFields";
 import useExamFolders, { emptyFolder, folderLabel } from "./useExamFolders";
@@ -147,6 +149,10 @@ const ExamList = () => {
 	const [pausedExams, setPausedExams] = useState([]);
 	const isAdmin = user?.role === "admin";
 	const studentGrade = user?.role === "vsat" ? 12 : user?.grade;
+	const [onlyUnattempted, setOnlyUnattempted] = useState(false);
+	const matchesStudentGrade = (exam) =>
+		isTester || exam.allGrades === true || (studentGrade != null && Number(studentGrade) === Number(exam.grade));
+	const canPracticeExam = (exam) => isGuest ? exam.isPublic === true : isStudent && matchesStudentGrade(exam);
 
 	const [filters, setFilters] = useState({
 		search: "",
@@ -249,7 +255,8 @@ const ExamList = () => {
 	const visibleExams = baseExams
 		.filter((exam) =>
 			(!folder.chapterId || exam.chapterId === folder.chapterId) &&
-			(!folder.lessonId || exam.lessonId === folder.lessonId))
+			(!folder.lessonId || exam.lessonId === folder.lessonId) &&
+			(!onlyUnattempted || (canPracticeExam(exam) && exam.isActive && !(exam.attemptCount > 0))))
 		.sort((a, b) => Number(Boolean(b.isActive)) - Number(Boolean(a.isActive)));
 
 	const displayCounts = fixedCounts || computeCountsFromList(exams);
@@ -364,9 +371,6 @@ const ExamList = () => {
 		setExams((previous) => previous.map((exam) => exam._id === id ? { ...exam, ...location } : exam));
 		loadFixedCounts();
 	};
-
-	const matchesStudentGrade = (exam) =>
-		isTester || exam.allGrades === true || (studentGrade != null && Number(studentGrade) === Number(exam.grade));
 
 	const renderLearnerAction = (exam, isPerfect) => {
 		if (isAnonymous)
@@ -533,6 +537,10 @@ const ExamList = () => {
 					value={filters.search}
 					onChange={setFilter("search")}
 				/>
+				{(isStudent || isGuest) && <button type="button" className="tm-exam-filter tm-exam-filter--unattempted"
+					aria-pressed={onlyUnattempted} onClick={() => setOnlyUnattempted((value) => !value)}>
+					Các đề chưa làm
+				</button>}
 				<select
 					aria-label="Sắp xếp đề thi"
 					className="tm-input"
@@ -574,7 +582,7 @@ const ExamList = () => {
 				</div>
 			) : visibleExams.length === 0 ? (
 				<p className="tm-state">
-					Chưa có đề thi nào trong danh mục này.
+					{onlyUnattempted ? "Không có đề đang mở và chưa nộp bài trong danh mục này." : "Chưa có đề thi nào trong danh mục này."}
 				</p>
 			) : (
 				<ul className={isLearner ? "tm-exam-grid tm-exam-grid--spotlight" : "tm-exam-grid"}>
@@ -582,14 +590,13 @@ const ExamList = () => {
 						const structureText = getExamStructureText(exam);
 						const location = folderLabel(folders.chapters, exam);
 						const hasAttempt = isLearner && exam.attemptCount > 0;
-						const canPractice = isGuest ? exam.isPublic === true : isStudent && matchesStudentGrade(exam);
-						const showUnattempted = canPractice && !hasAttempt && exam.isActive;
+						const showUnattempted = canPracticeExam(exam) && !hasAttempt && exam.isActive;
 						const showAttemptLimit = !isGuest && !isTester && exam.maxAttempts > 0;
 						const isPerfect = hasAttempt && Number(exam.bestScore) === 10;
 						const description = exam.description?.trim();
 						const showStatus = !isLearner || !exam.isActive;
 						return (
-							<li key={exam._id} className={showUnattempted ? "tm-exam-card tm-exam-card--unattempted" : "tm-exam-card"}
+							<li key={exam._id} className={`tm-exam-card${hasAttempt ? " tm-exam-card--completed" : showUnattempted ? " tm-exam-card--unattempted" : ""}`}
 								data-exam-status={isAdmin || isLearner ? (exam.isActive ? "open" : "closed") : undefined}>
 								<h2 className="tm-exam-card__title">
 									{isLearner && <span className="tm-exam-card__clover" aria-hidden="true">🍀</span>}
@@ -598,6 +605,7 @@ const ExamList = () => {
 									)}
 								</h2>
 								<div className="tm-exam-card__info">
+									{exam.hasDetailedSolutions && <DetailedSolutionBadge />}
 									<div className="tm-meta tm-exam-card__meta">
 										{showUnattempted && <span className="tm-exam-card__unattempted-label">Chưa làm</span>}
 										<span className="tm-tag">{exam.allGrades ? "Tất cả khối" : `Lớp ${exam.grade}`}</span>
@@ -631,8 +639,9 @@ const ExamList = () => {
 										<p className="tm-exam-card__structure">{structureText}</p>
 									)}
 									{hasAttempt && (
-										<p className="tm-exam-card__history">{exam.attemptCount} lượt đã làm · Cao nhất <strong>{exam.bestScore}</strong> điểm</p>
+										<p className="tm-exam-card__history">{exam.attemptCount} lượt đã làm</p>
 									)}
+									{hasAttempt && <CompletedExamMark score={exam.bestScore} />}
 									{isPerfect && <span className="tm-exam-card__perfect">Bạn đạt điểm tuyệt đối đề này</span>}
 								</div>
 								<div className="tm-exam-card__actions">

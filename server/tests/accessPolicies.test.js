@@ -76,10 +76,11 @@ test("guests can open public exam options, but private exams and VSAT attempts a
 });
 
 test("anonymous visitors can browse catalog metadata but cannot open or submit an exam", async ({ mock }) => {
-	const catalogEntry = { _id: examId, title: "Đề đang mở", questionCount: 5 };
+	const catalogEntry = { _id: examId, title: "Đề đang mở", questionCount: 5, hasDetailedSolutions: true };
 	mock.method(Exam, "aggregate", async (pipeline) => {
 		assert.deepEqual(pipeline[0].$match, { isActive: true });
 		const projection = pipeline.at(-1).$project;
+		assert.equal(projection.hasDetailedSolutions, 1);
 		for (const field of ["questions", "answerKey", "questionSolutions", "essayQuestions", "pdfUrl", "createdBy"])
 			assert.equal(projection[field], undefined);
 		return [catalogEntry];
@@ -92,17 +93,18 @@ test("anonymous visitors can browse catalog metadata but cannot open or submit a
 });
 
 test("anonymous visitors cannot enter VSAT modes or start a VSAT exam", async ({ mock }) => {
-	mock.method(VSATExam, "find", (filter) => {
-		assert.equal(filter.isActive, true);
-		return { select: (fields) => {
-			assert.ok(fields.includes("sections.mcqGroups.questions.points"));
-			assert.ok(!fields.includes("correctAnswer"));
-			return { sort: () => ({ lean: async () => [{ _id: examId, title: "VSAT", questionCount: 4, maxScore: 24 }] }) };
-		} };
+	mock.method(VSATExam, "aggregate", async (pipeline) => {
+		assert.equal(pipeline[0].$match.isActive, true);
+		const projection = pipeline.at(-1).$project;
+		assert.equal(projection["sections.mcqGroups.questions.points"], 1);
+		assert.equal(projection["sections.mcqGroups.questions.correctAnswer"], undefined);
+		assert.ok(projection.hasDetailedSolutions.$anyElementTrue);
+		return [{ _id: examId, title: "VSAT", questionCount: 4, maxScore: 24, hasDetailedSolutions: true }];
 	});
 	const findAttempts = mock.method(VSATAttempt, "find", () => { throw new Error("Unexpected access to attempts"); });
 	const response = await request(app).get("/api/vsat/catalog").expect(200);
 	assert.equal(response.body[0].questionCount, 4);
+	assert.equal(response.body[0].hasDetailedSolutions, true);
 	assert.equal(findAttempts.mock.callCount(), 0);
 	await request(app).get("/api/vsat/topics").expect(401);
 	await request(app).get("/api/vsat/topics/general").expect(401);

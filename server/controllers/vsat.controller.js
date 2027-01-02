@@ -6,6 +6,7 @@ const User = require("../models/User");
 const { GRADES } = require("../constants");
 const { HttpError, parsePagination } = require("../utils/http");
 const recordAdminAction = require("../utils/adminAudit");
+const { vsatHasDetailedSolutions } = require("../utils/solutionBadge");
 
 const MCQ_LABELS = ["A", "B", "C", "D"];
 const MATCH_LABELS = ["A", "B", "C", "D", "E", "F"];
@@ -372,6 +373,7 @@ exports.getMyResults = async (req, res) => {
 		.sort({ submittedAt: -1 }).lean();
 	res.json(attempts.map((attempt) => ({
 		...attemptSummary(attempt),
+		examId: attempt.exam?._id ?? attempt.review?.exam?._id ?? null,
 		title: attempt.review?.exam?.title ?? attempt.exam?.title ?? "Đề V-SAT",
 	})));
 };
@@ -437,22 +439,36 @@ exports.getResult = async (req, res) => res.json(await readResult({ _id: req.par
 exports.getManageResult = async (req, res) => res.json(await readResult({ _id: req.params.id }, true));
 
 const listOpenExams = async (student, filter = {}) => {
-	const exams = await VSATExam.find({ ...filter, isActive: true })
-		.select("title description subject durationMinutes questionCount maxScore sections.trueFalse.points sections.mcqGroups.questions.points sections.matching.points sections.shortAnswer.points createdAt")
-		.sort({ createdAt: -1, _id: -1 })
-		.lean();
+	const exams = await VSATExam.aggregate([
+		{ $match: { ...filter, isActive: true } },
+		{ $sort: { createdAt: -1, _id: -1 } },
+		{ $project: {
+			title: 1, description: 1, subject: 1, durationMinutes: 1, questionCount: 1, maxScore: 1, createdAt: 1,
+			"sections.trueFalse.points": 1, "sections.mcqGroups.questions.points": 1,
+			"sections.matching.points": 1, "sections.shortAnswer.points": 1,
+			hasDetailedSolutions: vsatHasDetailedSolutions(),
+		} },
+	]);
 	const attempts = student && exams.length ? await VSATAttempt.find({ student, exam: { $in: exams.map((exam) => exam._id) }, submittedAt: { $ne: null } })
-		.select("exam rawScore")
+		.select("exam rawScore maxScore")
 		.sort({ startedAt: -1 })
 		.lean() : [];
 	const latestByExam = new Map();
-	attempts.forEach((attempt) => { if (!latestByExam.has(String(attempt.exam))) latestByExam.set(String(attempt.exam), attempt); });
+	const bestByExam = new Map();
+	for (const attempt of attempts) {
+		const id = String(attempt.exam);
+		if (!latestByExam.has(id)) latestByExam.set(id, attempt);
+		const best = bestByExam.get(id);
+		if (attempt.rawScore != null && (!best || attempt.rawScore > best.rawScore)) bestByExam.set(id, attempt);
+	}
 	return exams.map((exam) => ({
 		...exam,
 		questionCount: exam.questionCount ?? getQuestionCount(exam.sections),
 		maxScore: exam.maxScore ?? roundScore(getMaxScore(exam.sections)),
 		latestScore: latestByExam.get(String(exam._id))?.rawScore ?? null,
 		latestAttemptId: latestByExam.get(String(exam._id))?._id ?? null,
+		bestScore: bestByExam.get(String(exam._id))?.rawScore ?? null,
+		bestScoreScale: bestByExam.get(String(exam._id))?.maxScore ?? null,
 	}));
 };
 
@@ -580,7 +596,13 @@ exports.deleteTopic = async (req, res) => {
 };
 
 exports.getManageExams = async (_req, res) => {
-	const exams = await VSATExam.find().select("title description durationMinutes questionCount maxScore isActive createdAt updatedAt").sort({ updatedAt: -1 }).lean();
+	const exams = await VSATExam.aggregate([
+		{ $sort: { updatedAt: -1 } },
+		{ $project: {
+			title: 1, description: 1, durationMinutes: 1, questionCount: 1, maxScore: 1, isActive: 1,
+			createdAt: 1, updatedAt: 1, hasDetailedSolutions: vsatHasDetailedSolutions(),
+		} },
+	]);
 	res.json(exams);
 };
 

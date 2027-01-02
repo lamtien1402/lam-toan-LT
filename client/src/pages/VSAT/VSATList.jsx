@@ -6,6 +6,8 @@ import { getParts } from "./vsatSections";
 import { topicCompletionPercent } from "./vsatProgress";
 import LoadingState from "../../components/LoadingState";
 import CardWaterDrops from "../../components/CardWaterDrops";
+import DetailedSolutionBadge from "../../components/DetailedSolutionBadge";
+import CompletedExamMark from "../../components/CompletedExamMark";
 import axiosClient from "../../services/axiosClient";
 import { getErrorMessage } from "../../services/apiError";
 import VSATTopicGradeLabel from "./VSATTopicGradeLabel";
@@ -63,6 +65,7 @@ function TopicList({ topicId }) {
 	const [loading, setLoading] = useState(() => Boolean(topicId || viewTopics));
 	const [error, setError] = useState("");
 	const [retryCount, setRetryCount] = useState(0);
+	const [onlyUnattempted, setOnlyUnattempted] = useState(false);
 
 	useEffect(() => {
 		if (modesLocked || (!topicId && !viewTopics)) {
@@ -101,6 +104,8 @@ function TopicList({ topicId }) {
 	};
 
 	const topics = !topicId && Array.isArray(data) ? data.filter(({ _id }) => _id !== "general") : [];
+	const exams = data?.exams ?? [];
+	const visibleExams = canTake && onlyUnattempted ? exams.filter((exam) => !exam.latestAttemptId) : exams;
 	const visibleTopics = topics.filter(({ examCount, completedCount = 0 }) =>
 		!underHalf || (examCount > 0 && completedCount * 2 < examCount),
 	);
@@ -162,6 +167,12 @@ function TopicList({ topicId }) {
 					{topicId && <VSATTopicGradeLabel grades={data?.grades} />}
 				</div>
 				<div className="tm-actions">
+					{topicId && canTake && exams.length > 0 && (
+						<button type="button" className="tm-exam-filter tm-exam-filter--unattempted" aria-pressed={onlyUnattempted}
+							onClick={() => setOnlyUnattempted((value) => !value)}>
+							Các đề chưa làm
+						</button>
+					)}
 					{EXAM_HISTORY_ROLES.includes(user?.role) && (
 						<Link to="/vsat/my-progress" className="tm-btn tm-btn--primary">Tiến độ của tôi</Link>
 					)}
@@ -219,17 +230,18 @@ function TopicList({ topicId }) {
 						{underHalf && topics.length ? "Không có chủ đề nào hoàn thành dưới 50%." : "Chưa có phòng luyện tập V-SAT."}
 					</p>}
 				</section>
-			) : data?.exams.length ? (
+			) : visibleExams.length ? (
 				<ul className="tm-exam-grid">
-					{data.exams.map((exam, index) => {
+					{visibleExams.map((exam) => {
 						const topicQuery = `?topic=${encodeURIComponent(topicId)}`;
-						const featured = index === 0;
+						const featured = exam._id === exams[0]._id;
 						const parts = exam.sections ? getParts(exam.sections) : [];
 						return (
 							<li key={exam._id} data-exam-status="open"
-								className={`tm-exam-card${canTake && !exam.latestAttemptId ? " tm-exam-card--unattempted" : ""}`}>
+								className={`tm-exam-card${canTake ? (exam.latestAttemptId ? " tm-exam-card--completed" : " tm-exam-card--unattempted") : ""}`}>
 								<h2 className="tm-exam-card__title"><span className="tm-exam-card__clover" aria-hidden="true">🍀</span>{exam.title}</h2>
 								<div className="tm-exam-card__info">
+									{exam.hasDetailedSolutions && <DetailedSolutionBadge />}
 									<div className="tm-meta tm-exam-card__meta">
 										{featured && <strong className="tm-exam-card__status">Đề mới nhất</strong>}
 										<span>{exam.questionCount} câu</span>
@@ -240,7 +252,9 @@ function TopicList({ topicId }) {
 									<div className="tm-meta tm-exam-card__meta">
 										{parts.map((part) => <span className="tm-tag" key={part.type}>{part.label} · {part.rows.length}</span>)}
 									</div>
-									{canTake && exam.latestScore != null && <p className="tm-exam-card__history">Lần gần nhất <strong>{exam.latestScore}/{exam.maxScore} điểm</strong></p>}
+									{canTake && exam.latestAttemptId && (
+										<CompletedExamMark score={exam.bestScore} scale={exam.bestScoreScale} />
+									)}
 								</div>
 								<div className="tm-exam-card__actions">
 									{canTake && exam.latestAttemptId && (
@@ -258,6 +272,8 @@ function TopicList({ topicId }) {
 						);
 					})}
 				</ul>
+			) : exams.length > 0 ? (
+				<p className="tm-state" role="status">Bạn đã nộp bài cho tất cả đề đang mở trong mục này.</p>
 			) : (
 				<div className="tower-empty">
 					<h2>{topicId === "general" ? "Chưa có đề tổng hợp đang mở" : "Chủ đề này chưa có đề đang mở"}</h2>
